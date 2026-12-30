@@ -33,9 +33,6 @@ func newExternalChatBackend(cfg config.LauncherAIBackend, timeout time.Duration)
 	if err := cfg.Validate(cfg.Name); err != nil {
 		return nil, err
 	}
-	if cfg.Kind == config.BackendHarness {
-		return newHarnessChatBackend(cfg, timeout)
-	}
 	return &externalChatBackend{cfg: cfg, timeout: timeout}, nil
 }
 

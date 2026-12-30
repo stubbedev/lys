@@ -104,7 +104,7 @@ func TestWhatAHookSays(t *testing.T) {
 		"head -c 70000 /dev/zero":                                    {Runs: runs(agentsapi.HookFailed, "it wrote more than 65536 bytes")},
 	} {
 		u := open(t)
-		data, err := json.Marshal(map[string]any{"hooks": map[string]any{"stop": []config{{Name: "h", Command: []string{"sh", "-c", script}}}}})
+		data, err := json.Marshal(map[string]any{"hooks": map[Event]any{Stop: []config{{Name: "h", Command: []string{"sh", "-c", script}}}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -133,8 +133,8 @@ func TestAHookReadsWhatHappens(t *testing.T) {
 func TestHooksRunForTheirEventAndTool(t *testing.T) {
 	u := open(t)
 	u.write(u.config, `{"hooks": {
-		"PreToolUse": [{"matcher": "edit|write", "command": ["a"]}, {"command": ["b", "1"]}, {"name": "again", "command": ["b", "1"]}, {"command": ["b", "2"]}],
-		"pre_tool_use": [{"matcher": "mcp_.*", "command": ["c"]}], "SessionStart": [{"command": ["d"]}]}}`)
+		"PreToolUse": [{"matcher": "edit|write", "command": ["a"]}, {"command": ["b", "1"]}, {"name": "again", "command": ["b", "1"]}, {"command": ["b", "2"]}, {"matcher": "mcp_.*", "command": ["c"]}],
+		"SessionStart": [{"command": ["d"]}]}}`)
 	for _, tc := range []struct {
 		in   Input
 		want string
@@ -162,6 +162,7 @@ func TestHooksRunForTheirEventAndTool(t *testing.T) {
 func TestHooksThatCannotBeReadAreAnError(t *testing.T) {
 	for text, want := range map[string]string{
 		`{`: "unexpected EOF", `{"hook": {}}`: "unknown field", `{"hooks": {"Never": []}}`: `no event "Never"`,
+		`{"hooks": {"pre_tool_use": []}}`:                                                                           `no event "pre_tool_use"`,
 		`{"hooks": {"Stop": [{"command": "a b"}]}}`:                                                                 "cannot unmarshal string",
 		`{"hooks": {"Stop": [{"command": []}]}}`:                                                                    "no command",
 		`{"hooks": {"Stop": [{"command": ["a"], "timeout": 601}]}}`:                                                 "timeout",

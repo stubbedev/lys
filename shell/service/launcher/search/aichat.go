@@ -104,7 +104,6 @@ type AIDeps struct {
 	Files           *Files
 	Judge           AIToolJudge
 	BackendFactory  func(cfg config.LauncherAIBackend, timeout time.Duration) (ChatBackend, error)
-	Harness         string
 	Now             func() time.Time
 	providerFactory func(cfg config.LauncherAIProvider, key func(context.Context) (string, error), timeout time.Duration) (aiProvider, error)
 }
@@ -113,7 +112,6 @@ type aiProviderEntry struct {
 	name, model   string
 	p             aiProvider
 	backend       ChatBackend
-	workingDir    string
 	contextTokens int
 	// learnedContext is what the provider said contextTokens is, once
 	// answeredContext.
@@ -215,7 +213,7 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 		}
 		entries = append(entries, &aiProviderEntry{name: name, model: model, p: p, contextTokens: int(known.ContextLimit), blind: known.Lacks(config.CapabilityVision), maxTools: kind.MaxTools()})
 	}
-	for _, bc := range withHarness(cfg.Backends, d.Harness) {
+	for _, bc := range cfg.Backends {
 		name := strings.TrimSpace(bc.Name)
 		if name == "" {
 			log.Print("launcher: AI backend without a name is ignored")
@@ -236,7 +234,7 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 			log.Printf("launcher: AI backend %q: %v", name, err)
 			continue
 		}
-		entries = append(entries, &aiProviderEntry{name: name, backend: b, workingDir: bc.WorkingDir})
+		entries = append(entries, &aiProviderEntry{name: name, backend: b})
 	}
 	if len(entries) == 0 {
 		return nil
@@ -266,15 +264,6 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 		}
 	}
 	return ai
-}
-
-func (a *AI) providerEntry(name string) *aiProviderEntry {
-	for _, p := range a.providers {
-		if p.name == name {
-			return p
-		}
-	}
-	return nil
 }
 
 func (a *AI) provider(name string) *aiProviderEntry {
@@ -552,20 +541,6 @@ func aiErrorText(err error) string {
 	}
 }
 
-// openExternalSession opens a chat level attached to a live external session.
-func (a *AI) openExternalSession(row aiExternalSessionRow) Outcome {
-	p := a.providerEntry(row.provider)
-	if p == nil {
-		return Failed{Summary: shelllocale.T("launcher-ai-no-provider"), Err: errAINoProvider}
-	}
-	now := a.now().UTC()
-	chat := AIChat{
-		ID: a.newChatID(now), Title: row.session.Name, Provider: p.name, Model: p.model,
-		SessionID: row.session.ID, Created: now, Updated: now,
-	}
-	return Push{Level: newAIChatSession(a, p, chat).lvl}
-}
-
 // NewChat starts a chat level with a new stable chat ID.
 func (a *AI) NewChat() Outcome {
 	p := a.defaultProvider()
@@ -632,8 +607,7 @@ func (a *AI) stored(chat AIChat) conversation.Conversation {
 	return c
 }
 
-// Load implements Loader: New Chat, live external sessions and stored chats
-// matching the query.
+// Load implements Loader: New Chat and the stored chats matching the query.
 func (a *AI) Load(ctx context.Context, publish func([]Entry)) {
 	entries := []Entry{aiNewChatEntry(a)}
 	chats, err := a.chats.List()
@@ -649,52 +623,7 @@ func (a *AI) Load(ctx context.Context, publish func([]Entry)) {
 			})
 		}
 	}
-	for _, p := range a.providers {
-		lister, ok := p.backend.(ChatSessionLister)
-		if !ok {
-			continue
-		}
-		sessions, err := lister.ListSessions(ctx)
-		if err != nil {
-			logRead(ctx, "the external chat sessions", err)
-			continue
-		}
-		for _, info := range sessions {
-			subtitle := aiSessionSubtitle(info)
-			id := "ai-session:" + p.name + ":" + info.ID
-			keywords := strings.Join([]string{info.Name, info.Kind, info.Agent, info.Status, info.WorkingDir}, " ")
-			entries = append(entries, Entry{
-				ID: id, Learn: id, Title: info.Name, Subtitle: subtitle,
-				Keywords: keywords, Icon: iconAI, Data: aiExternalSessionRow{provider: p.name, session: info},
-			})
-		}
-	}
 	publish(entries)
-}
-
-type aiExternalSessionRow struct {
-	provider string
-	session  ChatSessionInfo
-}
-
-func aiSessionSubtitle(info ChatSessionInfo) string {
-	var parts []string
-	if info.Agent != "" {
-		parts = append(parts, info.Agent)
-	}
-	if info.Kind != "" && info.Kind != info.Agent {
-		parts = append(parts, info.Kind)
-	}
-	if info.Status != "" {
-		parts = append(parts, info.Status)
-	}
-	if info.WorkingDir != "" {
-		parts = append(parts, info.WorkingDir)
-	}
-	if !info.LastActivity.IsZero() {
-		parts = append(parts, shelllocale.Desktop().DateTime(info.LastActivity.Local()))
-	}
-	return i18n.Detail(parts...)
 }
 
 // chatSearchKeywords is the searchable text of a chat: its title and
@@ -735,11 +664,6 @@ func (a *AI) Actions(e Entry) []Action {
 				return a.clearUnpinnedChats()
 			}},
 		}
-	}
-	if row, ok := e.Data.(aiExternalSessionRow); ok {
-		return []Action{{Title: shelllocale.T("launcher-action-open"), Icon: symbolic.MessageCircle, Run: func(context.Context) Outcome {
-			return a.openExternalSession(row)
-		}}}
 	}
 	chat, ok := e.Data.(AIChat)
 	if !ok {

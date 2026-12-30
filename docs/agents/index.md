@@ -115,11 +115,11 @@ and name it:
 ```json
 "wiki": {
   "url": "https://wiki.example/mcp",
-  "oauth": { "client_id": "lys", "client_secret": "${WIKI_SECRET}", "callback_port": 8123, "issuer": "https://login.example" }
+  "oauth": { "clientId": "lys", "clientSecret": "${WIKI_SECRET}", "callbackPort": 8123, "issuer": "https://login.example" }
 }
 ```
 
-`client_secret`, `callback_port` and `issuer`, who it is registered with, can be left
+`clientSecret`, `callbackPort` and `issuer`, who it is registered with, can be left
 out. A server with an `Authorization` in its `headers` never asks you to sign in.
 
 ## Running it

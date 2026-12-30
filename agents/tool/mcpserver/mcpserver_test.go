@@ -277,7 +277,7 @@ func TestToolsAreThereOnlyWithServers(t *testing.T) {
 
 func TestAServerOfTheUser(t *testing.T) {
 	u := newUser(t)
-	u.open(`"my_own":{"command":"serve","args":["--token=${TOKEN}","${NONE:-else}"],"env":{"KEY":"${TOKEN}"},"disabled_tools":["hidden"]}`, "")
+	u.open(`"my_own":{"command":"serve","args":["--token=${TOKEN}","${NONE:-else}"],"env":{"KEY":"${TOKEN}"},"disabledTools":["hidden"]}`, "")
 	plan, err := u.plan("mcp_tools", listArgs{Server: "my_own"})
 	if err != nil || rules(plan) != "" {
 		t.Errorf("listing claims %q, %v", rules(plan), err)

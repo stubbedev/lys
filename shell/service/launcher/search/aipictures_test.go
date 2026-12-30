@@ -169,10 +169,8 @@ func TestWhatTakesNoPicturesSaysSoBeforeAnythingIsSent(t *testing.T) {
 			}
 		})
 	}
-	for _, b := range []ChatBackend{&externalChatBackend{}, &harnessChatBackend{}} {
-		if b.Capabilities().Pictures {
-			t.Errorf("%T takes pictures", b)
-		}
+	if (&externalChatBackend{}).Capabilities().Pictures {
+		t.Error("a program of its own takes pictures")
 	}
 }
 

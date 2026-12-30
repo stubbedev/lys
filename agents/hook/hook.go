@@ -51,16 +51,6 @@ func Events() []Event {
 	return []Event{PreToolUse, PostToolUse, UserPromptSubmit, SessionStart, Stop, SubagentStop, PreCompact, PostCompact}
 }
 
-// eventOf is the event a file means by name: pre_tool_use too.
-func eventOf(name string) (Event, bool) {
-	name = strings.ReplaceAll(name, "_", "")
-	i := slices.IndexFunc(Events(), func(e Event) bool { return strings.EqualFold(string(e), name) })
-	if i < 0 {
-		return "", false
-	}
-	return Events()[i], true
-}
-
 // matches reports an event whose hooks may be for some tools, or some kinds
 // of agent, alone.
 func (e Event) matches() bool { return e == PreToolUse || e == PostToolUse || e == SubagentStop }

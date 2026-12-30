@@ -199,23 +199,7 @@ What is denied is absent: the model cannot find it, and a call to it fails as un
 
 ## Chat through another program
 
-With `harness` (stubbedev/harness) installed there is nothing to set up: a chat runs on harness's own providers, keys and tools, and is the default while you have configured nothing else. Its live sessions, and those of Claude Code, are listed with the chats. Open one to write to it.
-
-To choose where a new session works:
-
-```yaml
-launcher:
-  search:
-    ai:
-      backend: harness
-      backends:
-        harness:
-          kind: harness
-          working-dir: /home/sam/src/project
-          timeout-seconds: 120
-```
-
-Any program that speaks a small JSON protocol works as well:
+Any program that speaks a small JSON protocol can answer a chat:
 
 ```yaml
 launcher:
@@ -234,7 +218,6 @@ launcher:
 | `command` | A program started with `args`, over its input and output |
 | `socket` | A Unix `socket` |
 | `peer` | The socket whose path the file `peer` holds, or `peer` itself when it is a socket |
-| `harness` | Sessions of harness and Claude Code; `command` names another executable |
 
 Nothing is started or connected until a chat sends a message, and the program keeps its own settings and keys. [How it works](/shell/guide/launcher-internals#external-chat-backends) has the protocol.
 

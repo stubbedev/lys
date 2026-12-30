@@ -105,8 +105,8 @@ func parse(data []byte) ([]hook, error) {
 	var out []hook
 	for _, name := range slices.Sorted(maps.Keys(held.Hooks)) {
 		all := held.Hooks[name]
-		event, ok := eventOf(name)
-		if !ok {
+		event := Event(name)
+		if !slices.Contains(Events(), event) {
 			return nil, fmt.Errorf("there is no event %q; the events are %v", name, Events())
 		}
 		for i, c := range all {

@@ -56,18 +56,18 @@ type config struct {
 	// Timeout is how many seconds the server may take to begin.
 	Timeout  int      `json:"timeout,omitempty"`
 	Disabled bool     `json:"disabled,omitempty"`
-	Only     []string `json:"enabled_tools,omitempty"`
-	Without  []string `json:"disabled_tools,omitempty"`
+	Only     []string `json:"enabledTools,omitempty"`
+	Without  []string `json:"disabledTools,omitempty"`
 }
 
 // oauth is the program that the user registered with whoever signs in for a
 // server that lets none register itself.
 type oauth struct {
-	ID     string `json:"client_id,omitempty"`
-	Secret string `json:"client_secret,omitempty"`
+	ID     string `json:"clientId,omitempty"`
+	Secret string `json:"clientSecret,omitempty"`
 	Issuer string `json:"issuer,omitempty"`
 	// Port is that of the redirect on this machine it was registered with.
-	Port uint16 `json:"callback_port,omitempty"`
+	Port uint16 `json:"callbackPort,omitempty"`
 }
 
 // server is a server that a file names.

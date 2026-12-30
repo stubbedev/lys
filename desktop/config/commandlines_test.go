@@ -202,7 +202,7 @@ func TestAValueExecutesWhenLysRunsAnyOfIt(t *testing.T) {
 		{"launcher.scripts.mine", program, true},
 		{"launcher.search.commands-dir", "mine", true},
 		{"launcher.search.ai.backends", map[string]any{"mine": map[string]any{"kind": "command", "command": program}}, true},
-		{"launcher.search.ai.backends.mine", map[string]any{"kind": "harness", "args": []any{program}}, true},
+		{"launcher.search.ai.backends.mine", map[string]any{"kind": "command", "args": []any{program}}, true},
 		{"launcher.search.ai.backends.mine", map[string]any{"kind": "socket", "socket": program}, false},
 		{"launcher.terminal", "", false},
 		{"launcher.scripts", map[string]any{}, false},

@@ -22,10 +22,9 @@ type ChatCapabilities struct {
 
 // ChatStart is what a chat backend is asked to open.
 type ChatStart struct {
-	ChatID     string
-	Model      string
-	Judge      AIToolJudge
-	WorkingDir string
+	ChatID string
+	Model  string
+	Judge  AIToolJudge
 }
 
 // ChatTurn is one prompt sent to a chat session.
@@ -69,7 +68,7 @@ type ChatSession interface {
 }
 
 // ChatBackend is a chat implementation behind the launcher's chat mode: an
-// HTTP model provider or an external agent harness.
+// HTTP model provider or an program of its own.
 type ChatBackend interface {
 	Capabilities() ChatCapabilities
 	Start(ctx context.Context, req ChatStart) (ChatSession, error)

@@ -81,7 +81,7 @@ func TestWhatAProjectBringsIsToldWordForWord(t *testing.T) {
 		{"nothing", map[string]string{"main.go": "package main"}, nil},
 		{
 			"hooks",
-			map[string]string{hooks: `{"hooks":{"pre_tool_use":[{"name":"guard","matcher":"shell","command":["./guard","a b"]}],"stop":[{"command":["say","done"]}]}}`},
+			map[string]string{hooks: `{"hooks":{"PreToolUse":[{"name":"guard","matcher":"shell","command":["./guard","a b"]}],"Stop":[{"command":["say","done"]}]}}`},
 			[]string{`project-hook guard: PreToolUse (shell): ./guard "a b"`, "project-hook say: Stop: say done"},
 		},
 		{
@@ -126,7 +126,7 @@ func TestWhatGoesBeyondTheRoomIsToldByNameAlone(t *testing.T) {
 
 func TestTheDigestChangesWithWhatDecides(t *testing.T) {
 	for name, files := range map[string][3]string{
-		"a hook":              {hooks, `{"hooks":{"stop":[{"command":["a"]}]}}`, `{"hooks":{"stop":[{"command":["a"],"timeout":9}]}}`},
+		"a hook":              {hooks, `{"hooks":{"Stop":[{"command":["a"]}]}}`, `{"hooks":{"Stop":[{"command":["a"],"timeout":9}]}}`},
 		"a server":            {servers, `{"mcpServers":{"a":{"command":"a"}}}`, `{"mcpServers":{"a":{"command":"a","args":["b"]}}}`},
 		"a command":           {command, "Tag it.", "Push it."},
 		"what cannot be read": {servers, "{", `{"mcpServers":[]}`},
@@ -144,7 +144,7 @@ func TestTheDigestChangesWithWhatDecides(t *testing.T) {
 	}
 	t.Run("a file that a hook runs", func(t *testing.T) {
 		p := open(t)
-		p.write(hooks, `{"hooks":{"stop":[{"command":["sh","check.sh"]}]}}`)
+		p.write(hooks, `{"hooks":{"Stop":[{"command":["sh","check.sh"]}]}}`)
 		p.write("check.sh", "true")
 		before := p.brings()[0].Digest
 		p.write("check.sh", "rm -r /")

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"log"
-	"os/exec"
 	"slices"
 	"sync"
 	"time"
@@ -27,14 +26,6 @@ func newLauncherAIChats(env xdg.Env, now func() time.Time) search.AIChatStore {
 		return nil
 	}
 	return search.NewAIChatStore(path, now)
-}
-
-func harnessExecutable() string {
-	path, err := exec.LookPath("harness")
-	if err != nil {
-		return ""
-	}
-	return path
 }
 
 type auditLogger struct{}

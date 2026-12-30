@@ -777,18 +777,18 @@ What identifies each workspace's label.
 ## LauncherAIBackend {#launcher-a-i-backend}
 
 One external chat backend, keyed in `launcher.search.ai.backends` by its
-id. The harness keeps its own configuration and credentials; the shell
+id. The program keeps its own configuration and credentials; the shell
 adds no secret to the command line and runs nothing until a chat sends a
 turn.
 
 | Field | Description |
 |---|---|
-| `kind` | Connection kind: a child `command` on stdin/stdout, a Unix `socket`, a `peer` file advertising one, or the local `harness` peer sessions. |
-| `command` | Executable of a `command` backend, or the harness executable of a `harness` backend, resolved on `$PATH` when the backend is used. |
+| `kind` | Connection kind: a child `command` on stdin/stdout, a Unix `socket`, or the socket that a `peer` file names. |
+| `command` | Executable of a `command` backend, resolved on `$PATH` when the backend is used. |
 | `args` | Arguments of a `command` backend, passed literally. |
 | `socket` | Unix socket of a `socket` backend, connected when a turn is sent. |
-| `peer` | Peer file of a `peer` backend; the file holds the socket path of a local harness peer. |
-| `working-dir` | Working directory of a `command` backend or a new `harness` session; empty uses the shell's. |
+| `peer` | Peer file of a `peer` backend, which holds the path of its socket. |
+| `working-dir` | Working directory of a `command` backend; empty uses the shell's. |
 | `timeout-seconds` | Timeout in seconds for one turn; zero uses the shared AI timeout. |
 
 ## LauncherAICommand {#launcher-a-i-command}
@@ -863,8 +863,7 @@ How an external chat backend is reached.
 |---|---|
 | `"command"` | A child process speaking the line-delimited JSON protocol on its stdin and stdout. |
 | `"socket"` | A Unix socket speaking the same line-delimited JSON protocol. |
-| `"peer"` | A Unix socket named by a local harness peer file. |
-| `"harness"` | The local harness and Claude Code peer sessions, discovered from their session records and messaged over their inbox sockets. |
+| `"peer"` | A Unix socket whose path a file holds. |
 
 ## LauncherCase {#launcher-case}
 

@@ -91,7 +91,7 @@ func (s *aiChatSession) backendSession(ctx context.Context) (ChatSession, error)
 	}
 	chatID, sessionID := s.chat.ID, s.chat.SessionID
 	s.mu.Unlock()
-	req := ChatStart{ChatID: chatID, Model: s.provider.model, Judge: s.ai.judge, WorkingDir: s.provider.workingDir}
+	req := ChatStart{ChatID: chatID, Model: s.provider.model, Judge: s.ai.judge}
 	var sess ChatSession
 	var err error
 	if sessionID != "" && s.provider.backend.Capabilities().SessionResume {

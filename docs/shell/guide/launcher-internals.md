@@ -172,21 +172,3 @@ The same deny and confirm settings decide as for the shell's own tools, and a ca
 A `tool_call` may say with `"public":{"arguments":["path"],"result":true}` which arguments may be repeated, and whether the result may. `lys-mcp` lists the same for its tools as `_meta["lys.public"]`. What is not told is masked in the transcript, the saved chat and the audit log.
 
 A missing command, closed socket, malformed event or unknown kind fails the turn in that chat alone.
-
-### harness and Claude Code sessions
-
-A `harness` backend is there only when `harness` is installed. It lists the live sessions under `$CLAUDE_CONFIG_DIR/sessions` (else `~/.claude/sessions`), each with its kind, status, working directory and last activity.
-
-- **New Chat** starts a headless `harness run --json` in `working-dir`, and later turns continue that session, also after the shell restarts. So does a chat on a session that no live program serves any more.
-- Opening a live session attaches the chat to its inbox socket. While a turn waits, the launcher advertises a session record and inbox socket of its own, where the answer arrives.
-- A busy session queues the message. A session that has gone fails the turn as disconnected. `Ctrl+.` ends the wait, but a message already handed over cannot be taken back.
-
-One line of JSON is sent and nothing else:
-
-```json
-{"type":"user","from":"<launcher inbox socket>","session_id":"<target session id>","msg_id":"<id>","message":{"content":"<the prompt you typed>"}}
-```
-
-It never counts as consent: it cannot approve a permission prompt in the session that receives it, and a command in it does not run there.
-
-The adapter implements the documented peer protocol and copies no source of harness, whose license (FSL-1.1-MIT) does not allow copying into lys.
