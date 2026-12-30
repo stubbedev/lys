@@ -51,6 +51,8 @@ type job struct {
 	output  *output
 	// hidden is how it stands with what it reads without showing it.
 	hidden hidden
+	// harmless are the prompts that the user said ask for no secret.
+	harmless []string
 	// read is how much of the output the model has read.
 	read int64
 	// told is a job whose end the model knows.
@@ -87,7 +89,7 @@ func (s *shell) command() tool.Tool {
 			"To look into files take read and search, not cat, head or grep. " +
 			"What it leaves running is ended with it, unless it runs in the background. Long output is cut in the middle and kept whole in a file. " +
 			"Simple commands that only read run without asking the user. " +
-			"On a terminal the user types passwords themselves, when a program asks for one. A program that edits its line itself, as many interpreters do, does not show what is typed either: turn that off, like bash --noediting, or give it a script.",
+			"On a terminal the user types passwords themselves, when a program asks for one; interpreters like python3 take what you type.",
 	}, func(ctx context.Context, args commandArgs) (tool.Plan, error) {
 		if strings.TrimSpace(args.Command) == "" {
 			return tool.Plan{}, errors.New("the command is empty")

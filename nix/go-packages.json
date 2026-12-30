@@ -1804,6 +1804,8 @@
       "desktop/config",
       "desktop/i18n",
       "lib/posixsh",
+      "lib/pty",
+      "lib/text",
       "lib/vt",
       "lib/xdg"
     ],
@@ -1838,8 +1840,10 @@
       "io/fs",
       "maps",
       "math/rand/v2",
+      "sync/atomic",
       "syscall",
-      "testing"
+      "testing",
+      "testing/synctest"
     ]
   },
   "agents/tool/skill": {

@@ -552,7 +552,7 @@ type waiting struct {
 	secret   *agentsapi.Secret
 	decided  chan agentsapi.Decision
 	replied  chan agentsapi.AnswerForm
-	typed    chan agentsapi.AnswerSecret
+	typed    chan agentsapi.SecretAnswer
 }
 
 // wait puts a question to the user, in their own session.
@@ -670,30 +670,29 @@ func (l *live) answerSecret(req agentsapi.AnswerSecret) error {
 		return agentsapi.ErrAnswered
 	case w.secret == nil:
 		return agentsapi.Errorf(agentsapi.CodeInvalid, "%s does not ask for a password", req.Ask)
-	case !req.Dismissed:
-		if err := req.Password.Check(); err != nil {
-			return err
-		}
+	}
+	if err := req.Answer.Check(*w.secret); err != nil {
+		return err
 	}
 	l.answered(req.Ask)
-	w.typed <- req
+	w.typed <- req.Answer
 	return nil
 }
 
 // AskSecret implements tool.Host.
-func (l *live) AskSecret(ctx context.Context, secret agentsapi.Secret) (password agentsapi.Password, answered bool, err error) {
+func (l *live) AskSecret(ctx context.Context, secret agentsapi.Secret) (agentsapi.SecretAnswer, error) {
 	if l.unattended {
-		return "", false, errNobodyAnswers
+		return agentsapi.SecretAnswer{}, errNobodyAnswers
 	}
 	secret.ID, secret.By = agentsapi.AskID(l.s.deps.NewID()), l.asker()
-	typed, top := make(chan agentsapi.AnswerSecret, 1), l.top()
+	typed, top := make(chan agentsapi.SecretAnswer, 1), l.top()
 	top.wait(agentsapi.SecretAsked{Secret: secret}, secret.ID, waiting{secret: &secret, typed: typed})
 	select {
 	case <-ctx.Done():
 		top.withdraw(secret.ID)
-		return "", false, context.Cause(ctx)
-	case r := <-typed:
-		return r.Password, !r.Dismissed, nil
+		return agentsapi.SecretAnswer{}, context.Cause(ctx)
+	case a := <-typed:
+		return a, nil
 	}
 }
 

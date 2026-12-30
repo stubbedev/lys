@@ -32,16 +32,25 @@ func (k *asks) secretCard(session agentsapi.SessionID, s agentsapi.Secret) *card
 	typing.Append(c.paragraph(styling.Caption, t.Get("agents-ask-password-about"), css.Caption, css.DimLabel), false)
 	box.Append(typing, false)
 
-	answers := func(req agentsapi.AnswerSecret) {
-		req.Session, req.Ask = session, s.ID
+	answers := func(a agentsapi.SecretAnswer) {
+		req := agentsapi.AnswerSecret{Session: session, Ask: s.ID, Answer: a}
 		k.answer(func(ctx context.Context) (agentsapi.None, error) { return c.cfg.Service.AnswerSecret(ctx, req) })
 	}
-	send := func() { answers(agentsapi.AnswerSecret{Password: agentsapi.Password(entry.Text())}) }
+	send := func() {
+		answers(agentsapi.SecretAnswer{Reply: agentsapi.SecretGiven, Password: agentsapi.Password(entry.Text())})
+	}
 	entry.OnActivate = func(string) { send() }
 	out := &card{id: s.ID, root: box, hidden: entry}
 	out.send, _ = c.answerButton(symbolic.Check, t.Get("agents-answer"), send, css.SuggestedAction)
-	dismiss, _ := c.answerButton(symbolic.X, t.Get("agents-no-answer"), func() { answers(agentsapi.AnswerSecret{Dismissed: true}) }, css.Ghost)
+	dismiss, _ := c.answerButton(symbolic.X, t.Get("agents-no-answer"), func() { answers(agentsapi.SecretAnswer{Reply: agentsapi.SecretSkipped}) }, css.Ghost)
 	out.answers = []control{entry, out.send, dismiss}
+	if s.Guessed {
+		typing.Append(c.paragraph(styling.Caption, t.Get("agents-ask-password-guessed"), css.Caption, css.DimLabel), false)
+		harmless, _ := c.answerButton(symbolic.Keyboard, t.Get("agents-no-password"), func() { answers(agentsapi.SecretAnswer{Reply: agentsapi.SecretHarmless}) }, css.Ghost)
+		out.answers = append(out.answers, harmless)
+		box.Append(c.buttons(out.send, dismiss, harmless), false)
+		return out
+	}
 	box.Append(c.buttons(out.send, dismiss), false)
 	return out
 }

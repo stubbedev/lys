@@ -89,7 +89,7 @@ project. **Ask Again** takes it back.
 
 A program that asks for a password, as `sudo` does, asks you: type it there and press
 Enter. It goes to that program alone, and the agent never sees it. **Skip** gives it
-nothing. [More about programs that ask](/agents/how-it-works#programs-that-ask).
+nothing, and **Not a Password**, where that can be, lets the agent type. [More about programs that ask](/agents/how-it-works#programs-that-ask).
 
 A server may have you sign in on a page. The button names its host, and it opens only when
 you press it.

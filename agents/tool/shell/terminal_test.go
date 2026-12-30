@@ -5,18 +5,26 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
-	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/internal/secret"
 )
 
 const password = "correct horse battery"
+
+var (
+	gives    = typed{Reply: agentsapi.SecretGiven, Password: password}
+	skips    = typed{Reply: agentsapi.SecretSkipped}
+	harmless = typed{Reply: agentsapi.SecretHarmless}
+)
 
 // wanted is a secret that the user was asked for, and what they answer.
 type wanted struct {
@@ -25,14 +33,14 @@ type wanted struct {
 	answer chan typed
 }
 
-func (h *host) AskSecret(ctx context.Context, s agentsapi.Secret) (agentsapi.Password, bool, error) {
+func (h *host) AskSecret(ctx context.Context, s agentsapi.Secret) (agentsapi.SecretAnswer, error) {
 	a := wanted{s, ctx, make(chan typed, 1)}
 	h.secrets <- a
 	select {
 	case <-ctx.Done():
-		return "", false, context.Cause(ctx)
+		return agentsapi.SecretAnswer{}, context.Cause(ctx)
 	case t := <-a.answer:
-		return t.password, t.answered, t.err
+		return t.SecretAnswer, t.err
 	}
 }
 
@@ -173,34 +181,34 @@ func TestWhatHasNoTerminalIsNotTypedInto(t *testing.T) {
 	}
 }
 
-// asking is a program that asks for a password twice, and shows both, as a bad
+// asksTwice is a program that asks for a password twice, and shows both, as a bad
 // one would.
-const asking = `printf 'Password: '; stty -echo; read a; stty echo; echo; echo "wrong: $a"; printf 'Again: '; stty -echo; read a; stty echo; echo; echo "said $a"; read last`
+const asksTwice = `printf 'Password: '; stty -echo; read a; stty echo; echo; echo "wrong: $a"; printf 'Again: '; stty -echo; read a; stty echo; echo; echo "said $a"; read last`
 
 func TestThePasswordGoesToTheProgramAlone(t *testing.T) {
 	t.Parallel()
 	s := open(t)
-	if _, err := s.call(t.Context(), "shell", args{"command": asking, "in_terminal": true, "run_in_background": true}); err != nil {
+	if _, err := s.call(t.Context(), "shell", args{"command": asksTwice, "in_terminal": true, "run_in_background": true}); err != nil {
 		t.Fatal(err)
 	}
 	first := <-s.host.secrets
-	if first.Command != asking || first.Dir != s.root || first.Prompt != "Password:" {
+	if first.Command != asksTwice || first.Dir != s.root || first.Prompt != "Password:" {
 		t.Errorf("asked %+v", first.Secret)
 	}
 	if got := s.read("job-1", "which the user was asked to type"); !strings.Contains(got, "Password:") {
 		t.Errorf("the model reads %q", got)
 	}
 	for _, a := range []args{{"job": "job-1", "text": "guess\n"}, {"job": "job-1", "keys": []string{"ctrl-c"}}} {
-		if out, err := s.call(t.Context(), typeName, a); !errors.Is(err, process.ErrHidden) {
+		if out, err := s.call(t.Context(), typeName, a); !errors.Is(err, errHidden) {
 			t.Errorf("the model types %v: %q, %v", a, out.Text, err)
 		}
 	}
-	first.answer <- typed{password: password, answered: true}
+	first.answer <- gives
 	second := <-s.host.secrets
 	if second.Prompt != "Again:" {
 		t.Errorf("asked %+v", second.Secret)
 	}
-	second.answer <- typed{password: password, answered: true}
+	second.answer <- gives
 	got := s.read("job-1", "said ")
 	if !strings.Contains(got, "wrong: "+secret.LeftOut) || !strings.Contains(got, "said "+secret.LeftOut) || strings.Contains(got, "guess") {
 		t.Errorf("the model reads %q", got)
@@ -224,7 +232,7 @@ func TestThePasswordIsInNoFileOfALongOutput(t *testing.T) {
 		}
 		done <- out.Text
 	}()
-	(<-s.host.secrets).answer <- typed{password: password, answered: true}
+	(<-s.host.secrets).answer <- gives
 	text := <-done
 	logs, err := filepath.Glob(filepath.Join(s.scratch, "*.log"))
 	if err != nil || len(logs) != 1 {
@@ -238,7 +246,7 @@ func TestThePasswordIsInNoFileOfALongOutput(t *testing.T) {
 
 func TestAPasswordThatNobodyGives(t *testing.T) {
 	t.Parallel()
-	for name, answer := range map[string]typed{"dismissed": {}, "nobody there": {err: errors.New("nobody is there to answer")}} {
+	for name, answer := range map[string]typed{"skipped": skips, "nobody there": {err: errors.New("nobody is there to answer")}} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s := open(t)
@@ -247,7 +255,7 @@ func TestAPasswordThatNobodyGives(t *testing.T) {
 			if err != nil || !strings.Contains(out.Text, "which the user did not type") {
 				t.Fatalf("%q, %v", out.Text, err)
 			}
-			if _, err := s.call(t.Context(), typeName, args{"job": "job-1", "text": "guess\n"}); !errors.Is(err, process.ErrHidden) {
+			if _, err := s.call(t.Context(), typeName, args{"job": "job-1", "text": "guess\n"}); !errors.Is(err, errHidden) {
 				t.Errorf("the model types: %v", err)
 			}
 			if err := s.tools.StopJob("job-1"); err != nil {
@@ -310,4 +318,186 @@ func TestEveryKeyIsNamed(t *testing.T) {
 			t.Errorf("the model is not told of the key %s", name)
 		}
 	}
+}
+
+// starts runs a command on a terminal as the job job-1.
+func (s *session) starts(command string) {
+	s.Helper()
+	if _, err := s.call(s.Context(), "shell", args{"command": command, "in_terminal": true, "run_in_background": true}); err != nil {
+		s.Fatal(err)
+	}
+}
+
+// asksByKeys asks for a password as sudo does that shows a star for each
+// letter: it gets each key.
+const asksByKeys = `stty -echo -icanon; printf '[sudo] password for me: '; read a; echo '***'; stty echo icanon; echo "got $a"; read b`
+
+func TestAProgramThatEditsItsLineIsTypedInto(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	s.starts(`stty -echo -icanon; while printf '>>> ' && read a; do echo "$a"; echo "ran $a"; done`)
+	s.read("job-1", ">>> ")
+	for _, line := range []string{"one", "two"} {
+		if got := s.types(args{"job": "job-1", "text": line + "\n"}); !strings.Contains(got, "ran "+line) || !strings.Contains(got, "runs on a terminal.") {
+			t.Errorf("it wrote %q", got)
+		}
+	}
+	if len(s.host.secrets) != 0 {
+		t.Error("the user is asked")
+	}
+}
+
+func TestInterpretersAreTypedInto(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ command, prompt, line, says, asks string }{
+		"bash":    {`HOME=$PWD HISTFILE= exec bash --noprofile --norc -i`, "$ ", "echo $((40+2))\n", "42", `read -rsp 'Password: ' a; echo "${#a} letters"` + "\n"},
+		"python3": {`HOME=$PWD PYTHON_HISTORY=/dev/null exec python3 -q`, ">>> ", "40+2\n", "42", "import getpass; print(len(getpass.getpass()), 'letters')\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := exec.LookPath(name); err != nil {
+				t.Skip(err)
+			}
+			s := open(t)
+			s.starts(tc.command)
+			s.read("job-1", tc.prompt)
+			if got := s.types(args{"job": "job-1", "text": tc.line}); !strings.Contains(got, tc.says) {
+				t.Errorf("it wrote %q", got)
+			}
+			go func() {
+				one := <-s.host.secrets
+				if one.Guessed || one.Prompt != "Password:" {
+					t.Errorf("asked %+v", one.Secret)
+				}
+				one.answer <- gives
+			}()
+			if got := s.types(args{"job": "job-1", "text": tc.asks}); !strings.Contains(got, fmt.Sprintf("%d letters", len(password))) {
+				t.Errorf("it wrote %q", got)
+			}
+		})
+	}
+}
+
+func TestAPasswordReadByKeysIsTheUsers(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	s.starts(asksByKeys)
+	one := <-s.host.secrets
+	if !one.Guessed || one.Prompt != "[sudo] password for me:" {
+		t.Errorf("asked %+v", one.Secret)
+	}
+	if out, err := s.call(t.Context(), typeName, args{"job": "job-1", "text": "guess\n"}); !errors.Is(err, errSeems) {
+		t.Errorf("the model types: %q, %v", out.Text, err)
+	}
+	one.answer <- gives
+	if got := s.read("job-1", "got "+secret.LeftOut); strings.Contains(got, password) || strings.Contains(got, "guess") {
+		t.Errorf("the model reads %q", got)
+	}
+}
+
+func TestASwitchToAPasswordGetsNothingOfTheModel(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		asks string
+		err  error
+	}{
+		"read by lines": {`stty -echo icanon; printf 'Password: '; read a; echo "got $a"; read b`, errHidden},
+		"read by keys":  {asksByKeys, errSeems},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := open(t)
+			s.starts(`stty -echo -icanon; printf '>>> '; until [ -e go ]; do sleep 0.01; done; echo; ` + tc.asks)
+			s.read("job-1", ">>> ")
+			found, err := s.tools.Find(typeName)
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan, err := found.Plan(t.Context(), encoded(t, args{"job": "job-1", "text": "guess\n"}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.runs("touch go", "It ended well and wrote nothing.")
+			one := <-s.host.secrets
+			if out, err := plan.Run(t.Context(), nil); !errors.Is(err, tc.err) {
+				t.Errorf("the model types: %q, %v", out.Text, err)
+			}
+			one.answer <- gives
+			if got := s.read("job-1", "got "+secret.LeftOut); strings.Contains(got, "guess") {
+				t.Errorf("the program read %q", got)
+			}
+		})
+	}
+}
+
+func TestWhatTheUserSaysIsNoPasswordIsTypedInto(t *testing.T) {
+	t.Parallel()
+	s := open(t)
+	s.starts(`stty -echo -icanon; while printf 'code> ' && read a; do echo "ran $a"; [ "$a" = secret ] && printf 'PIN: ' && read b && echo "got $b"; done`)
+	(<-s.host.secrets).answer <- harmless
+	if got := s.read("job-1", "asks for no password, so you may type"); !strings.Contains(got, "code>") {
+		t.Errorf("the model reads %q", got)
+	}
+	if got := s.types(args{"job": "job-1", "text": "one\n"}); !strings.Contains(got, "ran one") {
+		t.Errorf("it wrote %q", got)
+	}
+	go func() {
+		one := <-s.host.secrets
+		if one.Prompt != "PIN:" {
+			t.Errorf("asked %+v", one.Secret)
+		}
+		one.answer <- gives
+	}()
+	if got := s.types(args{"job": "job-1", "text": "secret\n"}); !strings.Contains(got, "got "+secret.LeftOut) {
+		t.Errorf("it wrote %q", got)
+	}
+}
+
+func TestTypingWaitsForWhatAProgramIsAboutToSay(t *testing.T) {
+	for name, tc := range map[string]struct {
+		writes []time.Duration
+		want   time.Duration
+	}{
+		"nothing":           {nil, glance},
+		"a prompt":          {[]time.Duration{glance / 2}, 2 * glance},
+		"one after another": {[]time.Duration{glance / 2, glance}, 3 * glance},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var written atomic.Int64
+				go func() {
+					for _, after := range tc.writes {
+						time.Sleep(after)
+						written.Add(1)
+					}
+				}()
+				began := time.Now()
+				settles(t.Context(), written.Load, nil)
+				if took := time.Since(began); took != tc.want {
+					t.Errorf("it waited %v, want %v", took, tc.want)
+				}
+			})
+		})
+	}
+	t.Run("one that never stops", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var written int64
+			began := time.Now()
+			settles(t.Context(), func() int64 { written++; return written }, nil)
+			if took := time.Since(began); took != pause*glance {
+				t.Errorf("it waited %v", took)
+			}
+		})
+	})
+	t.Run("one that ended", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ended := make(chan struct{})
+			close(ended)
+			began := time.Now()
+			settles(t.Context(), func() int64 { return 0 }, ended)
+			if took := time.Since(began); took != 0 {
+				t.Errorf("it waited %v", took)
+			}
+		})
+	})
 }

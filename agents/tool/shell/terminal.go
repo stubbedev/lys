@@ -14,7 +14,6 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/locale"
-	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -51,7 +50,7 @@ var keys = map[string]vt.Key{
 type hidden uint8
 
 const (
-	// hiddenNothing is a program that shows what is typed.
+	// hiddenNothing is a program that asks for no secret.
 	hiddenNothing hidden = iota
 	// hiddenAsked is that the user has the question, and hiddenGiven that they
 	// answered it.
@@ -111,7 +110,7 @@ func (args typeArgs) pressed() (typed []byte, shown string, err error) {
 func (s *shell) typeTool() tool.Tool {
 	return tool.Define(tool.Spec{
 		Name: typeName, Description: "Type into a job that runs on a terminal, and read what it writes after that. " +
-			"A program that does not show what is typed, as when it asks for a password, is answered by the user alone: they are asked by themselves, and nothing can be typed until it goes on. " +
+			"A program that asks for a password is answered by the user alone: they are asked by themselves, and nothing can be typed until it goes on or they say that it asks for none. " +
 			"Never ask the user to tell you a password.",
 	}, func(_ context.Context, args typeArgs) (tool.Plan, error) {
 		j, err := s.job(args.Job)
@@ -133,10 +132,11 @@ func (s *shell) typeTool() tool.Tool {
 			Rule: exactly(typeName, j.Command, j.dir), Effect: op.Destructive, Allows: locale.Text("agents-always-type", command, i18n.Str("dir", j.dir)),
 		})
 		return tool.Plan{Action: locale.Text("agents-type", i18n.Str("text", shown), command), Claims: claims, Run: func(ctx context.Context, _ func(string)) (tool.Output, error) {
+			settles(ctx, j.output.written, j.command.Ended())
 			if err := s.takesTyping(j); err != nil {
 				return tool.Output{}, err
 			}
-			if err := j.command.terminal.Type(typed); err != nil {
+			if err := j.command.terminal.Type(typed, s.refusesModel(j)); err != nil {
 				return tool.Output{}, err
 			}
 			select {
@@ -156,13 +156,33 @@ func (s *shell) takesTyping(j *job) error {
 		return fmt.Errorf("%s has ended", j.ID)
 	default:
 	}
-	switch shows, err := j.command.terminal.Shows(); {
-	case err != nil:
+	in, err := j.command.terminal.Input()
+	if err != nil {
 		return err
-	case !shows:
-		return process.ErrHidden
 	}
-	return nil
+	return s.refusesModel(j)(in)
+}
+
+// settles waits until a program wrote nothing between two looks, for a few
+// looks at most. One that began to ask for a secret has then said so.
+func settles(ctx context.Context, written func() int64, ended <-chan struct{}) {
+	looks := time.NewTicker(glance)
+	defer looks.Stop()
+	wrote := written()
+	for range pause {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ended:
+			return
+		case <-looks.C:
+		}
+		now := written()
+		if now == wrote {
+			return
+		}
+		wrote = now
+	}
 }
 
 // rests is closed once j, on a terminal, wrote nothing for a while and does not
@@ -205,33 +225,34 @@ func (s *shell) setHidden(j *job, to hidden) {
 
 // typed is what the user answered to what a program asked.
 type typed struct {
-	password agentsapi.Password
-	answered bool
-	err      error
+	agentsapi.SecretAnswer
+	err error
 }
 
 // question is what the user is asked to type.
 type question struct {
+	// line is what the program wrote last when it was asked.
+	line     string
 	answer   chan typed
 	withdraw context.CancelFunc
 }
 
-func (s *shell) askUser(j *job) *question {
+func (s *shell) askUser(j *job, guessed bool) *question {
 	ctx, withdraw := context.WithCancel(context.Background())
-	q := &question{answer: make(chan typed, 1), withdraw: withdraw}
+	q := &question{line: j.output.lastLine(maxAsking), answer: make(chan typed, 1), withdraw: withdraw}
 	go func() {
 		defer withdraw()
 		var t typed
-		t.password, t.answered, t.err = s.place.Host.AskSecret(ctx, agentsapi.Secret{
-			Command: op.Visible(j.Command), Dir: op.Visible(j.dir), Prompt: op.Visible(j.output.lastLine(maxPrompt)),
+		t.SecretAnswer, t.err = s.place.Host.AskSecret(ctx, agentsapi.Secret{
+			Command: op.Visible(j.Command), Dir: op.Visible(j.dir), Prompt: op.Visible(j.output.lastLine(maxPrompt)), Guessed: guessed,
 		})
 		q.answer <- t
 	}()
 	return q
 }
 
-// mind has the user asked whenever j, on a terminal, waits for something that
-// it does not show, and types what they answer. It ends with j.
+// mind has the user asked whenever j, on a terminal, waits for a secret, and
+// types what they answer. It ends with j.
 func (s *shell) mind(j *job) {
 	var asks *question
 	defer func() {
@@ -252,42 +273,53 @@ func (s *shell) mind(j *job) {
 		case <-j.command.Ended():
 			return
 		case t := <-answer:
+			line := asks.line
 			asks, given = nil, j.output.written()
-			s.setHidden(j, j.command.answered(t))
+			s.setHidden(j, s.answered(j, line, t))
 			continue
 		case <-looks.C:
 		}
-		shows, err := j.command.terminal.Shows()
+		in, err := j.command.terminal.Input()
 		if err != nil {
 			return
 		}
 		now := j.output.written()
 		quiet := now == wrote
 		wrote = now
-		switch state := s.hides(j); {
-		case shows && asks != nil:
+		switch wants, state := s.asks(j, in), s.hides(j); {
+		case wants == asksOpenly && asks != nil:
 			asks.withdraw()
-		case shows:
+		case wants == asksOpenly:
 			s.setHidden(j, hiddenNothing)
 		case asks != nil, state == hiddenRefused, !quiet, state == hiddenGiven && now == given:
 		default:
 			s.setHidden(j, hiddenAsked)
-			asks = s.askUser(j)
+			asks = s.askUser(j, wants == seemsSecret)
 		}
 	}
 }
 
-// answered types what the user answered. A program that shows again what is
-// typed waits for it no longer.
-func (c *command) answered(t typed) hidden {
+// answered does with j what the user answered to the line it wrote. A program
+// that asks for no secret any more waits for it no longer.
+func (s *shell) answered(j *job, line string, t typed) hidden {
 	switch {
 	case errors.Is(t.err, context.Canceled):
 		return hiddenNothing
-	case t.err != nil || !t.answered:
+	case t.err != nil:
 		return hiddenRefused
 	}
-	switch err := c.terminal.Answer(string(t.password)); {
-	case errors.Is(err, process.ErrShown):
+	switch t.Reply {
+	case agentsapi.SecretGiven:
+	case agentsapi.SecretHarmless:
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		j.harmless = append(j.harmless, line)
+		return hiddenNothing
+	case agentsapi.SecretSkipped:
+		return hiddenRefused
+	}
+	switch err := j.command.terminal.Answer(string(t.Password), s.refusesSecret(j)); {
+	case errors.Is(err, errShown):
 		return hiddenNothing
 	case err != nil:
 		return hiddenRefused

@@ -25,10 +25,14 @@ import (
 func asksFor(h **harness) tool.Tool {
 	return does("ask", false, 0, func(string) run {
 		return func(ctx context.Context, _ func(string)) (tool.Output, error) {
-			password, answered, err := (*h).host.AskSecret(ctx, agentsapi.Secret{Command: "sudo ls", Dir: "/lys", Prompt: "Password:"})
-			return tool.Output{Text: fmt.Sprint(len(password), answered)}, err
+			a, err := (*h).host.AskSecret(ctx, agentsapi.Secret{Command: "sudo ls", Dir: "/lys", Prompt: "Password:"})
+			return tool.Output{Text: fmt.Sprint(len(a.Password), " ", a.Reply)}, err
 		}
 	})
+}
+
+func gives(p agentsapi.Password) agentsapi.SecretAnswer {
+	return agentsapi.SecretAnswer{Reply: agentsapi.SecretGiven, Password: p}
 }
 
 func TestAPasswordIsAnsweredOnceByAnyone(t *testing.T) {
@@ -46,25 +50,25 @@ func TestAPasswordIsAnsweredOnceByAnyone(t *testing.T) {
 			_, err := h.AnswerSecret(t.Context(), a)
 			return err
 		}
-		if err := answer(agentsapi.AnswerSecret{Ask: one.ID, Password: "a\nb"}); !errors.Is(err, agentsapi.ErrInvalid) {
+		if err := answer(agentsapi.AnswerSecret{Ask: one.ID, Answer: gives("a\nb")}); !errors.Is(err, agentsapi.ErrInvalid) {
 			t.Errorf("two lines: %v", err)
 		}
 		if _, err := h.AnswerForm(t.Context(), agentsapi.AnswerForm{Session: h.id, Ask: one.ID, Dismissed: true}); !errors.Is(err, agentsapi.ErrInvalid) {
 			t.Errorf("answered as a form: %v", err)
 		}
-		if err := answer(agentsapi.AnswerSecret{Ask: one.ID, Password: "hunter2"}); err != nil {
+		if err := answer(agentsapi.AnswerSecret{Ask: one.ID, Answer: gives("hunter2")}); err != nil {
 			t.Error(err)
 		}
 		synctest.Wait()
-		if err := answer(agentsapi.AnswerSecret{Ask: one.ID, Password: "again"}); !errors.Is(err, agentsapi.ErrAnswered) {
+		if err := answer(agentsapi.AnswerSecret{Ask: one.ID, Answer: gives("again")}); !errors.Is(err, agentsapi.ErrAnswered) {
 			t.Errorf("a second answer: %v", err)
 		}
-		if err := answer(agentsapi.AnswerSecret{Ask: h.view().Secrets[0].ID, Dismissed: true}); err != nil {
+		if err := answer(agentsapi.AnswerSecret{Ask: h.view().Secrets[0].ID, Answer: agentsapi.SecretAnswer{Reply: agentsapi.SecretSkipped}}); err != nil {
 			t.Error(err)
 		}
 		h.outcome(run)
 		v := h.view()
-		if a, b := v.Messages[2].Parts[0].(agentsapi.Result).Text, v.Messages[4].Parts[0].(agentsapi.Result).Text; a != "7 true" || b != "0 false" || len(v.Secrets) != 0 {
+		if a, b := v.Messages[2].Parts[0].(agentsapi.Result).Text, v.Messages[4].Parts[0].(agentsapi.Result).Text; a != "7 given" || b != "0 skipped" || len(v.Secrets) != 0 {
 			t.Errorf("answered %q and %q", a, b)
 		}
 	})
@@ -142,7 +146,7 @@ func TestAPasswordReachesNothingButItsProgram(t *testing.T) {
 	<-following
 	run := h.prompt("go")
 	asked := <-secrets
-	if _, err := h.AnswerSecret(t.Context(), agentsapi.AnswerSecret{Session: id, Ask: asked.ID, Password: password}); err != nil {
+	if _, err := h.AnswerSecret(t.Context(), agentsapi.AnswerSecret{Session: id, Ask: asked.ID, Answer: gives(password)}); err != nil {
 		t.Fatal(err)
 	}
 	if o := h.outcome(run); o.Error != nil {

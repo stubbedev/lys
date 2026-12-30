@@ -53,15 +53,18 @@ The model can run a command on a terminal, for a program that asks something, an
 it. Typing is approved as the command is, and beside that by a permission of its own for
 this command in this folder.
 
-While a program does not show what is typed, the model cannot type. You are asked instead,
-with the command and the last line it wrote. What you answer goes to the program. It is
-not stored or logged, and is left out of what the program writes after that when it has
-four bytes or more. The question goes when the program shows again what is typed, or ends.
-In a session that nobody answers, the program gets nothing.
+While a program asks for a password, the model cannot type. You are asked instead, with the
+command and the last line it wrote. What you answer goes to the program. It is not stored
+or logged, and is left out of what the program writes after that when it has four bytes or
+more. The question goes when the program asks for no password any more, or ends. In a
+session that nobody answers, the program gets nothing.
 
-Programs that edit their line themselves do not show what is typed either, as `python3`
-and other interpreters do: you are asked there too. Press **Skip**; the model has to run
-them another way.
+A program asks for a password when it has the terminal hide the line that is typed. Programs
+that edit their line themselves, as `python3` and `bash` do, hide it too but read each key:
+the model types into those, unless the line they wrote last has a word like password,
+passphrase, PIN or code, in one of the languages of lys. That is a guess. If it is wrong,
+choose **Not a Password**: the model may then type at that prompt for as long as the program
+runs. A program of this kind that asks in other words, or on a line above, is not noticed.
 
 ## Instructions of a project
 

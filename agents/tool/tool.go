@@ -98,10 +98,9 @@ type Host interface {
 	// dismiss them.
 	Ask(ctx context.Context, questions []agentsapi.Question) (replies []agentsapi.Reply, answered bool, err error)
 	// AskSecret asks the user for what a program reads without showing it, and
-	// waits. It gives the secret its ID and By. Answered is false when they
-	// dismiss it. The password is for that program alone: no Output, Note or
-	// error may tell it.
-	AskSecret(ctx context.Context, secret agentsapi.Secret) (password agentsapi.Password, answered bool, err error)
+	// waits. It gives the secret its ID and By. The password is for that program
+	// alone: no Output, Note or error may tell it.
+	AskSecret(ctx context.Context, secret agentsapi.Secret) (agentsapi.SecretAnswer, error)
 	SetTodos(ctx context.Context, todos []agentsapi.Todo) error
 	// JobChanged tells of a background job that began or ended.
 	JobChanged(job agentsapi.Job)

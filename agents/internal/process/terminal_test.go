@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/internal/secret"
 	"github.com/stubbedev/lys/lib/posixsh"
+	"github.com/stubbedev/lys/lib/pty"
 )
 
 // written is an output that a test waits on.
@@ -63,18 +65,20 @@ func onTerminal(t *testing.T, script string) (*Terminal, *written) {
 	return p, out
 }
 
+func freely(pty.Input) error { return nil }
+
 func TestAProgramHasATerminalOfItsOwn(t *testing.T) {
 	t.Parallel()
 	p, out := onTerminal(t, `stty size; [ -t 0 ] && [ -t 1 ] && [ -t 2 ] && : >/dev/tty && echo mine; read a; echo "got $a"; exit 3`)
 	out.await(t, "mine")
-	if err := p.Type([]byte("word" + enter)); err != nil {
+	if err := p.Type([]byte("word"+enter), freely); err != nil {
 		t.Fatal(err)
 	}
 	<-p.Ended()
 	if got := out.String(); got != "30 100\r\nmine\r\nword\r\ngot word\r\n" || p.Exit() != 3 {
 		t.Errorf("it wrote %q and ended with %d", got, p.Exit())
 	}
-	if err := p.Type([]byte("more")); err == nil {
+	if err := p.Type([]byte("more"), freely); err == nil {
 		t.Error("something is typed after the end")
 	}
 }
@@ -83,7 +87,7 @@ func TestInterruptAndStopReachAProgramOnATerminal(t *testing.T) {
 	t.Parallel()
 	p, out := onTerminal(t, `trap 'echo caught' INT; echo ready; while :; do sleep 0.01; done`)
 	out.await(t, "ready")
-	if err := p.Type([]byte{'C' & 0x1f}); err != nil {
+	if err := p.Type([]byte{'C' & 0x1f}, freely); err != nil {
 		t.Fatal(err)
 	}
 	out.await(t, "caught")
@@ -93,27 +97,34 @@ func TestInterruptAndStopReachAProgramOnATerminal(t *testing.T) {
 	}
 }
 
-func TestOnlyASecretIsTypedWhereNothingShows(t *testing.T) {
+func TestTypingIsJudgedByHowItIsTakenAtTheTime(t *testing.T) {
 	t.Parallel()
-	p, out := onTerminal(t, `echo first; read a; stty -echo; printf 'Password: '; read b; stty echo; echo; echo "$b|$a|$b"; read c`)
-	out.await(t, "first")
+	p, out := onTerminal(t, `echo first; read a; stty -echo; printf 'Password: '; read b; stty -icanon; echo keys; c=$(dd bs=1 count=2 2>/dev/null); stty echo icanon; echo "$b|$a|$b|$c"; read d`)
 	const password = "hunter2 hunter2"
-	if err := p.Answer(password); !errors.Is(err, ErrShown) {
-		t.Errorf("a secret where it shows: %v", err)
+	refused := errors.New("refused")
+	var asked []pty.Input
+	refuses := func(in pty.Input) error {
+		asked = append(asked, in)
+		return refused
 	}
-	if err := p.Type([]byte("a" + enter)); err != nil {
-		t.Fatal(err)
+	typing := func(after string, types func(func(pty.Input) error) error) {
+		t.Helper()
+		out.await(t, after)
+		if err := types(refuses); !errors.Is(err, refused) {
+			t.Errorf("typed though refused after %q: %v", after, err)
+		}
+		if err := types(freely); err != nil {
+			t.Fatal(err)
+		}
 	}
-	out.await(t, "Password: ")
-	if err := p.Type([]byte("guess" + enter)); !errors.Is(err, ErrHidden) {
-		t.Errorf("typing where nothing shows: %v", err)
+	typing("first", func(refuses func(pty.Input) error) error { return p.Type([]byte("a"+enter), refuses) })
+	typing("Password: ", func(refuses func(pty.Input) error) error { return p.Answer(password, refuses) })
+	typing("keys", func(refuses func(pty.Input) error) error { return p.Type([]byte("no"), refuses) })
+	out.await(t, secret.LeftOut+"|a|"+secret.LeftOut+"|no")
+	if want := []pty.Input{{Echoes: true, Lines: true}, {Lines: true}, {}}; !slices.Equal(asked, want) {
+		t.Errorf("judged by %+v, want %+v", asked, want)
 	}
-	if err := p.Answer(password); err != nil {
-		t.Fatal(err)
-	}
-	left := secret.LeftOut + "|a|" + secret.LeftOut
-	out.await(t, left)
-	if got := out.String(); strings.Contains(got, "hunter2") || strings.Contains(got, "guess") {
+	if got := out.String(); strings.Contains(got, "hunter2") {
 		t.Errorf("it wrote %q", got)
 	}
 }

@@ -18,8 +18,48 @@ type Secret struct {
 	Dir     string `json:"dir"`
 	// Prompt is the line that the program wrote last, "" for none.
 	Prompt string `json:"prompt,omitempty"`
+	// Guessed is that only the prompt looks like a secret, so that the user may
+	// answer SecretHarmless.
+	Guessed bool `json:"guessed,omitempty"`
 	// By is who started it, nil for the session itself.
 	By *Asker `json:"by,omitempty"`
+}
+
+// SecretReply is what the user does with a Secret.
+type SecretReply string
+
+// The replies.
+const (
+	// SecretGiven gives the program a password.
+	SecretGiven SecretReply = "given"
+	// SecretSkipped gives it nothing.
+	SecretSkipped SecretReply = "skipped"
+	// SecretHarmless is that the program asks for no password, so that the model
+	// may type.
+	SecretHarmless SecretReply = "harmless"
+)
+
+// SecretAnswer is the answer to a Secret.
+type SecretAnswer struct {
+	Reply SecretReply `json:"reply"`
+	// Password is what SecretGiven gives.
+	Password Password `json:"password,omitempty"`
+}
+
+// Check reports why a does not answer s.
+func (a SecretAnswer) Check(s Secret) error {
+	switch a.Reply {
+	case SecretGiven:
+		return a.Password.Check()
+	case SecretSkipped:
+		return nil
+	case SecretHarmless:
+		if !s.Guessed {
+			return Errorf(CodeInvalid, "%s hides what is typed, so it asks for a password", s.Command)
+		}
+		return nil
+	}
+	return Errorf(CodeInvalid, "there is no reply %q", a.Reply)
 }
 
 // Password is what the user typed for a Secret. Printing it does not tell it.

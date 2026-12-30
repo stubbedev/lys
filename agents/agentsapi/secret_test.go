@@ -11,9 +11,9 @@ import (
 
 func TestAPasswordIsNotPrinted(t *testing.T) {
 	const password = "hunter2 hunter2"
-	req := AnswerSecret{Session: "s", Ask: "p", Password: password}
+	req := AnswerSecret{Session: "s", Ask: "p", Answer: SecretAnswer{Reply: SecretGiven, Password: password}}
 	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q"} {
-		for _, what := range []any{req, req.Password, []any{&req.Password, req}} {
+		for _, what := range []any{req, req.Answer.Password, []any{&req.Answer.Password, req}} {
 			if got := fmt.Sprintf(verb, what); strings.Contains(got, "hunter") {
 				t.Errorf("%s prints %s", verb, got)
 			}
@@ -26,6 +26,25 @@ func TestAPasswordIsNotPrinted(t *testing.T) {
 	var got AnswerSecret
 	if err := json.Unmarshal(data, &got); err != nil || got != req {
 		t.Errorf("it is not sent whole: %v", err)
+	}
+}
+
+func TestWhatAnswersASecret(t *testing.T) {
+	for name, tc := range map[string]struct {
+		answer  SecretAnswer
+		guessed bool
+		ok      bool
+	}{
+		"a password":              {SecretAnswer{Reply: SecretGiven, Password: "a"}, false, true},
+		"two lines":               {SecretAnswer{Reply: SecretGiven, Password: "a\nb"}, false, false},
+		"nothing":                 {SecretAnswer{Reply: SecretSkipped}, false, true},
+		"none, of a guess":        {SecretAnswer{Reply: SecretHarmless}, true, true},
+		"none, of what is hidden": {SecretAnswer{Reply: SecretHarmless}, false, false},
+		"no reply":                {SecretAnswer{Password: "a"}, true, false},
+	} {
+		if err := tc.answer.Check(Secret{Guessed: tc.guessed}); (err == nil) != tc.ok || err != nil && !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

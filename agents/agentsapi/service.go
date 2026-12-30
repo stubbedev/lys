@@ -451,12 +451,11 @@ type AnswerForm struct {
 	Dismissed bool      `json:"dismissed,omitempty"`
 }
 
-// AnswerSecret answers a Secret, or dismisses it.
+// AnswerSecret answers a Secret.
 type AnswerSecret struct {
-	Session   SessionID `json:"session"`
-	Ask       AskID     `json:"ask"`
-	Password  Password  `json:"password,omitempty"`
-	Dismissed bool      `json:"dismissed,omitempty"`
+	Session SessionID    `json:"session"`
+	Ask     AskID        `json:"ask"`
+	Answer  SecretAnswer `json:"answer"`
 }
 
 // StopJob ends a background job.

@@ -21,15 +21,6 @@ const takesIn = 5 * time.Second
 // enter is what the key Enter sends.
 const enter = "\r"
 
-var (
-	// ErrHidden is that a program does not show what is typed, as when it asks
-	// for a password, so that nobody but the user may type.
-	ErrHidden = errors.New("the program does not show what is typed into it, so only the user may type")
-	// ErrShown is that a program shows what is typed, or would: a secret would
-	// stand in its output.
-	ErrShown = errors.New("the program shows what is typed into it again, so no secret is given to it")
-)
-
 // Terminal is a program that runs on a terminal of its own.
 type Terminal struct {
 	*Group
@@ -75,34 +66,36 @@ func StartOnTerminal(cmd *exec.Cmd, size unix.Winsize, out io.Writer, last func(
 	return t, nil
 }
 
-// Shows reports whether what is typed shows. A program that asks for a password
-// has it not.
-func (t *Terminal) Shows() (bool, error) { return pty.Echoes(t.person) }
+// Input is how the program takes what is typed now.
+func (t *Terminal) Input() (pty.Input, error) { return pty.InputOf(t.person) }
 
-// Type types keys, unless the program does not show them.
-func (t *Terminal) Type(keys []byte) error { return t.typeWhile(true, ErrHidden, keys) }
-
-// Answer types a secret and Enter, only while the program does not show it. The
-// secret is left out of whatever the program writes from then on.
-func (t *Terminal) Answer(secret string) error {
-	return t.typeWhile(false, ErrShown, []byte(secret+enter), secret)
+// Type types keys, unless refuses has a reason not to. It is asked right before
+// they are written, with how the program takes them at that moment.
+func (t *Terminal) Type(keys []byte, refuses func(pty.Input) error) error {
+	return t.typeUnless(refuses, keys)
 }
 
-func (t *Terminal) typeWhile(shows bool, otherwise error, keys []byte, secrets ...string) error {
+// Answer types a secret and Enter as Type does. The secret is left out of
+// whatever the program writes from then on.
+func (t *Terminal) Answer(secret string, refuses func(pty.Input) error) error {
+	return t.typeUnless(refuses, []byte(secret+enter), secret)
+}
+
+func (t *Terminal) typeUnless(refuses func(pty.Input) error, keys []byte, secrets ...string) error {
 	t.typing.Lock()
 	defer t.typing.Unlock()
-	now, err := t.Shows()
+	if err := t.person.SetWriteDeadline(time.Now().Add(takesIn)); err != nil {
+		return fmt.Errorf("type into the program: %w", err)
+	}
+	in, err := t.Input()
 	if err != nil {
 		return err
 	}
-	if now != shows {
-		return otherwise
+	if err := refuses(in); err != nil {
+		return err
 	}
 	for _, secret := range secrets {
 		t.out.hide(secret)
-	}
-	if err := t.person.SetWriteDeadline(time.Now().Add(takesIn)); err != nil {
-		return fmt.Errorf("type into the program: %w", err)
 	}
 	if _, err := t.person.Write(keys); err != nil {
 		return fmt.Errorf("type into the program: %w", err)

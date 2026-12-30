@@ -51,25 +51,28 @@ func TestResize(t *testing.T) {
 	}
 }
 
-func TestEchoesFollowsTheProgram(t *testing.T) {
+func TestInputFollowsTheProgram(t *testing.T) {
 	t.Parallel()
 	both := open(t)
-	for _, want := range []bool{true, false, true} {
+	for _, want := range []Input{{Echoes: true, Lines: true}, {Lines: true}, {}, {Echoes: true}, {Echoes: true, Lines: true}} {
 		if err := control(both.Program, func(fd int) error {
 			state, err := unix.IoctlGetTermios(fd, unix.TCGETS)
 			if err != nil {
 				return err
 			}
-			state.Lflag &^= unix.ECHO
-			if want {
+			state.Lflag &^= unix.ECHO | unix.ICANON
+			if want.Echoes {
 				state.Lflag |= unix.ECHO
+			}
+			if want.Lines {
+				state.Lflag |= unix.ICANON
 			}
 			return unix.IoctlSetTermios(fd, unix.TCSETS, state)
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if on, err := Echoes(both.Person); err != nil || on != want {
-			t.Errorf("echoes %v, %v, want %v", on, err, want)
+		if in, err := InputOf(both.Person); err != nil || in != want {
+			t.Errorf("it treats input as %+v, %v, want %+v", in, err, want)
 		}
 	}
 }
@@ -88,8 +91,8 @@ func TestWhatIsNoTerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if _, err := Echoes(f); err == nil {
-		t.Error("a file echoes or does not")
+	if _, err := InputOf(f); err == nil {
+		t.Error("a file treats input as a terminal does")
 	}
 	if err := Resize(f, unix.Winsize{}); err == nil {
 		t.Error("a file has a size in rows")

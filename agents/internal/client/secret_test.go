@@ -57,7 +57,7 @@ func TestAPasswordIsTypedAndSentAlone(t *testing.T) {
 		t.Error("the password shows")
 	}
 	hs.key(xkb.KeyReturn, 0)
-	if got := sent(hs, "the password", typedIn, 1)[0]; got != (agentsapi.AnswerSecret{Session: "s1", Ask: "p", Password: password}) {
+	if got := sent(hs, "the password", typedIn, 1)[0]; got != (agentsapi.AnswerSecret{Session: "s1", Ask: "p", Answer: agentsapi.SecretAnswer{Reply: agentsapi.SecretGiven, Password: password}}) {
 		t.Errorf("answered %+v", got)
 	}
 	hs.until("the field", func() bool { return hs.composer().frame.Visible() })
@@ -70,7 +70,24 @@ func TestAPasswordIsDismissed(t *testing.T) {
 	hs := askedPassword(t)
 	hs.settles()
 	hs.press(hs.c.page.talk.asks.root, "Skip")
-	if got := sent(hs, "the answer", typedIn, 1)[0]; !got.Dismissed || got.Password != "" {
+	if got := sent(hs, "the answer", typedIn, 1)[0]; got.Answer != (agentsapi.SecretAnswer{Reply: agentsapi.SecretSkipped}) {
+		t.Errorf("answered %+v", got)
+	}
+}
+
+func TestOnlyAGuessIsNoPassword(t *testing.T) {
+	const harmless = "Not a Password"
+	hs := askedPassword(t)
+	if got := hs.asked(); strings.Contains(got, harmless) {
+		t.Errorf("a password may be none: %q", got)
+	}
+	guess := asksPassword
+	guess.Secret.ID, guess.Secret.Guessed = "g", true
+	hs.service.Happens("s1", agentsapi.AskClosed{Ask: "p"}, guess)
+	hs.isAsked("g")
+	hs.settles()
+	hs.press(hs.c.page.talk.asks.root, harmless)
+	if got, want := sent(hs, "the answer", typedIn, 1)[0], (agentsapi.AnswerSecret{Session: "s1", Ask: "g", Answer: agentsapi.SecretAnswer{Reply: agentsapi.SecretHarmless}}); got != want {
 		t.Errorf("answered %+v", got)
 	}
 }

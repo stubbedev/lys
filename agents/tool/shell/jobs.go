@@ -111,10 +111,13 @@ func (j *job) status() string {
 	}
 	switch j.hidden {
 	case hiddenAsked:
-		return "runs and asks for something that it does not show, which the user was asked to type"
+		return "runs and asks for a password or the like, which the user was asked to type"
 	case hiddenRefused:
-		return "runs and asks for something that it does not show, which the user did not type; stop it unless it goes on"
+		return "runs and asks for a password or the like, which the user did not type; stop it unless it goes on"
 	case hiddenNothing, hiddenGiven:
+	}
+	if j.saidHarmless() {
+		return "runs on a terminal; the user says that it asks for no password, so you may type"
 	}
 	return "runs on a terminal"
 }

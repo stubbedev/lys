@@ -179,8 +179,8 @@ func (a *card) sendForm(req agentsapi.AnswerForm) tea.Cmd {
 	return a.send(func(ctx context.Context) (agentsapi.None, error) { return a.c.cfg.Service.AnswerForm(ctx, req) })
 }
 
-func (a *card) sendSecret(req agentsapi.AnswerSecret) tea.Cmd {
-	req.Session, req.Ask = a.c.session, a.id
+func (a *card) sendSecret(answer agentsapi.SecretAnswer) tea.Cmd {
+	req := agentsapi.AnswerSecret{Session: a.c.session, Ask: a.id, Answer: answer}
 	return a.send(func(ctx context.Context) (agentsapi.None, error) { return a.c.cfg.Service.AnswerSecret(ctx, req) })
 }
 
@@ -215,14 +215,19 @@ func (a *card) writeHidden(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
+// harmlessKey says that a program asks for no password.
+const harmlessKey = "ctrl+t"
+
 func (a *card) secretPressed(k tea.KeyPressMsg) tea.Cmd {
 	switch pressed := k.String(); {
 	case !a.settled || a.sending:
 		return nil
 	case pressed == "esc":
-		return a.sendSecret(agentsapi.AnswerSecret{Dismissed: true})
+		return a.sendSecret(agentsapi.SecretAnswer{Reply: agentsapi.SecretSkipped})
 	case pressed == "enter":
-		return a.sendSecret(agentsapi.AnswerSecret{Password: agentsapi.Password(a.hidden.Value())})
+		return a.sendSecret(agentsapi.SecretAnswer{Reply: agentsapi.SecretGiven, Password: agentsapi.Password(a.hidden.Value())})
+	case pressed == harmlessKey && a.secret.Guessed:
+		return a.sendSecret(agentsapi.SecretAnswer{Reply: agentsapi.SecretHarmless})
 	}
 	return a.writeHidden(k)
 }
@@ -363,6 +368,9 @@ func (a *card) view(c *Client) (text string, entry int) {
 		entry = len(lines)
 		lines = append(lines, a.hidden.View())
 		lines = append(lines, painted(quiet, wrapped(locale.T().Get("agents-ask-password-about"), wide))...)
+		if a.secret.Guessed {
+			lines = append(lines, painted(quiet, wrapped(locale.T().Get("agents-ask-password-guessed"), wide))...)
+		}
 	}
 	for i, one := range a.answers() {
 		number := strconv.Itoa((i + 1) % 10)
@@ -405,6 +413,9 @@ func (a *card) hints() []hint {
 		}
 	}
 	out = append(out, hint{"Esc", refuse})
+	if a.secret != nil && a.secret.Guessed {
+		out = append(out, hint{"Ctrl+T", "agents-no-password"})
+	}
 	if len(a.body) > a.shows {
 		out = append(out, hint{"Up/Down", "agents-scroll"})
 	}

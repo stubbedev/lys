@@ -50,7 +50,8 @@ it, and **3** allows from now on what is listed under it. When you have begun to
 your keys go on writing: press **Tab** to answer first.
 
 A password that a program asks for is typed there too. It does not show, and the agent
-never sees it. **Esc** gives none.
+never sees it. **Esc** gives none, and **Ctrl+T**, where it is offered, says that no
+password is asked for, so that the agent types.
 
 [Notifications](/agents/window#when-you-are-elsewhere) tell you of a session while you are in
 another window. The terminal has to say where the keyboard is, as most do; in tmux

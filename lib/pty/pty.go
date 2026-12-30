@@ -57,21 +57,29 @@ func Resize(f *os.File, size unix.Winsize) error {
 	return nil
 }
 
-// Echoes reports whether the terminal of f, one of its ends, shows what is
-// typed into it.
-func Echoes(f *os.File) (on bool, err error) {
+// Input is how a terminal treats what is typed into it.
+type Input struct {
+	// Echoes is that it shows it.
+	Echoes bool
+	// Lines is that a program gets it line by line. A program that edits its
+	// line itself gets each key.
+	Lines bool
+}
+
+// InputOf is how the terminal of f, one of its ends, treats what is typed now.
+func InputOf(f *os.File) (in Input, err error) {
 	err = control(f, func(fd int) error {
 		state, err := unix.IoctlGetTermios(fd, unix.TCGETS)
 		if err != nil {
 			return err
 		}
-		on = state.Lflag&unix.ECHO != 0
+		in = Input{Echoes: state.Lflag&unix.ECHO != 0, Lines: state.Lflag&unix.ICANON != 0}
 		return nil
 	})
 	if err != nil {
-		return false, fmt.Errorf("pty: read the state of %s: %w", f.Name(), err)
+		return Input{}, fmt.Errorf("pty: read the state of %s: %w", f.Name(), err)
 	}
-	return on, nil
+	return in, nil
 }
 
 func control(f *os.File, do func(fd int) error) error {

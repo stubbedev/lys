@@ -97,6 +97,7 @@ func questions() map[string]agentsapi.What {
 			Choices: []agentsapi.Choice{{Label: "100 % and 125 %", Description: "Those that people have"}, {Label: "150 %"}, {Label: "200 %"}},
 		}}}},
 		"password": agentsapi.SecretAsked{Secret: agentsapi.Secret{ID: "p", Command: "sudo nixos-rebuild switch --flake .", Dir: home("lys"), Prompt: "[sudo] password for me:"}},
+		"guess":    agentsapi.SecretAsked{Secret: agentsapi.Secret{ID: "p", Command: "node", Dir: home("lys"), Prompt: "code >", Guessed: true}},
 		"write":    nil,
 	}
 }

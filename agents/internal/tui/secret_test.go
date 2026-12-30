@@ -32,7 +32,7 @@ func TestAPasswordIsWrittenAndSentAlone(t *testing.T) {
 				h.shows("*******")
 				h.hides(password)
 				h.press(enter)
-				if want := []agentsapi.AnswerSecret{{Session: talked, Ask: "p", Password: password}}; !reflect.DeepEqual(h.service.Typed, want) {
+				if want := []agentsapi.AnswerSecret{{Session: talked, Ask: "p", Answer: agentsapi.SecretAnswer{Reply: agentsapi.SecretGiven, Password: password}}}; !reflect.DeepEqual(h.service.Typed, want) {
 					t.Errorf("it is answered %+v", h.service.Typed)
 				}
 				if h.c.focus != onField || !h.c.field.draft().Empty() {
@@ -48,10 +48,39 @@ func TestAPasswordIsSkipped(t *testing.T) {
 		h.waits(desk.SettleTime)
 		h.write(password)
 		h.press(escape)
-		if want := []agentsapi.AnswerSecret{{Session: talked, Ask: "p", Dismissed: true}}; !reflect.DeepEqual(h.service.Typed, want) {
+		if want := []agentsapi.AnswerSecret{{Session: talked, Ask: "p", Answer: agentsapi.SecretAnswer{Reply: agentsapi.SecretSkipped}}}; !reflect.DeepEqual(h.service.Typed, want) {
 			t.Errorf("it is answered %+v", h.service.Typed)
 		}
 	})
+}
+
+func TestOnlyAGuessIsNoPassword(t *testing.T) {
+	for name, tc := range map[string]struct {
+		guessed bool
+		want    []agentsapi.AnswerSecret
+	}{
+		"a guess":        {true, []agentsapi.AnswerSecret{{Session: talked, Ask: "g", Answer: agentsapi.SecretAnswer{Reply: agentsapi.SecretHarmless}}}},
+		"what is hidden": {false, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			run(t, func(s *servicetest.Service) {
+				said(s)
+				s.Happens(talked, agentsapi.SecretAsked{Secret: agentsapi.Secret{ID: "g", Command: "node", Dir: "/lys", Prompt: "code>", Guessed: tc.guessed}})
+			}, 100, 44, func(h *harness) {
+				h.waits(desk.SettleTime)
+				const harmless = "Ctrl+T Not a Password"
+				if tc.guessed {
+					h.shows(harmless)
+				} else {
+					h.hides(harmless)
+				}
+				h.press(stroke('t', tea.ModCtrl))
+				if !reflect.DeepEqual(h.service.Typed, tc.want) {
+					t.Errorf("it is answered %+v", h.service.Typed)
+				}
+			})
+		})
+	}
 }
 
 func TestTheRestOfAPasswordGoesNowhere(t *testing.T) {
