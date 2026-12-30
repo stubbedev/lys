@@ -113,6 +113,20 @@ func (s *Service) Todos(ctx context.Context, keys []calendarapi.Key) ([]calendar
 	return s.counted(ctx, out)
 }
 
+// PartsOf are the parts of a todo, done or not, those added first first.
+func (s *Service) PartsOf(ctx context.Context, k calendarapi.Key) ([]calendarapi.Task, error) {
+	whole := []store.Entry{}
+	if err := s.each(ctx, []calendarapi.Key{k}, store.Todos, func(_ calendarapi.Key, e store.Entry, _ ical.Occurrence) { whole = append(whole, e) }); err != nil {
+		return nil, err
+	}
+	if len(whole) == 0 {
+		return nil, calendarapi.ErrNoSuchEntry
+	}
+	parts, err := s.store.Parts(ctx, []string{whole[0].Series.UID}, calendarapi.MaxTodos)
+	parts = slices.DeleteFunc(parts, func(e store.Entry) bool { return e.Calendar != whole[0].Calendar || !e.Series.Todo })
+	return s.tasks(ctx, parts, err)
+}
+
 // SearchTodos finds todos by their words, those to be done first.
 func (s *Service) SearchTodos(ctx context.Context, words string, limit uint32) ([]calendarapi.Task, error) {
 	found, err := s.store.Search(ctx, store.Todos, words, checkLimit(limit))

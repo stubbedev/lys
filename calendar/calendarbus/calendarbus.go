@@ -243,6 +243,10 @@ func (m methods) Todos(keys []calendarapi.Key) ([]calendarapi.Task, *dbus.Error)
 	return among(keys, m.s.Todos)
 }
 
+func (m methods) PartsOf(k calendarapi.Key) ([]calendarapi.Task, *dbus.Error) {
+	return dbusx.Answer(func(ctx context.Context) ([]calendarapi.Task, error) { return m.s.PartsOf(ctx, k) })
+}
+
 func (m methods) SearchTodos(words string, limit uint32) ([]calendarapi.Task, *dbus.Error) {
 	return dbusx.Answer(func(ctx context.Context) ([]calendarapi.Task, error) { return m.s.SearchTodos(ctx, words, limit) })
 }

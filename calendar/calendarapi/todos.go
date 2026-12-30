@@ -110,6 +110,11 @@ func (c Client) Todos(ctx context.Context, keys []Key) ([]Task, error) {
 	return ask[[]Task](ctx, c, "read todos", "Todos", keys)
 }
 
+// PartsOf are the todos that are parts of one, done or not.
+func (c Client) PartsOf(ctx context.Context, k Key) ([]Task, error) {
+	return ask[[]Task](ctx, c, "list the parts of a todo", "PartsOf", k)
+}
+
 // SearchTodos finds todos by the beginnings of the words in what they say,
 // those that are not done first.
 func (c Client) SearchTodos(ctx context.Context, words string, limit uint32) ([]Task, error) {

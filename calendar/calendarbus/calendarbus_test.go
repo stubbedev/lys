@@ -105,6 +105,7 @@ func TestEveryCallGoesThroughTheBus(t *testing.T) {
 		"DoneTodos":     func() error { _, err := c.DoneTodos(ctx, "", calendarapi.Task{}, 5); return err },
 		"TodosWithin":   func() error { return holds(c.TodosWithin(ctx, from.Add(-24*time.Hour), to)) },
 		"Todos":         func() error { return holds(c.Todos(ctx, []calendarapi.Key{todo.Key})) },
+		"PartsOf":       func() error { _, err := c.PartsOf(ctx, todo.Key); return err },
 		"SearchTodos":   func() error { return holds(c.SearchTodos(ctx, "mil", 5)) },
 		"PlaceTodo":     func() error { _, err := c.PlaceTodo(ctx, todo.Key, calendarapi.Place{}, calendarapi.Own); return err },
 		"ChangeTodo": func() error {

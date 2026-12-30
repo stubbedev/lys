@@ -876,6 +876,28 @@ func TestATodoThatRepeatsGoesOnToItsNextTime(t *testing.T) {
 	})
 }
 
+func TestThePartsOfATodoAreThoseOfItsListDoneOrNot(t *testing.T) {
+	bubble(t, func(t *testing.T, w *world) {
+		ctx := t.Context()
+		party := check[calendarapi.Changed](t)(w.AddTodo(ctx, calendarapi.Place{}, calendarapi.Todo{Summary: "Party"}))
+		whole := check[[]calendarapi.Task](t)(w.Todos(ctx, []calendarapi.Key{party.Key}))[0]
+		at := calendarapi.Place{List: whole.List, Parent: whole.UID}
+		cake := check[calendarapi.Changed](t)(w.AddTodo(ctx, at, calendarapi.Todo{Summary: "Cake"}))
+		check[calendarapi.Changed](t)(w.AddTodo(ctx, at, calendarapi.Todo{Summary: "Candles"}))
+		check[calendarapi.Token](t)(w.SetDone(ctx, []calendarapi.Key{cake.Key}, true))
+		parts := check[[]calendarapi.Task](t)(w.PartsOf(ctx, party.Key))
+		if len(parts) != 2 || parts[0].Todo.Summary != "Cake" || parts[0].Done == 0 || parts[1].Done != 0 {
+			t.Errorf("its parts are %+v", parts)
+		}
+		if none := check[[]calendarapi.Task](t)(w.PartsOf(ctx, cake.Key)); len(none) != 0 {
+			t.Errorf("a part has parts: %+v", none)
+		}
+		if _, err := w.PartsOf(ctx, calendarapi.Key{Entry: 1 << 40}); !errors.Is(err, calendarapi.ErrNoSuchEntry) {
+			t.Errorf("the parts of nothing: %v", err)
+		}
+	})
+}
+
 func TestAFileGoesInOnceAndComesOutWhole(t *testing.T) {
 	bubble(t, func(t *testing.T, w *world) {
 		ctx := t.Context()
