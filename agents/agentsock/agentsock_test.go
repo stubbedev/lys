@@ -8,11 +8,14 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
@@ -319,6 +322,38 @@ func TestAClientThatLeavesIsNoFailure(t *testing.T) {
 			if err := s.handle(t.Context(), leaving{asked: asked, stays: stays, fails: c.fails}); !errors.Is(err, c.want) {
 				t.Errorf("it ends with %v, want %v", err, c.want)
 			}
+		})
+	}
+}
+
+func TestAPeerHasTimeForAsLongAsItTakesSome(t *testing.T) {
+	line := strings.Repeat("a", 5*writeSize)
+	for name, c := range map[string]struct {
+		pause time.Duration
+		want  error
+	}{
+		"it is slow":  {stallTimeout * 9 / 10, nil},
+		"it is stuck": {stallTimeout * 11 / 10, os.ErrDeadlineExceeded},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ours, theirs := net.Pipe()
+				defer theirs.Close()
+				var reads sync.WaitGroup
+				reads.Go(func() {
+					for part := make([]byte, writeSize); ; {
+						time.Sleep(c.pause)
+						if _, err := io.ReadFull(theirs, part); err != nil {
+							return
+						}
+					}
+				})
+				if err := writeLine(ours, line); !errors.Is(err, c.want) {
+					t.Errorf("the write ends with %v, want %v", err, c.want)
+				}
+				_ = ours.Close()
+				reads.Wait()
+			})
 		})
 	}
 }

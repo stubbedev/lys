@@ -16,6 +16,7 @@ import (
 	"io"
 	"net"
 	"runtime/debug"
+	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
@@ -34,6 +35,8 @@ const (
 	maxLine = agentsapi.MaxWaiting + 16<<20
 	// stallTimeout is how long a peer may take none of what it is sent.
 	stallTimeout = 10 * time.Second
+	// writeSize is how much of a line a peer takes within stallTimeout.
+	writeSize = 256 << 10
 	// requestTimeout is how long a client may take to send its request.
 	requestTimeout = 30 * time.Second
 )
@@ -63,11 +66,15 @@ func writeLine(conn net.Conn, v any) error {
 	if err != nil {
 		return err
 	}
-	if err := conn.SetWriteDeadline(time.Now().Add(stallTimeout)); err != nil {
-		return err
+	for part := range slices.Chunk(append(data, '\n'), writeSize) {
+		if err := conn.SetWriteDeadline(time.Now().Add(stallTimeout)); err != nil {
+			return err
+		}
+		if _, err := conn.Write(part); err != nil {
+			return err
+		}
 	}
-	_, err = conn.Write(append(data, '\n'))
-	return err
+	return nil
 }
 
 func newLines(r io.Reader) *bufio.Scanner {

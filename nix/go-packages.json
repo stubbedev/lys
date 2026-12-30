@@ -477,6 +477,7 @@
       "io/fs",
       "net",
       "runtime/debug",
+      "slices",
       "syscall",
       "time"
     ],
@@ -486,10 +487,13 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "os",
       "path/filepath",
       "reflect",
       "strings",
-      "testing"
+      "sync",
+      "testing",
+      "testing/synctest"
     ]
   },
   "agents/approval": {
@@ -3117,8 +3121,10 @@
       "contacts/internal/client/clientbus",
       "contacts/service",
       "contacts/store",
+      "lib/itemsync",
       "lib/itemsync/itemsynctest",
-      "lib/third_party/godbus"
+      "lib/third_party/godbus",
+      "lib/waittest"
     ],
     "external": [
       "bytes",
@@ -3278,6 +3284,7 @@
     "testImports": [
       "contacts/contactstest",
       "contacts/service",
+      "contacts/store",
       "desktop/desktopentry",
       "desktop/i18n/i18ntest",
       "desktop/resources/symbolic/symbolictest",
