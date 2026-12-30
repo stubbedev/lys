@@ -436,6 +436,7 @@
       "slices",
       "strings",
       "time",
+      "unicode",
       "unicode/utf8"
     ],
     "testImports": [
@@ -642,6 +643,7 @@
   "agents/daemon": {
     "imports": [
       "accounts/credential",
+      "agents/agentsapi",
       "agents/agentsock",
       "agents/approval",
       "agents/hook",
@@ -21738,6 +21740,8 @@
     "imports": [
       "accounts/accountsapi",
       "accounts/provider",
+      "agents/agentsapi",
+      "agents/agentsock",
       "calendar/calendarapi",
       "contacts/contactsapi",
       "desktop/boundcommand",
@@ -21795,6 +21799,7 @@
       "desktop/tzdb",
       "desktop/useraccount",
       "lib/atomicfile",
+      "lib/backoff",
       "lib/compositor",
       "lib/dbusx",
       "lib/fdnotify",
@@ -21983,7 +21988,8 @@
       "runtime/debug",
       "syscall",
       "testing",
-      "testing/fstest"
+      "testing/fstest",
+      "testing/synctest"
     ]
   },
   "settings/internal/usershelper": {

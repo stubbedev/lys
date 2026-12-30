@@ -49,6 +49,7 @@ launcher	Application launcher (rofi replacement) settings.
 animations	Animation settings.
 wallpaper	Wallpaper service settings.
 portal	Desktop-portal policy for sandboxed apps.
+agents	The coding agents.
 calendar	The Calendar application.
 clipboard	Clipboard history settings.
 colorpicker	Color picker settings.

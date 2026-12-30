@@ -59,6 +59,8 @@ type Deps struct {
 	Models Models
 	Kit    tool.Kit
 	Judge  Judge
+	// Approvals is when a new session asks that does not say.
+	Approvals func() agentsapi.Approvals
 	// Library has the commands that the user may run, and the skills that
 	// agents begin with.
 	Library Library
@@ -245,8 +247,7 @@ func (s *Service) known(ref agentsapi.ModelRef, effort agentsapi.Effort) error {
 	return nil
 }
 
-func (s *Service) defaultModel() (agentsapi.ModelRef, error) {
-	models := s.deps.Models.List()
+func defaultModel(models []agentsapi.Model) (agentsapi.ModelRef, error) {
 	i := slices.IndexFunc(models, func(m agentsapi.Model) bool { return m.Default })
 	if i < 0 {
 		return agentsapi.ModelRef{}, agentsapi.Errorf(agentsapi.CodeNoModel, "no model is set up; add an AI provider in the settings")
@@ -260,8 +261,9 @@ func (s *Service) CreateSession(ctx context.Context, req agentsapi.NewSession) (
 	if _, err := s.deps.Store.Workspace(ctx, req.Workspace); err != nil {
 		return none, err
 	}
+	models := s.deps.Models.List()
 	if req.Model == (agentsapi.ModelRef{}) {
-		ref, err := s.defaultModel()
+		ref, err := defaultModel(models)
 		if err != nil {
 			return none, err
 		}
@@ -272,11 +274,14 @@ func (s *Service) CreateSession(ctx context.Context, req agentsapi.NewSession) (
 	}
 	if req.Small == (agentsapi.ModelRef{}) {
 		req.Small = req.Model
+		if i := slices.IndexFunc(models, func(m agentsapi.Model) bool { return m.Small }); i >= 0 {
+			req.Small = models[i].Ref
+		}
 	}
 	if err := s.known(req.Small, agentsapi.EffortDefault); err != nil {
 		return none, err
 	}
-	req.Approvals = cmp.Or(req.Approvals, agentsapi.ApproveByRules)
+	req.Approvals = cmp.Or(req.Approvals, s.deps.Approvals())
 	if !req.Approvals.Known() {
 		return none, agentsapi.Errorf(agentsapi.CodeInvalid, "unknown approvals %q", req.Approvals)
 	}

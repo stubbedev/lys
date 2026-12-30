@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/accounts/credential"
+	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/agentsock"
 	"github.com/stubbedev/lys/agents/approval"
 	"github.com/stubbedev/lys/agents/hook"
@@ -100,9 +101,13 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 		return errors.New("find the home folder: HOME is not set")
 	}
 	service, err := session.Open(ctx, session.Deps{
-		Store:  stored,
-		Models: models.New(func() config.LauncherAIConfig { return settings.Config().Launcher.Search.AI }, keys.lookup),
-		Kit:    Kits(env, stored, keys.read, keyring{keys}),
+		Store: stored,
+		Models: models.New(func() models.Settings {
+			c := settings.Config()
+			return models.Settings{AI: c.Launcher.Search.AI, Agents: c.Agents}
+		}, keys.lookup),
+		Approvals: func() agentsapi.Approvals { return agentsapi.Approvals(settings.Config().Agents.Approvals) },
+		Kit:       Kits(env, stored, keys.read, keyring{keys}),
 		Judge: approval.NewJudge(approval.Deps{
 			Settings: func() mcp.Settings { s, _ := mcp.LoadSettings(env); return s }, Env: env, Logger: logger{logf}, Kept: stored, NewID: newID,
 		}),

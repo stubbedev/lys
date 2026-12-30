@@ -13,6 +13,10 @@ The agents use the providers of the launcher: add one on the **AI** page of
 says. A key of a provider is read from the [Secret Service](/secrets/). A model
 in Ollama needs none.
 
+A new session asks the model of the launcher, and writes titles and summaries with it.
+The **Agents** page of Settings chooses others for the agents, and whether a new session
+asks before it edits.
+
 ## Ask from a script
 
 ```sh
@@ -66,7 +70,8 @@ A line over the text you write says what an untrusted project brings. **Reviewâ€
 each thing word for word, and **Trust This Project** takes it as you saw it. When any of
 it changes the line is there again, and a hook or a server that changed does not start
 until you allow it as it is now. **What the Project Bringsâ€¦** in the menu of a session
-shows it at any time, and has **Stop Trusting**.
+shows it at any time, and has **Stop Trusting**. The **Agents** page of Settings lists
+every project you trust or always allow something in, and takes either back.
 
 A session that has begun keeps the servers it began with. Trust the project before you
 begin one to have its servers in it. A language server asks before it starts the first

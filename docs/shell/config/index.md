@@ -17,6 +17,7 @@ Editor intellisense via JSON Schema. Install the [YAML extension](https://market
 
 | Section | What it controls |
 |---|---|
+| [`agents`](/shell/config/agents) | The coding agents. |
 | [`animations`](/shell/config/animations) | Enter/exit and change animations for transient surfaces. |
 | [`bar`](/shell/config/bar) | Bar chrome: per-monitor layout, spacing, colors, and button styling. |
 | [`calendar`](/shell/config/calendar) | The Calendar application. |

@@ -6,7 +6,9 @@ package agentsapi
 
 import (
 	"slices"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/stubbedev/lys/desktop/config"
 )
@@ -45,6 +47,34 @@ type ModelRef struct {
 // String is the reference as the config spells it, "" for none.
 func (r ModelRef) String() string { return config.AIModelRef(r.Provider, r.Model) }
 
+// claudeModels begins the names of the models that Name writes out.
+const claudeModels = "claude-"
+
+// Name is what the model is called: "Opus 5.6" for claude-opus-5-6, and any
+// other by its own name.
+func (r ModelRef) Name() string {
+	rest, ok := strings.CutPrefix(r.Model, claudeModels)
+	if !ok {
+		return r.Model
+	}
+	var name strings.Builder
+	number := false
+	for part := range strings.SplitSeq(rest, "-") {
+		digits := part != "" && strings.IndexFunc(part, func(r rune) bool { return !unicode.IsDigit(r) }) < 0
+		switch {
+		case digits && len(part) > 2:
+			return name.String()
+		case digits && number:
+			name.WriteString(".")
+		case name.Len() > 0:
+			name.WriteString(" ")
+		}
+		number = digits
+		name.WriteString(strings.ToUpper(part[:min(1, len(part))]) + part[min(1, len(part)):])
+	}
+	return name.String()
+}
+
 // Effort is how much a model thinks before it answers.
 type Effort string
 
@@ -73,6 +103,9 @@ type Model struct {
 	Efforts []Effort `json:"efforts,omitempty"`
 	// Default reports the model a new session uses.
 	Default bool `json:"default,omitempty"`
+	// Small reports the model that writes the titles and summaries of a new
+	// session, for which there is none when its own does.
+	Small bool `json:"small,omitempty"`
 }
 
 // Money is an amount in billionths of a US dollar.
@@ -136,8 +169,8 @@ type Approvals string
 // written, and ApproveAll asks nothing. Both are still refused what the user's
 // rules deny.
 const (
-	ApproveByRules Approvals = "rules"
-	ApproveEdits   Approvals = "edits"
+	ApproveByRules           = Approvals(config.AgentApprovalsRules)
+	ApproveEdits             = Approvals(config.AgentApprovalsEdits)
 	ApproveAll     Approvals = "all"
 )
 

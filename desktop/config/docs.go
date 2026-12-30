@@ -117,6 +117,7 @@ func docSpecs() []docSpec {
 		return docSpec{name: name, groups: groups, value: field(get)}
 	}
 	return []docSpec{
+		top("agents", docStandard(), func(c *Config) any { return &c.Agents }),
 		top("animations", docStandard(), func(c *Config) any { return &c.Animations }),
 		top("bar", []DocGroup{docGeneral(), docColors(), docPrefix("Buttons", "button-"), docPrefix("Dropdowns", "dropdown-")}, func(c *Config) any { return &c.Bar }),
 		top("calendar", docStandard(), func(c *Config) any { return &c.Calendar }),

@@ -26,6 +26,15 @@ Visual indicator style for the active workspace.
 | `"background"` | Entire button gets a colored background. |
 | `"underline"` | Small colored bar under the workspace button. |
 
+## AgentApprovals {#agent-approvals}
+
+When a new session of the agents asks.
+
+| Value | Meaning |
+|---|---|
+| `"rules"` | Before commands, and before changes that the rules of `mcp.confirm` name (default). |
+| `"edits"` | Before commands alone, never before it changes files in the project. |
+
 ## AnimationMS {#animation-m-s}
 
 Animation duration in milliseconds, clamped to 0-10000.

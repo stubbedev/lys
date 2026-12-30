@@ -140,6 +140,7 @@ func Run(page, setting string) error {
 		mailAccounts:      openMailAccounts,
 		onlineAccounts:    openOnlineAccounts,
 		calendar:          openCalendar,
+		agents:            openAgents,
 		contacts:          openContacts,
 		barFont:           barview.Font,
 		familyFont:        loadFamily,

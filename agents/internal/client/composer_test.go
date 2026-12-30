@@ -374,16 +374,6 @@ func TestStopStandsInThePlaceOfSend(t *testing.T) {
 	shows("the turn ended", false)
 }
 
-func TestModelsAreCalledByTheirNames(t *testing.T) {
-	for id, want := range map[string]string{
-		"claude-opus-5-6": "Opus 5.6", "claude-haiku-4-5-20251001": "Haiku 4.5", "claude-sonnet-5": "Sonnet 5", "gpt-5.2-codex": "gpt-5.2-codex", "claude-": "", "one": "one",
-	} {
-		if got := modelName(id); got != want {
-			t.Errorf("%s is called %q, want %q", id, got, want)
-		}
-	}
-}
-
 func TestTheMenuBeginsACommandOrAFile(t *testing.T) {
 	hs := writing(t, func(*served) {})
 	hs.types("look at")

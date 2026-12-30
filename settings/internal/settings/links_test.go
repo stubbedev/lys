@@ -194,14 +194,28 @@ func oneRelatedSectionLast() pageCheck {
 		if len(linking) == 1 && linking[0] != len(sections)-1 {
 			t.Errorf("%s: the Related section is section %d of %d, not the last", w.pageID, linking[0]+1, len(sections))
 		}
-		seen := map[string]bool{}
-		for _, r := range partsIn[*pageLinkRow](w.page) {
-			if seen[r.page] {
-				t.Errorf("%s: links to %s twice", w.pageID, r.page)
-			}
-			seen[r.page] = true
+		for _, page := range linkedTwice(w.page) {
+			t.Errorf("%s: links to %s twice", w.pageID, page)
 		}
 	}}
+}
+
+// linkedTwice are the pages that what root shows links to more than once. Of
+// two sections of which one stands in for the other only one is shown.
+func linkedTwice(root widget.Widget) []string {
+	seen := map[string]bool{}
+	var twice []string
+	for _, r := range shownLinks(root) {
+		if seen[r.page] {
+			twice = append(twice, r.page)
+		}
+		seen[r.page] = true
+	}
+	return twice
+}
+
+func shownLinks(root widget.Widget) []*pageLinkRow {
+	return slices.DeleteFunc(partsIn[*pageLinkRow](root), func(r *pageLinkRow) bool { return !widget.IsVisible(r.widget()) })
 }
 
 func sectionTitle(section widget.Widget) string {

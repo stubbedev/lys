@@ -62,6 +62,8 @@ type Config struct {
 	Wallpaper WallpaperConfig `cfg:"wallpaper"`
 	// Desktop-portal policy for sandboxed apps.
 	Portal PortalConfig `cfg:"portal"`
+	// The coding agents.
+	Agents AgentsConfig `cfg:"agents"`
 	// The Calendar application.
 	Calendar CalendarConfig `cfg:"calendar"`
 	// Clipboard history settings.
@@ -96,6 +98,7 @@ func Defaults() *Config {
 		Animations:    DefaultsAnimations(),
 		Wallpaper:     DefaultsWallpaper(),
 		Portal:        DefaultsPortal(),
+		Agents:        DefaultsAgents(),
 		Calendar:      DefaultsCalendar(),
 		Clipboard:     DefaultsClipboard(),
 		ColorPicker:   DefaultsColorPicker(),

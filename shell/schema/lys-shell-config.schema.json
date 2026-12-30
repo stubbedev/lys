@@ -27,6 +27,42 @@
         }
       ]
     },
+    "AgentApprovals": {
+      "description": "When a new session of the agents asks.",
+      "oneOf": [
+        {
+          "const": "rules",
+          "description": "Before commands, and before changes that the rules of `mcp.confirm` name\n(default).",
+          "type": "string"
+        },
+        {
+          "const": "edits",
+          "description": "Before commands alone, never before it changes files in the project.",
+          "type": "string"
+        }
+      ]
+    },
+    "AgentsConfig": {
+      "description": "The coding agents.",
+      "properties": {
+        "approvals": {
+          "$ref": "#/$defs/AgentApprovals",
+          "default": "rules",
+          "description": "When a new session asks before it acts."
+        },
+        "model": {
+          "$ref": "#/$defs/string",
+          "default": "",
+          "description": "Model that a new session asks, as `provider/model`, of a provider in\n`launcher.search.ai.providers`. Empty for the one that the launcher asks."
+        },
+        "small-model": {
+          "$ref": "#/$defs/string",
+          "default": "",
+          "description": "Model for the titles and summaries of sessions and for the agents that\nlook things up for them, as `provider/model`. A small one is faster and\ncosts less. Empty for the model of the session."
+        }
+      },
+      "type": "object"
+    },
     "AnimationMS": {
       "description": "Animation duration in milliseconds, clamped to 0-10000.",
       "format": "uint32",
@@ -12940,6 +12976,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "Main configuration structure for lys-shell.\n\nRepresents the complete configuration schema that can be loaded\nfrom YAML files. All fields have sensible defaults.",
   "properties": {
+    "agents": {
+      "$ref": "#/$defs/AgentsConfig",
+      "default": {
+        "approvals": "rules",
+        "model": "",
+        "small-model": ""
+      },
+      "description": "The coding agents."
+    },
     "animations": {
       "$ref": "#/$defs/AnimationsConfig",
       "default": {

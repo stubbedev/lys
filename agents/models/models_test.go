@@ -15,7 +15,7 @@ import (
 )
 
 func over(cfg config.LauncherAIConfig, key string, err error) *Models {
-	return New(func() config.LauncherAIConfig { return cfg }, func(context.Context, string) (string, error) { return key, err })
+	return New(func() Settings { return Settings{AI: cfg} }, func(context.Context, string) (string, error) { return key, err })
 }
 
 func TestList(t *testing.T) {

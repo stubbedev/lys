@@ -12,6 +12,7 @@ import (
 // key, the key the settings domain's FTL carries.
 var i18nPrefixes = lazy.Value[map[string]string]{Make: func() map[string]string {
 	return map[string]string{
+		"AgentsConfig":              "settings-agents",
 		"AnimationsConfig":          "settings-animations",
 		"AudioConfig":               "settings-modules-audio",
 		"BarConfig":                 "settings-bar",

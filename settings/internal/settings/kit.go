@@ -97,6 +97,8 @@ type kit struct {
 	onlineAccounts func() (accountsControl, error)
 	// calendar opens lys-calendar, for the Calendar page.
 	calendar func() (calendarControl, error)
+	// agents reaches lys-agentd, for the Agents page.
+	agents func() (agentsControl, error)
 	// contacts opens lys-contacts, for the Contacts page.
 	contacts   func() (contactsControl, error)
 	dnd        func() (dndControl, error)

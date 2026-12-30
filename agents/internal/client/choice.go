@@ -3,8 +3,6 @@ package client
 import (
 	"context"
 	"slices"
-	"strings"
-	"unicode"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
@@ -179,7 +177,7 @@ func (h *choice) lay() {
 		if many && (i == 0 || models[i-1].Ref.Provider != m.Ref.Provider) {
 			add(widget.DropdownRow{Label: m.Ref.Provider, Header: true}, agentsapi.ModelRef{})
 		}
-		add(widget.DropdownRow{Label: modelName(m.Ref.Model)}, m.Ref)
+		add(widget.DropdownRow{Label: m.Ref.Name()}, m.Ref)
 	}
 	h.model.SetRows(rows, max(0, slices.Index(h.refs, h.session.Model)))
 	h.model.SetVisible(len(models) > 0)
@@ -224,34 +222,6 @@ func approvalRows(m widgets.Metrics) []widget.DropdownRow {
 		}
 	}
 	return rows
-}
-
-// claudeModels begins the names of the models that modelName writes out.
-const claudeModels = "claude-"
-
-// modelName is what a model is called: "Opus 5.6" for claude-opus-5-6, and any
-// other by its own name.
-func modelName(model string) string {
-	rest, ok := strings.CutPrefix(model, claudeModels)
-	if !ok {
-		return model
-	}
-	var name strings.Builder
-	number := false
-	for part := range strings.SplitSeq(rest, "-") {
-		digits := part != "" && strings.IndexFunc(part, func(r rune) bool { return !unicode.IsDigit(r) }) < 0
-		switch {
-		case digits && len(part) > 2:
-			return name.String()
-		case digits && number:
-			name.WriteString(".")
-		case name.Len() > 0:
-			name.WriteString(" ")
-		}
-		number = digits
-		name.WriteString(strings.ToUpper(part[:min(1, len(part))]) + part[min(1, len(part)):])
-	}
-	return name.String()
 }
 
 var effortMessages = map[agentsapi.Effort]string{

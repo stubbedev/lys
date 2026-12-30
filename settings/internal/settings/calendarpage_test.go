@@ -246,19 +246,26 @@ func TestTheCalendarPageMatchesItsGolden(t *testing.T) {
 // light, at the window's width and the narrow one.
 func checkPageGolden(t *testing.T, page string, set func(*kit)) {
 	t.Helper()
+	checkPageGoldenAs(t, page, page, set, func(*window) {})
+}
+
+// checkPageGoldenAs is the golden name of a page once use used it.
+func checkPageGoldenAs(t *testing.T, name, page string, set func(*kit), use func(*window)) {
+	t.Helper()
 	treetest.BundledIcons(t)
 	for _, look := range appearances {
 		for _, width := range []int{windowWidth, narrowWindowWidth} {
 			k := testKit(t, "styling:\n  appearance: "+string(look)+"\n  palette_base_theme: gruvbox-dark\n")
 			set(k)
 			win := laidOutPageOf(k, page, width)
+			use(win)
 			win.root.Arrange(render.Rect{W: width, H: cardShotH})
 			win.root.Arrange(render.Rect{W: width, H: cardShotH})
 			area := win.page.Bounds()
 			links := partsIn[*pageLinkRow](win.page)
 			foot := links[len(links)-1].root.Bounds()
 			area.H = foot.Y + 2*foot.H - area.Y
-			checkAreaGolden(t, win, area, width, fmt.Sprintf("%s-%s-%d", page, look, width))
+			checkAreaGolden(t, win, area, width, fmt.Sprintf("%s-%s-%d", name, look, width))
 		}
 	}
 }

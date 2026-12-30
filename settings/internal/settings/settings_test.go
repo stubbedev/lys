@@ -104,6 +104,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 		i2c:               func() i2cAccess { return i2cAccess{} },
 		hibernation:       func() ([]hibernate.Blocker, error) { return nil, errors.New("no hibernation probe in the tests") },
 		onlineAccounts:    func() (accountsControl, error) { return nil, errors.New("no lys-accounts in the tests") },
+		agents:            func() (agentsControl, error) { return nil, errors.New("no lys-agentd in the tests") },
 		calendar:          func() (calendarControl, error) { return nil, errors.New("no lys-calendar in the tests") },
 		contacts:          func() (contactsControl, error) { return nil, errors.New("no lys-contacts in the tests") },
 		mailAccounts:      func() (mailControl, func(), error) { return nil, nil, errors.New("no lys-mail in the tests") },

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -44,6 +45,17 @@ type models map[agentsapi.ModelRef]*modeltest.Model
 
 func (m models) List() []agentsapi.Model {
 	return []agentsapi.Model{{Ref: large, Default: true, Efforts: []agentsapi.Effort{agentsapi.EffortLow, agentsapi.EffortHigh}}, {Ref: small}}
+}
+
+// chosen are models of which the user chose the small one.
+type chosen struct{ models }
+
+func (c chosen) List() []agentsapi.Model {
+	all := c.models.List()
+	for i := range all {
+		all[i].Small = all[i].Ref == small
+	}
+	return all
 }
 
 func (m models) Open(ref agentsapi.ModelRef) (model.Client, error) { return m[ref], nil }
@@ -126,6 +138,8 @@ type harness struct {
 	tells bool
 	// judge judges the calls when it is not nil, in place of the one that asks.
 	judge Judge
+	// approvals is when a new session asks, "" for by the rules.
+	approvals agentsapi.Approvals
 }
 
 // homeIn is a user whose home folder is in dir.
@@ -151,7 +165,7 @@ func (h *harness) Forget(id agentsapi.WorkspaceID) {
 }
 
 // open begins a service over the database in dir.
-func (h *harness) open(t *testing.T, dir string, scripted models) *Service {
+func (h *harness) open(t *testing.T, dir string, scripted Models) *Service {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(dir, "work"), 0o700); err != nil {
 		t.Fatal(err)
@@ -162,6 +176,7 @@ func (h *harness) open(t *testing.T, dir string, scripted models) *Service {
 	}
 	s, err := Open(t.Context(), Deps{
 		Store: db, Models: scripted, Judge: h, Library: library.New(homeIn(dir)),
+		Approvals: func() agentsapi.Approvals { return cmp.Or(h.approvals, agentsapi.ApproveByRules) },
 		Kit: func(ctx context.Context, place tool.Place) (tool.Set, error) {
 			tools := slices.Clone(h.tools)
 			if h.makes {
@@ -1644,6 +1659,36 @@ func TestASummaryNamesWhatIsOpen(t *testing.T) {
 		for _, not := range []string{"over", "job-2"} {
 			if strings.Contains(text, not) {
 				t.Errorf("the summary names %q", not)
+			}
+		}
+	})
+}
+
+func TestANewSessionBeginsWithWhatTheUserChose(t *testing.T) {
+	with(t, modeltest.New(), nil, func(t *testing.T, h *harness) {
+		h.start()
+		none := models{large: h.model, small: h.model}
+		for name, tc := range map[string]struct {
+			models    Models
+			approvals agentsapi.Approvals
+			asked     agentsapi.NewSession
+			small     agentsapi.ModelRef
+			asks      agentsapi.Approvals
+		}{
+			"nothing":              {models: none, small: large, asks: agentsapi.ApproveByRules},
+			"a small model":        {models: chosen{none}, small: small, asks: agentsapi.ApproveByRules},
+			"edits without asking": {models: none, approvals: agentsapi.ApproveEdits, small: large, asks: agentsapi.ApproveEdits},
+			"but something else is asked for": {
+				models: chosen{none}, approvals: agentsapi.ApproveEdits, small: large, asks: agentsapi.ApproveByRules,
+				asked: agentsapi.NewSession{Small: large, Approvals: agentsapi.ApproveByRules},
+			},
+		} {
+			h.approvals = tc.approvals
+			h.deps.Models = tc.models
+			tc.asked.Workspace = h.session.Workspace
+			s, err := h.CreateSession(t.Context(), tc.asked)
+			if err != nil || s.Model != large || s.Small != tc.small || s.Approvals != tc.asks {
+				t.Errorf("%s: %+v, %v", name, s, err)
 			}
 		}
 	})
