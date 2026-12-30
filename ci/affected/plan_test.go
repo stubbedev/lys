@@ -149,7 +149,7 @@ func goPackagesAffected(t *testing.T, before, after string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return affected(testComponents, testImports, []string{"nix/go-packages.json"}, dirs)
+	return affected(testComponents, testImports, []string{"nix/go-packages.json"}, dirs.built)
 }
 
 func TestAGoPackageIndexChangeToAComponentsEntryAffectsItAndWhatDependsOnIt(t *testing.T) {
@@ -836,7 +836,11 @@ func TestTheRepositorysImportsAreRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	imports, err := componentImports(repository(), cfg.Components)
+	graph, err := readPackageGraph(repository(), cfg.Components)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imports, err := graph.componentImports()
 	if err != nil {
 		t.Fatal(err)
 	}

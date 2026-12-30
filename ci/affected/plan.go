@@ -152,6 +152,11 @@ type Config struct {
 	// what its dist recipe builds: its package jobs run only when a
 	// change touches one of them or of those.
 	PackageInputs []string `json:"package-inputs"`
+	// RootReaders are the Go packages outside ci that find the repository's
+	// root and read files there that their imports do not name, each with the
+	// test files of other components it reads: a change to those runs its
+	// component.
+	RootReaders map[string][]string `json:"root-readers"`
 	// IssueAreas are the issue forms' areas, which ci/issueforms reads
 	// and checks; the plan takes nothing from them.
 	IssueAreas json.RawMessage `json:"issue-areas"`
@@ -834,26 +839,50 @@ func componentOfDir(dir string) string {
 	return name
 }
 
-func changedGoPackages(path string, old, current []byte) ([]string, error) {
-	var before, after map[string]any
-	if err := json.Unmarshal(old, &before); err != nil {
-		return nil, fmt.Errorf("parse %s at the base: %w", path, err)
+// packageChange are the package directories whose entries of the Go package
+// graph changed: in what they build from, or in their tests alone.
+type packageChange struct{ built, tested []string }
+
+// changedGoPackages compares two versions of the graph at path. An import from
+// outside the standard library counts as built from even where only a test has
+// it, since nix/go.nix compiles those for every package.
+func changedGoPackages(path string, old, current []byte) (packageChange, error) {
+	before, err := gograph.Parse(path+" at the base", old)
+	if err != nil {
+		return packageChange{}, err
 	}
-	if err := json.Unmarshal(current, &after); err != nil {
-		return nil, fmt.Errorf("parse %s at HEAD: %w", path, err)
+	after, err := gograph.Parse(path+" at HEAD", current)
+	if err != nil {
+		return packageChange{}, err
 	}
-	var dirs []string
+	built := func(p gograph.Package) gograph.Package {
+		p.TestImports, p.TestEmbeds = nil, nil
+		p.TestExternal = slices.DeleteFunc(slices.Clone(p.TestExternal), func(imported string) bool {
+			host, _, _ := strings.Cut(imported, "/")
+			return !strings.Contains(host, ".")
+		})
+		if len(p.TestExternal) == 0 {
+			p.TestExternal = nil
+		}
+		return p
+	}
+	var c packageChange
 	for _, dir := range slices.Sorted(maps.Keys(after)) {
-		if entry, ok := before[dir]; !ok || !reflect.DeepEqual(entry, after[dir]) {
-			dirs = append(dirs, dir)
+		was, ok := before[dir]
+		switch {
+		case ok && reflect.DeepEqual(was, after[dir]):
+		case ok && reflect.DeepEqual(built(was), built(after[dir])):
+			c.tested = append(c.tested, dir)
+		default:
+			c.built = append(c.built, dir)
 		}
 	}
 	for _, dir := range slices.Sorted(maps.Keys(before)) {
 		if _, ok := after[dir]; !ok {
-			dirs = append(dirs, dir)
+			c.built = append(c.built, dir)
 		}
 	}
-	return dirs, nil
+	return c, nil
 }
 
 // anywhere begins a path that names a file by its base name in any

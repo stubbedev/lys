@@ -95,17 +95,18 @@ func run(args []string, stdout io.Writer, getenv func(string) string, api func(p
 		last = h.standing()
 		from = last.green
 	}
+	choose := newChooser(root, tree, cfg)
 	var names, changed []string
 	if *all {
 		names, changed = allAffected(cfg.Components)
-	} else if names, changed, err = choose(root, tree, cfg.Components, from); err != nil {
+	} else if names, changed, err = choose.since(from); err != nil {
 		return err
 	}
 	p := plan(cfg, names, changed, nil)
 	spared := []unit{}
 	if len(p.units()) > 0 && len(last.later) > 0 {
 		done := h.passed(last.later, func(commit string) (Plan, error) {
-			names, changed, err := choose(root, tree, cfg.Components, commit)
+			names, changed, err := choose.since(commit)
 			return plan(cfg, names, changed, nil), err
 		})
 		whole := p.units()
@@ -230,30 +231,41 @@ func allAffected(components map[string]Component) (names, changed []string) {
 	return affected(components, nil, changed, nil), changed
 }
 
-// choose is the components a change since base affects and the files it
-// changed; no base, or the null commit, is everything.
-func choose(root string, tree fs.FS, components map[string]Component, base string) (names, changed []string, err error) {
-	if base == "" || strings.Trim(base, "0") == "" {
-		names, changed = allAffected(components)
-		return names, changed, nil
-	}
-	changed, err = gitLines(root, "diff", "--name-only", "--no-renames", base+"...HEAD")
-	if err != nil {
-		return nil, nil, err
-	}
-	imports, err := componentImports(tree, components)
-	if err != nil {
-		return nil, nil, err
-	}
-	goPackages, err := goPackagesChangedSince(root, components, base, changed)
-	if err != nil {
-		return nil, nil, err
-	}
-	return affected(components, imports, changed, goPackages), changed, nil
+// chooser tells what the commits since a base affect.
+type chooser struct {
+	root       string
+	components map[string]Component
+	links      func() (links, error)
 }
 
-func goPackagesChangedSince(root string, components map[string]Component, base string, changed []string) ([]string, error) {
-	var dirs []string
+func newChooser(root string, tree fs.FS, cfg Config) chooser {
+	return chooser{root: root, components: cfg.Components, links: sync.OnceValues(func() (links, error) { return readLinks(tree, cfg) })}
+}
+
+// since is the components a change since base affects and the files it
+// changed; no base, or the null commit, is everything.
+func (c chooser) since(base string) (names, changed []string, err error) {
+	if base == "" || strings.Trim(base, "0") == "" {
+		names, changed = allAffected(c.components)
+		return names, changed, nil
+	}
+	changed, err = gitLines(c.root, "diff", "--name-only", "--no-renames", base+"...HEAD")
+	if err != nil {
+		return nil, nil, err
+	}
+	l, err := c.links()
+	if err != nil {
+		return nil, nil, err
+	}
+	goPackages, err := goPackagesChangedSince(c.root, c.components, base, changed)
+	if err != nil {
+		return nil, nil, err
+	}
+	return l.affected(c.components, l.split(c.components, changed, goPackages)), changed, nil
+}
+
+func goPackagesChangedSince(root string, components map[string]Component, base string, changed []string) (packageChange, error) {
+	var all packageChange
 	var mergeBase string
 	for _, name := range slices.Sorted(maps.Keys(components)) {
 		path := components[name].GoPackages
@@ -263,25 +275,25 @@ func goPackagesChangedSince(root string, components map[string]Component, base s
 		if mergeBase == "" {
 			out, err := git(root, "merge-base", base, "HEAD")
 			if err != nil {
-				return nil, err
+				return packageChange{}, err
 			}
 			mergeBase = strings.TrimSpace(string(out))
 		}
 		old, err := git(root, "show", mergeBase+":"+path)
 		if err != nil {
-			return nil, err
+			return packageChange{}, err
 		}
 		current, err := git(root, "show", "HEAD:"+path)
 		if err != nil {
-			return nil, err
+			return packageChange{}, err
 		}
-		changedDirs, err := changedGoPackages(path, old, current)
+		c, err := changedGoPackages(path, old, current)
 		if err != nil {
-			return nil, err
+			return packageChange{}, err
 		}
-		dirs = append(dirs, changedDirs...)
+		all.built, all.tested = append(all.built, c.built...), append(all.tested, c.tested...)
 	}
-	return dirs, nil
+	return all, nil
 }
 
 func gitLines(root string, args ...string) ([]string, error) {
@@ -299,18 +311,6 @@ func git(root string, args ...string) ([]byte, error) {
 		return nil, fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, bytes.TrimSpace(stderr.Bytes()))
 	}
 	return out, nil
-}
-
-// componentImports is the components each component's Go packages
-// import, directly or through any other package, their tests' own
-// imports included, as the Go package graphs the components name record
-// them.
-func componentImports(tree fs.FS, components map[string]Component) (map[string][]string, error) {
-	graph, err := readPackageGraph(tree, components)
-	if err != nil {
-		return nil, err
-	}
-	return graph.componentImports()
 }
 
 // readPackageGraph is the Go package graph the components name.

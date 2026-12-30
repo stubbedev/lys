@@ -290,7 +290,11 @@ func TestTheRepositorysJobsRestOnTheirRunnersRoots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	imports, err := componentImports(repository(), cfg.Components)
+	graph, err := readPackageGraph(repository(), cfg.Components)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imports, err := graph.componentImports()
 	if err != nil {
 		t.Fatal(err)
 	}

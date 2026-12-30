@@ -255,6 +255,22 @@ directories and their importers, since those entries decide what their Nix
 packages build from. A regeneration that changes no component's entry plans
 only the repository job.
 
+A change that only tests see, a `_test.go` file, a `testdata` directory or a
+package only tests import, plans its component and the components whose tests
+compile or read it, but nothing that depends on those
+(`ci/affected/tests.go`). Likewise a component whose tests alone import a
+changed one is planned without what depends on it. Who that is comes from
+the test imports in `nix/go-packages.json` and from the paths the sources name:
+one that leads out of a Go file's directory (`"../../ui/media/testdata"` or
+`filepath.Join("..", "..", "ui", ...)`), and `../` and `testdata` paths in Nix
+files. Test data that a shipped package embeds or a Nix file takes, and the tests
+of a package in some derivation's `goTests`, count as shipped, since any VM
+check may run them. A package that reads from the repository's root, through
+`lib/srcroot` or a path that ends there, is listed in `root-readers` of
+`ci/components.json` with the test data of other components it reads, `[]` for
+none. The plan and the tests of `ci/affected` fail on one that is missing or
+no longer does, and on a `goTests` that names no package.
+
 The weekly `flake-lock-update` workflow never commits to `main` unchecked.
 It runs `nix flake update`, pushes the new `flake.lock` to the
 `flake-lock-update` branch and starts `ci` on it by `workflow_dispatch`, which
