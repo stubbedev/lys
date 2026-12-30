@@ -89,7 +89,7 @@ func Run(mode Mode, uri string) error {
 	db := mime.Load(xdg.OS.DataSearchPath())
 	apps := opener.NewIndex(xdg.OS, db)
 	defer apps.Close()
-	started, err := apptheme.Start(mailapi.ClientProgram, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawn.New())))
+	started, err := apptheme.Start(apptheme.App{Program: mailapi.ClientProgram, ID: mailapi.AppID}, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawn.New())))
 	if err != nil {
 		return fmt.Errorf("mail: %w", err)
 	}

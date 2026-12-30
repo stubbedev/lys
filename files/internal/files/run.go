@@ -102,7 +102,7 @@ func Run(paths []string, mode Mode) error {
 	db := mime.Load(xdg.OS.DataSearchPath())
 	apps := opener.NewIndex(xdg.OS, db)
 	defer apps.Close()
-	started, err := apptheme.Start(Program, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawner)))
+	started, err := apptheme.Start(apptheme.App{Program: Program, ID: AppID}, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawner)))
 	if err != nil {
 		return fmt.Errorf("files: %w", err)
 	}

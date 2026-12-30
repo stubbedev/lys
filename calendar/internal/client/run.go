@@ -82,7 +82,7 @@ func Run(mode Mode, open []string) error {
 	term := func() (string, error) { return terminal.Detect(svc.Config().Launcher.Terminal, os.Getenv) }
 	apps := opener.NewIndex(xdg.OS, mime.Load(xdg.OS.DataSearchPath()))
 	defer apps.Close()
-	started, err := apptheme.Start(calendarapi.ClientProgram, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawn.New())))
+	started, err := apptheme.Start(apptheme.App{Program: calendarapi.ClientProgram, ID: calendarapi.AppID}, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawn.New())))
 	if err != nil {
 		return fmt.Errorf("calendar: %w", err)
 	}

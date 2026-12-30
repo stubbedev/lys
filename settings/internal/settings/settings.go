@@ -66,7 +66,7 @@ func Run(page, setting string) error {
 			return fmt.Errorf("settings: no page %q", page)
 		}
 	}
-	started, err := apptheme.Start(settingspage.Program, svc, fontPx)
+	started, err := apptheme.Start(apptheme.App{Program: settingspage.Program, ID: settingspage.AppID}, svc, fontPx)
 	if err != nil {
 		return fmt.Errorf("settings: %w", err)
 	}

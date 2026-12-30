@@ -114,7 +114,7 @@ func Run(start Start) error {
 	types := mime.Load(xdg.OS.DataSearchPath())
 	apps := opener.NewIndex(xdg.OS, types)
 	defer apps.Close()
-	started, err := apptheme.Start(notesapi.ClientProgram, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawn.New())))
+	started, err := apptheme.Start(apptheme.App{Program: notesapi.ClientProgram, ID: notesapi.AppID}, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawn.New())))
 	if err != nil {
 		return fmt.Errorf("notes: %w", err)
 	}

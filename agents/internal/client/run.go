@@ -114,7 +114,7 @@ func Run(start Start) error {
 	db := mime.Load(xdg.OS.DataSearchPath())
 	apps := opener.NewIndex(xdg.OS, db)
 	defer apps.Close()
-	started, err := apptheme.Start(agentsapi.Program, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawn.New())))
+	started, err := apptheme.Start(apptheme.App{Program: agentsapi.Program, ID: agentsapp.AppID}, svc, fontPx, app.WithOpener(opener.Opener(apps.Wait, term, spawn.New())))
 	if err != nil {
 		return fmt.Errorf("agents: %w", err)
 	}
