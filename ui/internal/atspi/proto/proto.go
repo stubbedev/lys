@@ -27,3 +27,12 @@ const (
 	IfaceAccessible  = "org.a11y.atspi.Accessible"
 	IfaceApplication = "org.a11y.atspi.Application"
 )
+
+// Interfaces of what an accessible object has beside its name and role.
+const (
+	IfaceComponent = "org.a11y.atspi.Component"
+	IfaceText      = "org.a11y.atspi.Text"
+)
+
+// CoordWindow asks for coordinates within the window (AtspiCoordType).
+const CoordWindow uint32 = 1

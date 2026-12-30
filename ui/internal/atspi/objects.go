@@ -38,10 +38,8 @@ func rectOf(r render.Rect) atspiRect {
 
 // Interface names.
 const (
-	ifaceComponent = "org.a11y.atspi.Component"
-	ifaceText      = "org.a11y.atspi.Text"
-	ifaceAction    = "org.a11y.atspi.Action"
-	ifaceValue     = "org.a11y.atspi.Value"
+	ifaceAction = "org.a11y.atspi.Action"
+	ifaceValue  = "org.a11y.atspi.Value"
 )
 
 // ifaceSet is the AT-SPI interfaces a node serves beyond Accessible,
@@ -67,7 +65,7 @@ type optionalIface struct {
 }
 
 var optionalIfaces = [...]optionalIface{
-	{ifText, ifaceText, xmlText, func(b *Bridge, id int32) any { return &textIface{b: b, id: id} }},
+	{ifText, proto.IfaceText, xmlText, func(b *Bridge, id int32) any { return &textIface{b: b, id: id} }},
 	{ifAction, ifaceAction, xmlAction, func(b *Bridge, id int32) any { return &actionIface{b: b, id: id} }},
 	{ifValue, ifaceValue, xmlValue, func(b *Bridge, id int32) any { return &valueIface{b: b, id: id} }},
 	{ifApplication, proto.IfaceApplication, xmlApplication, func(b *Bridge, _ int32) any { return &applicationIface{b: b} }},
@@ -89,7 +87,7 @@ func (b *Bridge) exportNode(id int32, ifaces ifaceSet) {
 		path = widgetPath(id)
 	}
 	mustExport(b, path, proto.IfaceAccessible, &accessibleIface{b: b, id: id})
-	mustExport(b, path, ifaceComponent, &componentIface{b: b, id: id})
+	mustExport(b, path, proto.IfaceComponent, &componentIface{b: b, id: id})
 	for _, o := range optionalIfaces {
 		if ifaces.has(o.bit) {
 			mustExport(b, path, o.name, o.table(b, id))
@@ -106,7 +104,7 @@ func (b *Bridge) unexportNode(id int32) {
 			debug.Log("a11y", "unexport %s on %s: %v", iface, path, err)
 		}
 	}
-	for _, iface := range []string{proto.IfaceAccessible, ifaceComponent, dbusx.PropertiesInterface, dbusx.IntrospectableInterface} {
+	for _, iface := range []string{proto.IfaceAccessible, proto.IfaceComponent, dbusx.PropertiesInterface, dbusx.IntrospectableInterface} {
 		unexport(iface)
 	}
 	for _, o := range optionalIfaces {

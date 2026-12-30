@@ -110,11 +110,11 @@ func TestRealAtSpi2Core(t *testing.T) {
 	}
 	obj := at.Object(owner, entryPath)
 	var text string
-	if err := obj.Call(ifaceText+".GetText", 0, int32(0), int32(-1)).Store(&text); err != nil || text != "hello" {
+	if err := obj.Call(proto.IfaceText+".GetText", 0, int32(0), int32(-1)).Store(&text); err != nil || text != "hello" {
 		t.Errorf("GetText = %q, %v", text, err)
 	}
 	var ok bool
-	err = obj.Call(ifaceText+".SetCaretOffset", 0, int32(3)).Store(&ok)
+	err = obj.Call(proto.IfaceText+".SetCaretOffset", 0, int32(3)).Store(&ok)
 	scene.drain()
 	caret := entry.Cursor()
 	if err != nil || !ok || caret != 3 {

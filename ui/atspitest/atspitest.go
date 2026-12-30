@@ -6,8 +6,10 @@
 package atspitest
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"image"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -52,15 +54,24 @@ type Core struct {
 // left behind fails the test. Without LibexecEnv the test skips.
 func Start(t *testing.T) *Core {
 	t.Helper()
+	if os.Getenv(LibexecEnv) == "" {
+		t.Skipf("%s unset; the dev shell points it at at-spi2-core's libexec", LibexecEnv)
+	}
+	return StartOn(t, dbustest.Session(t))
+}
+
+// StartOn is Start on bus, which must be the test's session bus already.
+// Without LibexecEnv the test fails.
+func StartOn(t *testing.T, bus *dbustest.Bus) *Core {
+	t.Helper()
 	libexec := os.Getenv(LibexecEnv)
 	if libexec == "" {
-		t.Skipf("%s unset; the dev shell points it at at-spi2-core's libexec", LibexecEnv)
+		t.Fatalf("atspitest: %s unset; the dev shell points it at at-spi2-core's libexec", LibexecEnv)
 	}
 	schemas := os.Getenv(SchemaDirEnv)
 	if schemas == "" {
 		t.Fatalf("atspitest: %s is set but %s is not; the dev shell points it at gsettings-desktop-schemas", LibexecEnv, SchemaDirEnv)
 	}
-	bus := dbustest.Session(t)
 	runtime := t.TempDir()
 	// dbus-daemon, not dbus-broker: under a systemd user session the
 	// launcher prefers the broker, which only runs with systemd's
@@ -157,6 +168,27 @@ func (c *Core) Application(t *testing.T, toolkit string) Accessible {
 	return found[0]
 }
 
+// ApplicationOf is the application under the registry's desktop that the
+// process pid serves; false before it has registered.
+func (c *Core) ApplicationOf(ctx context.Context, pid int) (Accessible, bool, error) {
+	apps, err := c.Desktop().Children()
+	if err != nil {
+		return Accessible{}, false, err
+	}
+	for _, a := range apps {
+		served, err := dbusx.ProcessID(ctx, c.AT, a.Bus)
+		switch {
+		case dbusx.Gone(err):
+			continue
+		case err != nil:
+			return Accessible{}, false, fmt.Errorf("atspitest: %w", err)
+		case served == pid:
+			return a, true, nil
+		}
+	}
+	return Accessible{}, false, nil
+}
+
 func (c *Core) applications(toolkit string) ([]Accessible, error) {
 	apps, err := c.Desktop().Children()
 	if err != nil {
@@ -193,6 +225,33 @@ func (a Accessible) Name() (string, error) {
 		return "", fmt.Errorf("atspitest: %w", err)
 	}
 	return name, nil
+}
+
+// Role is the accessible's role, as at-spi2-core names it.
+func (a Accessible) Role() (string, error) {
+	var role string
+	if err := a.Object().Call(proto.IfaceAccessible+".GetRoleName", 0).Store(&role); err != nil {
+		return "", fmt.Errorf("atspitest: the role of %s %s: %w", a.Bus, a.Path, err)
+	}
+	return role, nil
+}
+
+// Extents is where the accessible lies in its window.
+func (a Accessible) Extents() (image.Rectangle, error) {
+	var r struct{ X, Y, W, H int32 }
+	if err := a.Object().Call(proto.IfaceComponent+".GetExtents", 0, proto.CoordWindow).Store(&r); err != nil {
+		return image.Rectangle{}, fmt.Errorf("atspitest: where %s %s lies: %w", a.Bus, a.Path, err)
+	}
+	return image.Rect(int(r.X), int(r.Y), int(r.X+r.W), int(r.Y+r.H)), nil
+}
+
+// Text is what the accessible's text reads.
+func (a Accessible) Text() (string, error) {
+	var text string
+	if err := a.Object().Call(proto.IfaceText+".GetText", 0, int32(0), int32(-1)).Store(&text); err != nil {
+		return "", fmt.Errorf("atspitest: the text of %s %s: %w", a.Bus, a.Path, err)
+	}
+	return text, nil
 }
 
 // Children are the accessible's children in order.

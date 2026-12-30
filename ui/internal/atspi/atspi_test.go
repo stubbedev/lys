@@ -344,7 +344,7 @@ func TestRegistrationAndEmbed(t *testing.T) {
 	}
 	for _, iface := range []string{
 		proto.IfaceAccessible, proto.IfaceApplication,
-		"org.a11y.atspi.Component", dbusx.PropertiesInterface,
+		proto.IfaceComponent, dbusx.PropertiesInterface,
 	} {
 		if !strings.Contains(xml, iface) {
 			t.Errorf("root introspection lacks %s", iface)

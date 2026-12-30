@@ -201,7 +201,7 @@ func (b *Bridge) interfacesOf(id int32) []string {
 
 // ifacesOf is interfacesOf for a node in hand.
 func ifacesOf(n *anode) []string {
-	out := []string{proto.IfaceAccessible, ifaceComponent}
+	out := []string{proto.IfaceAccessible, proto.IfaceComponent}
 	if n == nil {
 		return out
 	}
@@ -333,7 +333,7 @@ func (b *Bridge) properties(id int32, iface string) map[string]dbus.Variant {
 			"Id":               dbus.MakeVariant(appID),
 			"InterfaceVersion": dbus.MakeVariant(uint32(1)),
 		}
-	case ifaceText:
+	case proto.IfaceText:
 		if n := b.node(id); n != nil {
 			return map[string]dbus.Variant{
 				"CharacterCount": dbus.MakeVariant(intconv.Clamp[int32](len([]rune(n.st.Text)))),
@@ -357,7 +357,7 @@ func (b *Bridge) properties(id int32, iface string) map[string]dbus.Variant {
 			"NActions": dbus.MakeVariant(int32(1)),
 			"version":  dbus.MakeVariant(uint32(1)),
 		}
-	case ifaceComponent:
+	case proto.IfaceComponent:
 		return map[string]dbus.Variant{"version": dbus.MakeVariant(uint32(1))}
 	}
 	return map[string]dbus.Variant{}

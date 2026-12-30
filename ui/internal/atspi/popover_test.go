@@ -132,7 +132,7 @@ func TestAPopoverSitsInTheWindowsCoordinates(t *testing.T) {
 	window, entryPath, deep := widgetPath(idOf(t, f.br, f.root)), widgetPath(idOf(t, f.br, entry)), widgetPath(idOf(t, f.br, nested))
 
 	var at atspiRect
-	if err := f.obj(entryPath).Call(ifaceComponent+".GetExtents", 0, uint32(1)).Store(&at); err != nil {
+	if err := f.obj(entryPath).Call(proto.IfaceComponent+".GetExtents", 0, uint32(1)).Store(&at); err != nil {
 		t.Fatal(err)
 	}
 	if want := rectOf(entry.Bounds().Shifted(250, 20)); at != want {
@@ -142,7 +142,7 @@ func TestAPopoverSitsInTheWindowsCoordinates(t *testing.T) {
 	hit := func(x, y int32) dbus.ObjectPath {
 		t.Helper()
 		var r ref
-		if err := f.obj(window).Call(ifaceComponent+".GetAccessibleAtPoint", 0, x, y, uint32(1)).Store(&r); err != nil {
+		if err := f.obj(window).Call(proto.IfaceComponent+".GetAccessibleAtPoint", 0, x, y, uint32(1)).Store(&r); err != nil {
 			t.Fatal(err)
 		}
 		return r.Path
@@ -168,14 +168,14 @@ func TestAPopoverSitsInTheWindowsCoordinates(t *testing.T) {
 	}
 	want := rectOf(own.Shifted(250, 20))
 	var ch atspiRect
-	if err := f.obj(entryPath).Call(ifaceText+".GetCharacterExtents", 0, int32(2), uint32(1)).Store(&ch.X, &ch.Y, &ch.W, &ch.H); err != nil {
+	if err := f.obj(entryPath).Call(proto.IfaceText+".GetCharacterExtents", 0, int32(2), uint32(1)).Store(&ch.X, &ch.Y, &ch.W, &ch.H); err != nil {
 		t.Fatal(err)
 	}
 	if ch != want {
 		t.Errorf("the character is at %+v, want %+v", ch, want)
 	}
 	var offset int32
-	if err := f.obj(entryPath).Call(ifaceText+".GetOffsetAtPoint", 0, want.X+want.W/2, want.Y+want.H/2, uint32(1)).Store(&offset); err != nil || offset != 2 {
+	if err := f.obj(entryPath).Call(proto.IfaceText+".GetOffsetAtPoint", 0, want.X+want.W/2, want.Y+want.H/2, uint32(1)).Store(&offset); err != nil || offset != 2 {
 		t.Errorf("the character there is %d (%v), want 2", offset, err)
 	}
 }

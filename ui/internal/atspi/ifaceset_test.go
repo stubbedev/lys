@@ -30,7 +30,7 @@ func TestRolesServeTheirSubinterfaces(t *testing.T) {
 
 func TestIntrospectionHoldsExactlyTheSetsInterfaces(t *testing.T) {
 	doc := introspectionXML(ifText | ifValue)
-	for _, name := range []string{proto.IfaceAccessible, ifaceComponent, ifaceText, ifaceValue} {
+	for _, name := range []string{proto.IfaceAccessible, proto.IfaceComponent, proto.IfaceText, ifaceValue} {
 		if !strings.Contains(doc, `<interface name="`+name+`">`) {
 			t.Errorf("introspection lacks %s", name)
 		}
@@ -48,7 +48,7 @@ func TestOnlyTheRootListsTheApplicationInterface(t *testing.T) {
 		t.Errorf("root lists %v, without Application", got)
 	}
 	got := ifacesOf(leaf)
-	if slices.Contains(got, proto.IfaceApplication) || !slices.Contains(got, ifaceAction) || slices.Contains(got, ifaceText) {
+	if slices.Contains(got, proto.IfaceApplication) || !slices.Contains(got, ifaceAction) || slices.Contains(got, proto.IfaceText) {
 		t.Errorf("an action leaf lists %v, want Action and no Application or Text", got)
 	}
 }
