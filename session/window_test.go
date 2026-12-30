@@ -80,13 +80,19 @@ var controls = []string{
 	"text frame", "list", "list item", "menu", "menu item", "check menu item", "radio menu item", "page tab list", "calendar", "color chooser",
 }
 
-// named fails for every control without a name.
+// named fails for every control without a name, once the window holds still
+// for as long as it takes to read all of it.
 func (w *window) named() {
 	w.d.t.Helper()
-	nodes, err := w.nodes()
-	if err != nil {
-		w.d.t.Fatal(err)
-	}
+	var nodes []node
+	waittest.UntilShowingSlow(w.d.t, func() bool {
+		var err error
+		nodes, err = w.nodes()
+		if dbusx.Gone(err) {
+			w.d.t.Fatalf("%s ended, and the programs said %q", w.app.component, w.d.said())
+		}
+		return err == nil
+	}, "all of "+w.app.component+" to be read", w.tree)
 	for _, n := range nodes {
 		if n.name == "" && slices.Contains(controls, n.role) {
 			w.d.t.Errorf("a %s of %s has no name:\n%s", n.role, w.app.component, w.tree())
