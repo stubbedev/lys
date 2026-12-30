@@ -18,9 +18,6 @@ const (
 	iconPx    = 48
 )
 
-// shownClass is on what shows only while the pointer is near it, as it does.
-const shownClass = "shown"
-
 // head is what stands over the title of a note: its icon, or what gives it one
 // while the pointer is near.
 type head struct {
@@ -64,7 +61,7 @@ func (n *Note) followPointer() {
 	}
 }
 
-func (h *head) settle() { h.add.SetClass(shownClass, h.over || h.title) }
+func (h *head) settle() { h.add.SetClass(widget.ShownClass, h.over || h.title) }
 
 // showIcon has icon over the title.
 func (n *Note) showIcon(icon string) {

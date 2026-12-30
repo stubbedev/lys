@@ -41,10 +41,6 @@ func (c actionsRow) same(o rowContent) bool {
 	return ok && c.of.From == t.of.From && c.of.Text == t.of.Text && slices.Equal(c.of.Buttons, t.of.Buttons)
 }
 
-// actionsShown is the class of a line of actions while what it is about has the
-// pointer.
-const actionsShown = "shown"
-
 func (p *page) actionsOf(a Actions, s *Section) *widget.Box {
 	line := widget.NewBox(widget.Row, int(math.Round(p.px/4)), 0)
 	line.AddClass(p.class + "-actions")
@@ -118,7 +114,7 @@ func (p *page) showActions() {
 		if l == nil || l.actions == nil {
 			continue
 		}
-		l.actions.SetClass(actionsShown, over >= 0 && p.isAbout(i, p.shownFrom+over))
+		l.actions.SetClass(widget.ShownClass, over >= 0 && p.isAbout(i, p.shownFrom+over))
 	}
 }
 

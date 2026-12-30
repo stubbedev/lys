@@ -1328,6 +1328,9 @@ func (n *node) RemoveClass(names ...string) {
 	n.invalidateClasses(changed)
 }
 
+// ShownClass is on what shows only while the pointer is near it, as it does.
+const ShownClass = "shown"
+
 // SetClass adds the class name when on and removes it otherwise.
 func (n *node) SetClass(name string, on bool) {
 	if on {

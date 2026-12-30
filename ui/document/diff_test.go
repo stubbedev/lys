@@ -137,7 +137,7 @@ func TestActionsShowWithWhatTheyAreAbout(t *testing.T) {
 		s.p.pointAt(over)
 		var show []string
 		for i, l := range s.p.layouts {
-			if l != nil && l.actions != nil && l.actions.HasClass(actionsShown) {
+			if l != nil && l.actions != nil && l.actions.HasClass(widget.ShownClass) {
 				show = append(show, s.p.rows()[i].section.name)
 			}
 		}
