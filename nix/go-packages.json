@@ -28416,6 +28416,7 @@
       "ui/atspitest"
     ],
     "testExternal": [
+      "encoding/xml",
       "golang.org/x/image/font/gofont/goregular",
       "image",
       "maps",

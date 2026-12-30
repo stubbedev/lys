@@ -27,6 +27,19 @@ type objRef struct {
 	Path dbus.ObjectPath
 }
 
+// relation is one kind of relation of an object and what it is to, (ua(so)).
+type relation struct {
+	Type    uint32
+	Targets []objRef
+}
+
+// textRange is a run of text within bounds, (iisv).
+type textRange struct {
+	Start, End int32
+	Content    string
+	User       dbus.Variant
+}
+
 // atspiRect is the (iiii) extents tuple.
 type atspiRect struct {
 	X, Y, W, H int32
@@ -129,7 +142,7 @@ type accessibleIface struct {
 func (o *accessibleIface) GetChildAtIndex(index int32) objRef { return o.b.childAt(o.id, index) }
 func (o *accessibleIface) GetChildren() []objRef              { return o.b.childrenOf(o.id) }
 func (o *accessibleIface) GetIndexInParent() int32            { return o.b.indexInParent(o.id) }
-func (o *accessibleIface) GetRelationSet() []any              { return []any{} }
+func (o *accessibleIface) GetRelationSet() []relation         { return nil }
 func (o *accessibleIface) GetRole() uint32                    { return o.b.roleOf(o.id) }
 func (o *accessibleIface) GetRoleName() string                { return o.b.roleNameOf(o.id) }
 func (o *accessibleIface) GetLocalizedRoleName() string       { return o.b.roleNameOf(o.id) }
@@ -266,8 +279,7 @@ func (o *textIface) GetSelection(num int32) (int32, int32) {
 	return intconv.Clamp[int32](st.SelStart), intconv.Clamp[int32](st.SelEnd)
 }
 
-func (o *textIface) GetStringAtOffset(offset, granularity uint32) (string, int32, int32) {
-	off := intconv.Clamp[int32](offset)
+func (o *textIface) GetStringAtOffset(off int32, granularity uint32) (string, int32, int32) {
 	r := o.runes()
 	switch granularity {
 	case 0: // CHAR
@@ -286,8 +298,7 @@ func (o *textIface) GetStringAtOffset(offset, granularity uint32) (string, int32
 	}
 }
 
-func (o *textIface) GetTextBeforeOffset(offset, kind uint32) (string, int32, int32) {
-	off := intconv.Clamp[int32](offset)
+func (o *textIface) GetTextBeforeOffset(off int32, kind uint32) (string, int32, int32) {
 	s, start, end := o.bound(off, intconv.Clamp[int32](kind))
 	if start >= off {
 		return "", off, off
@@ -295,12 +306,11 @@ func (o *textIface) GetTextBeforeOffset(offset, kind uint32) (string, int32, int
 	return s, start, min32(end, off)
 }
 
-func (o *textIface) GetTextAtOffset(offset, kind uint32) (string, int32, int32) {
-	return o.bound(intconv.Clamp[int32](offset), intconv.Clamp[int32](kind))
+func (o *textIface) GetTextAtOffset(off int32, kind uint32) (string, int32, int32) {
+	return o.bound(off, intconv.Clamp[int32](kind))
 }
 
-func (o *textIface) GetTextAfterOffset(offset, kind uint32) (string, int32, int32) {
-	off := intconv.Clamp[int32](offset)
+func (o *textIface) GetTextAfterOffset(off int32, kind uint32) (string, int32, int32) {
 	s, start, end := o.bound(off, intconv.Clamp[int32](kind))
 	if end <= off {
 		return "", off, off
@@ -321,8 +331,8 @@ func (o *textIface) GetAttributeRun(offset int32, includeDefaults bool) (map[str
 func (o *textIface) GetDefaultAttributes() map[string]string   { return map[string]string{} }
 func (o *textIface) GetDefaultAttributeSet() map[string]string { return map[string]string{} }
 
-func (o *textIface) GetBoundedRanges(x, y, w, h int32, coordType, xClip, yClip uint32) []any {
-	return []any{}
+func (o *textIface) GetBoundedRanges(x, y, w, h int32, coordType, xClip, yClip uint32) []textRange {
+	return nil
 }
 
 func (o *textIface) ScrollSubstringTo(start, end int32, scrollType uint32) bool { return false }
