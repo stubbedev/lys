@@ -45,7 +45,7 @@ func (v *Vocabulary) Resume(typed string, which Beginnings, at Reach) *Search {
 	for _, holding := range at.Holding {
 		s.reach.Holding = append(s.reach.Holding, words(strings.Join(holding, " ")))
 	}
-	if slices.ContainsFunc(s.parse.wanted, term.alone) {
+	if slices.ContainsFunc(s.parse.wanted, term.soonGuessed) {
 		v.prepare()
 	}
 	return s
@@ -55,8 +55,14 @@ func (v *Vocabulary) Resume(typed string, which Beginnings, at Reach) *Search {
 func (s *Search) loose() bool { return slices.ContainsFunc(s.parse.wanted, term.guessed) }
 
 // guessed reports whether t may be a mistyped word or a part of one.
-func (t term) guessed() bool {
-	return t.alone() && utf8.RuneCountInString(t.words[0]) >= leastLetters && !strings.ContainsFunc(t.words[0], unicode.IsNumber)
+func (t term) guessed() bool { return t.guessedFrom(leastLetters) }
+
+// soonGuessed reports whether t may be guessed once a letter more is typed: the
+// time to read the words that takes.
+func (t term) soonGuessed() bool { return t.guessedFrom(leastLetters - 1) }
+
+func (t term) guessedFrom(letters int) bool {
+	return t.alone() && utf8.RuneCountInString(t.words[0]) >= letters && !strings.ContainsFunc(t.words[0], unicode.IsNumber)
 }
 
 // Reach is how far s went.

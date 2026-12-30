@@ -14785,6 +14785,7 @@
       "lib/sqlitedb"
     ],
     "external": [
+      "bytes",
       "context",
       "database/sql",
       "fmt",
