@@ -30,9 +30,6 @@ const (
 	agendaDays = 7
 	// meetingLead is how long before a call starts it is suggested.
 	meetingLead = 15 * time.Minute
-	// meetingGrace is how long after a call started it is still
-	// suggested, for joining late.
-	meetingGrace = 5 * time.Minute
 )
 
 var (
@@ -121,7 +118,7 @@ func (c *CalendarSource) coming(ctx context.Context, now time.Time) ([]calendarE
 			continue
 		}
 		ev := calendarEvent{Event: e, calendar: names[o.Calendar]}
-		ev.suggested = ev.hasCall() && !e.AllDay && !now.Before(e.Start.Add(-meetingLead)) && now.Before(e.Start.Add(meetingGrace))
+		ev.suggested = ev.hasCall() && e.Near(now, meetingLead)
 		events, keys = append(events, ev), append(keys, o.Key)
 	}
 	details, err := c.events.Details(ctx, keys)

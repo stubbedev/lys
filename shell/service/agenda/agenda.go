@@ -1,6 +1,6 @@
-// Package agenda is the events of lys-calendar as the shell shows them: the
-// months that were asked for, read again after every change, and what each
-// event offers.
+// Package agenda is what lys-calendar has as the shell shows it: the events of
+// the months that were asked for and the todos that are open, read again after
+// every change, and what each event offers.
 package agenda
 
 import (
@@ -19,6 +19,8 @@ import (
 const (
 	// nextHorizon is how far ahead the next event is looked for.
 	nextHorizon = 7 * 24 * time.Hour
+	// joinGrace is how long after its start an event is still joined, late.
+	joinGrace = 5 * time.Minute
 	// askTimeout ends a question nobody answers.
 	askTimeout = 30 * time.Second
 )
@@ -46,6 +48,12 @@ func EventOf(o calendarapi.Occurrence, zone *time.Location) Event {
 	}
 }
 
+// Near reports whether the user is to go to e now: it starts within lead, or
+// has just started.
+func (e Event) Near(now time.Time, lead time.Duration) bool {
+	return !e.AllDay && !e.off && !now.Before(e.Start.Add(-lead)) && now.Before(e.Start.Add(joinGrace))
+}
+
 // Compare orders the events of a day: those of whole days first, then by when
 // they start.
 func Compare(a, b Event) int {
@@ -61,6 +69,8 @@ func Compare(a, b Event) int {
 // Calendars is what is asked of lys-calendar; a calendarapi.Client answers it.
 type Calendars interface {
 	Occurrences(ctx context.Context, from, to time.Time) ([]calendarapi.Occurrence, error)
+	OpenTodos(ctx context.Context, list calendarapi.CalendarID) ([]calendarapi.Task, error)
+	Calendars(ctx context.Context) ([]calendarapi.Calendar, error)
 	Changes(ctx context.Context) (<-chan struct{}, func() error, error)
 }
 
@@ -83,8 +93,8 @@ func (m *Month) Day(d int) []Event {
 	return m.days[d-1]
 }
 
-// Agenda is the events, read in the background: a month that is not there yet
-// is empty until Changes ticks.
+// Agenda is the events and the todos, read in the background: what is not there
+// yet is empty until Changes ticks.
 type Agenda struct {
 	calendars Calendars
 	clock     clock.Changing
@@ -94,10 +104,14 @@ type Agenda struct {
 	stop      context.CancelFunc
 	done      chan struct{}
 
-	mu        sync.Mutex
-	months    map[monthKey]*Month
-	wanted    []monthKey
-	available bool
+	mu     sync.Mutex
+	months map[monthKey]*Month
+	wanted []monthKey
+	todos  Todos
+	// todosStale are todos to be read again as they are asked for, which
+	// todosWanted are.
+	todosStale, todosWanted bool
+	available               bool
 }
 
 // Follow reads the events of calendars until Close, this month's at once,
@@ -106,7 +120,7 @@ func Follow(calendars Calendars, clk clock.Changing, failed func(error)) *Agenda
 	life, stop := context.WithCancel(context.Background())
 	a := &Agenda{
 		calendars: calendars, clock: clk, failed: failed, changes: feed.NewTick(), wake: make(chan struct{}, 1),
-		stop: stop, done: make(chan struct{}), months: map[monthKey]*Month{},
+		stop: stop, done: make(chan struct{}), months: map[monthKey]*Month{}, todosStale: true,
 	}
 	now := clk.Now()
 	a.Month(now.Year(), now.Month())
@@ -139,18 +153,45 @@ func (a *Agenda) Month(year int, month time.Month) *Month {
 	m := a.months[key]
 	if (m == nil || m.stale) && !slices.Contains(a.wanted, key) {
 		a.wanted = append(a.wanted, key)
-		select {
-		case a.wake <- struct{}{}:
-		default:
-		}
+		a.wakeUp()
 	}
 	return m
+}
+
+// Todos are the open todos as they were last read.
+func (a *Agenda) Todos() Todos {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.todosStale && !a.todosWanted {
+		a.todosWanted = true
+		a.wakeUp()
+	}
+	return a.todos
+}
+
+func (a *Agenda) wakeUp() {
+	select {
+	case a.wake <- struct{}{}:
+	default:
+	}
 }
 
 // Next is the first event to start at now or later within a week, but for
 // those of whole days.
 func (a *Agenda) Next(now time.Time) (Event, bool) {
 	return a.nextWhere(now, func(Event) bool { return true })
+}
+
+// Near is the first event that the user is to go to now, as Event.Near has it.
+func (a *Agenda) Near(now time.Time, lead time.Duration) (Event, bool) {
+	for _, day := range []time.Time{now, now.Add(lead)} {
+		for _, e := range a.Month(day.Year(), day.Month()).Day(day.Day()) {
+			if e.Near(now, lead) {
+				return e, true
+			}
+		}
+	}
+	return Event{}, false
 }
 
 // NextAway is the first event with a location to start after now within a
@@ -212,18 +253,22 @@ func (a *Agenda) outdate() {
 	for _, m := range a.months {
 		m.stale = true
 	}
+	a.todosStale = true
 	a.mu.Unlock()
 	now := a.clock.Now()
 	a.Month(now.Year(), now.Month())
 	feed.Notify(a.changes)
 }
 
-// read reads the months that are wanted. One that cannot be read stays as it
-// was until the next change.
+// read reads the months and the todos that are wanted. What cannot be read
+// stays as it was until the next change.
 func (a *Agenda) read(life context.Context) {
 	a.mu.Lock()
-	wanted := a.wanted
-	a.wanted = nil
+	wanted, todos := a.wanted, a.todosWanted
+	a.wanted, a.todosWanted = nil, false
+	if todos {
+		a.todosStale = false
+	}
 	a.mu.Unlock()
 	zone := a.clock.Now().Location()
 	for _, key := range wanted {
@@ -244,7 +289,20 @@ func (a *Agenda) read(life context.Context) {
 		}
 		a.mu.Unlock()
 	}
-	if len(wanted) > 0 {
+	if todos {
+		read, err := a.openTodos(life)
+		if life.Err() != nil {
+			return
+		}
+		if err != nil {
+			a.failed(err)
+		} else {
+			a.mu.Lock()
+			a.todos = read
+			a.mu.Unlock()
+		}
+	}
+	if len(wanted) > 0 || todos {
 		feed.Notify(a.changes)
 	}
 }

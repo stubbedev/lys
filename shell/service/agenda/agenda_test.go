@@ -21,11 +21,13 @@ var may31 = time.Date(2026, 5, 31, 12, 0, 0, 0, time.UTC)
 
 // service answers as lys-calendar does and counts what it is asked.
 type service struct {
-	mu      sync.Mutex
-	events  []calendarapi.Occurrence
-	err     error
-	asked   int
-	changed chan struct{}
+	mu         sync.Mutex
+	events     []calendarapi.Occurrence
+	todos      []calendarapi.Task
+	err        error
+	asked      int
+	askedTodos int
+	changed    chan struct{}
 }
 
 func (s *service) Occurrences(_ context.Context, from, to time.Time) ([]calendarapi.Occurrence, error) {
@@ -35,6 +37,20 @@ func (s *service) Occurrences(_ context.Context, from, to time.Time) ([]calendar
 	return slices.DeleteFunc(slices.Clone(s.events), func(o calendarapi.Occurrence) bool {
 		return !ical.Overlaps(o.Start.In(from.Location()), o.End.In(from.Location()), from, to)
 	}), s.err
+}
+
+func (s *service) OpenTodos(context.Context, calendarapi.CalendarID) ([]calendarapi.Task, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.askedTodos++
+	return slices.Clone(s.todos), s.err
+}
+
+func (*service) Calendars(context.Context) ([]calendarapi.Calendar, error) {
+	return []calendarapi.Calendar{
+		{ID: "events", Holds: calendarapi.Holds{Events: true}},
+		{ID: "work", Look: calendarapi.Look{Color: "#3584e4"}, Holds: calendarapi.Holds{Todos: true}},
+	}, nil
 }
 
 func (s *service) Changes(context.Context) (<-chan struct{}, func() error, error) {
