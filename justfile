@@ -478,7 +478,7 @@ affected base="origin/main":
     go run ./ci/affected -base {{ base }}
 
 # The repository's own gate, its parts at the same time: a tidy go.mod, the CI
-# helpers' tests and lint, nix/go-packages.json matching the tree, the reference
+# helpers' and shell tools' tests and lint, nix/go-packages.json matching the tree, the reference
 # of lysctl matching what its nouns declare, every
 # process start and runtime PATH addition in ci/exec-allowlist.json, every
 # literal that names a fact declared once, the NixOS
@@ -502,6 +502,8 @@ repository-check:
     parts[$!]=vm-coverage
     nix develop .#lib -c just source-check > "${dir}/sources" 2>&1 &
     parts[$!]=sources
+    nix develop .#lib -c just tools-check > "${dir}/tools" 2>&1 &
+    parts[$!]=tools
     just cold-path-check > "${dir}/cold-path" 2>&1 &
     parts[$!]=cold-path
     failed=0
@@ -520,6 +522,13 @@ repository-check:
     done
     printf 'repository-check: %ss wall clock\n' "$((SECONDS - start))"
     (( failed == 0 ))
+
+# Test the shell tools of ci/tools.
+[private]
+[script("bash")]
+tools-check:
+    set -euo pipefail
+    for test in ci/tools/tests/*.sh; do "$test"; done
 
 # Fail unless every package, dev shell and check of the flake evaluates on
 # system, in nix-eval-jobs' workers within one memory budget.
@@ -702,20 +711,20 @@ update:
 
 # Set the vendorHash of nix/go.nix and nix/go-base-modules.nix to the hashes of the modules go.sum pins.
 vendor-hash:
-    nix run github:stubbedev/lys-ci#vendor-hash -- nix/go-base-modules.nix .#lys-polkit.baseGoModules
-    nix run github:stubbedev/lys-ci#vendor-hash -- nix/go.nix .#lys-polkit.goModules
+    ci/tools/bin/vendor-hash nix/go-base-modules.nix .#lys-polkit.baseGoModules
+    ci/tools/bin/vendor-hash nix/go.nix .#lys-polkit.goModules
 
 # A release tag's workflow builds every component's packages. Each recipe tags
 # the current commit, refusing anything but a clean default branch CI passed.
 
 # Tag the current commit as the next patch release and push the tag.
 release-patch:
-    nix run github:stubbedev/lys-ci#release -- patch
+    ci/tools/bin/release patch
 
 # Tag the current commit as the next minor release and push the tag.
 release-minor:
-    nix run github:stubbedev/lys-ci#release -- minor
+    ci/tools/bin/release minor
 
 # Tag the current commit as the next major release and push the tag.
 release-major:
-    nix run github:stubbedev/lys-ci#release -- major
+    ci/tools/bin/release major

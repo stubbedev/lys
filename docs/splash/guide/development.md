@@ -1,7 +1,7 @@
 # Development
 
 The flake's dev shell (`nix develop .#splash`) provides Go, gopls,
-golangci-lint, delve, just, git, gh and the lys-ci tools, with
+golangci-lint, delve, just, git, gh and the tools of `ci/tools`, with
 `CGO_ENABLED=0` and `GOTOOLCHAIN=local`.
 
 ## Layout

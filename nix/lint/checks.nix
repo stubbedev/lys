@@ -6,6 +6,7 @@
     ...
   }: let
     root = ../..;
+    tools = builtins.attrNames (builtins.readDir ../../ci/tools/bin);
     tracked = filter:
       lib.fileset.toSource {
         inherit root;
@@ -29,7 +30,7 @@
         fi
         grep -q "$code" "$TMPDIR/findings" || { cat "$TMPDIR/findings" >&2; echo "shellcheck-justfiles failed $fixture without $code" >&2; exit 1; }
       done
-      cd ${tracked (file: file.name == "justfile" || file.hasExt "sh")}
+      cd ${tracked (file: file.name == "justfile" || file.hasExt "sh" || builtins.elem file.name tools)}
       mapfile -d "" -t files < <(find . -type f -printf '%P\0' | sort -z)
       shellcheck-justfiles "''${files[@]}"
       touch $out

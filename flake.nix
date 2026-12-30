@@ -12,7 +12,6 @@
     # release breaks a gate before it reaches a desktop. Locked on its own:
     # `nix flake update nixpkgs-mesa` moves it without moving the rest.
     nixpkgs-mesa.url = "github:NixOS/nixpkgs/nixos-unstable";
-    lys-ci.url = "github:stubbedev/lys-ci";
     flake-parts = {
       url = "github:hercules-ci/flake-parts";
       inputs.nixpkgs-lib.follows = "nixpkgs";

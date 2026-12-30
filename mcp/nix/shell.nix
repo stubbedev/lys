@@ -1,8 +1,4 @@
-{
-  inputs,
-  self,
-  ...
-}: {
+{self, ...}: {
   perSystem = {
     pkgs,
     self',
@@ -18,7 +14,7 @@
         dbus
         golangci-lint
         just
-        "${inputs.lys-ci}"
+        "${../../ci/tools}"
       ];
       env = {
         CGO_ENABLED = 0;

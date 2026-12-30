@@ -3,9 +3,9 @@ set -euo pipefail
 scripts=$(mktemp -d)
 trap 'rm -rf "$scripts"' EXIT
 for file in "$@"; do
-    if [[ "$file" == *.sh ]]; then
+    if [[ "$file" != *justfile && "$file" != *.just ]]; then
         mkdir -p "$scripts/$(dirname "$file")"
-        cp "$file" "$scripts/$file"
+        cp "$file" "$scripts/${file%.sh}.sh"
         continue
     fi
     just --justfile "$file" --dump --dump-format json \

@@ -1,8 +1,4 @@
-{
-  inputs,
-  self,
-  ...
-}: {
+{self, ...}: {
   perSystem = {
     go,
     lib,
@@ -16,7 +12,7 @@
         packages =
           [
             go
-            "${inputs.lys-ci}" # no-fused
+            "${../../ci/tools}" # no-fused
             pkgs.git
             pkgs.gh
 

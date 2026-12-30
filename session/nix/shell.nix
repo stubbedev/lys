@@ -1,8 +1,4 @@
-{
-  inputs,
-  self,
-  ...
-}: {
+{self, ...}: {
   perSystem = {
     go,
     pkgs,
@@ -15,7 +11,7 @@
           pkgs.git
           pkgs.golangci-lint
           pkgs.just
-          "${inputs.lys-ci}"
+          "${../../ci/tools}"
         ];
 
         CGO_ENABLED = "0";

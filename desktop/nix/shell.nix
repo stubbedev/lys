@@ -26,7 +26,7 @@
             just
             git
             gh
-            "${inputs.lys-ci}"
+            "${../../ci/tools}"
             fontconfig
             sway
             dbus

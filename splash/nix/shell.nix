@@ -1,8 +1,4 @@
-{
-  inputs,
-  self,
-  ...
-}: {
+{self, ...}: {
   perSystem = {
     pkgs,
     self',
@@ -20,7 +16,7 @@
         just
         git
         gh
-        "${inputs.lys-ci}"
+        "${../../ci/tools}"
       ];
 
       env = {

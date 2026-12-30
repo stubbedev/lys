@@ -1,8 +1,4 @@
-{
-  inputs,
-  self,
-  ...
-}: {
+{self, ...}: {
   perSystem = {
     lib,
     pkgs,
@@ -23,7 +19,7 @@
           just
           git
           gh
-          "${inputs.lys-ci}"
+          "${../../ci/tools}"
           desktop-file-utils
         ];
 

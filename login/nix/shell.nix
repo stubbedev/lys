@@ -1,8 +1,4 @@
-{
-  inputs,
-  self,
-  ...
-}: {
+{self, ...}: {
   perSystem = {
     lib,
     pkgs,
@@ -17,7 +13,7 @@
     devShells.login = pkgs.mkShell ({
         inputsFrom = [self'.packages.lys-login self'.devShells.desktop];
 
-        packages = ["${inputs.lys-ci}"];
+        packages = ["${../../ci/tools}"];
 
         LD_LIBRARY_PATH = lib.makeLibraryPath (lib.unique (gpuDrivers.libraries ++ self'.packages.lys-login.libs));
         CGO_ENABLED = "0";

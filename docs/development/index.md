@@ -846,6 +846,40 @@ the `component:` labels `.github/labeler.yml` gives pull requests are not
 exactly the areas' labels. `just issue-labels` prints the `gh label create`
 commands that give each label its colour and description.
 
+### Regenerated files on Dependabot's pull requests
+
+Dependabot updates `go.mod` and `go.sum` but not the files made from them. On
+its pull requests `.github/workflows/vendor-hash.yml` runs `just vendor-hash`
+in the dev shell and pushes the new hashes to the pull request. It is a thin
+caller of `regenerate.yml`, which runs any just recipe, and fails when the
+recipe fails or changes a file it may not.
+
+Both can be called from other repositories, at a commit of this one:
+
+```yaml
+jobs:
+  vendor-hash:
+    uses: stubbedev/lys/.github/workflows/vendor-hash.yml@<commit>
+    secrets:
+      VENDOR_HASH_DEPLOY_KEY: ${{ secrets.VENDOR_HASH_DEPLOY_KEY }}
+```
+
+Their `vendor-hash` recipe is
+`nix run github:stubbedev/lys#vendor-hash -- <nix file> <flake attribute>`.
+
+The push needs the private half of a deploy key that may write, stored as a
+Dependabot secret, so that only Dependabot's runs read it and the push starts
+CI:
+
+```sh
+repo=stubbedev/<repository>
+dir=$(mktemp -d)
+ssh-keygen -q -t ed25519 -N '' -C 'regenerate workflow' -f "$dir/key"
+gh repo deploy-key add "$dir/key.pub" -R "$repo" --allow-write --title 'regenerate workflow'
+gh secret set VENDOR_HASH_DEPLOY_KEY --app dependabot -R "$repo" < "$dir/key"
+rm -rf "$dir"
+```
+
 ## Releases
 
 Every component is released together under one version. `just release-patch`

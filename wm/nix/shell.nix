@@ -24,7 +24,7 @@
           git
           gh
         ]
-        ++ ["${inputs.lys-ci}"]
+        ++ ["${../../ci/tools}"]
         ++ import ./test-programs.nix pkgs;
 
       env =

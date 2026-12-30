@@ -5,12 +5,29 @@ on:
     paths:
       - go.mod
       - go.sum
+  workflow_call:
+    inputs:
+      recipe:
+        description: The just recipe that rewrites the Nix files holding vendorHash
+        type: string
+        default: vendor-hash
+    secrets:
+      VENDOR_HASH_DEPLOY_KEY:
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   vendor-hash:
-    uses: stubbedev/lys-ci/.github/workflows/vendor-hash.yml@06b36a34ac8bd6b0ba0bd8790e766cb8dc785ef9
+    uses: ./.github/workflows/regenerate.yml
+    with:
+      recipe: ${{ inputs.recipe || 'vendor-hash' }}
+      paths: "*.nix"
+      message: |
+        nix: vendorHash for the bumped modules (#${{ github.event.pull_request.number }})
+
+        Dependabot rewrites go.mod and go.sum but not the Nix vendorHash,
+        so the fixed-output vendor derivation would fail every Nix build.
     secrets:
-      VENDOR_HASH_DEPLOY_KEY: ${{ secrets.VENDOR_HASH_DEPLOY_KEY }}
+      REGENERATE_DEPLOY_KEY: ${{ secrets.VENDOR_HASH_DEPLOY_KEY }}

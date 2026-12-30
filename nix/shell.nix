@@ -19,6 +19,11 @@
     compiling = lib.filter (name: self'.devShells.${name}.stdenv.hasCC) (lib.attrNames self'.devShells);
     lackingCgoShellHook = lib.filter (name: !lib.hasInfix cgoShellHook (withoutContext (self'.devShells.${name}.shellHook or ""))) compiling;
   in {
+    apps.vendor-hash = {
+      type = "app";
+      program = "${../ci/tools}/bin/vendor-hash";
+      meta.description = "Set the vendorHash in a Nix file to the hash its vendor derivation reports";
+    };
     checks.repository-cgo-shells =
       if lackingCgoShellHook != []
       then throw "repository-cgo-shells: the dev shells of ${toString lackingCgoShellHook} have a C compiler but lack nix/cgo-shell-hook.nix's shellHook (self.lib.cgoShellHook), so the go command keys its cgo cache entries on a bare compiler name and reuses objects that load a C library the shell no longer has"
