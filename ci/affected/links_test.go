@@ -281,7 +281,7 @@ func TestTheRepositorysChangesAffectWhatTheyReach(t *testing.T) {
 		{"wm/internal/harness/harness_test.go", []string{"wm", "desktop-vms"}, nil},
 		{"desktop/config/config.go", []string{"agents", "calendar", "contacts", "ctl", "desktop", "desktop-vms", "files", "login", "mail", "mcp", "modules", "notes", "session", "settings", "shell", "splash", "ui", "viewer", "wm"}, nil},
 		{"shell/shell/colorpicker/colorpicker.go", []string{"desktop-vms", "mcp", "modules", "shell"}, []string{"accounts", "agents", "calendar", "desktop", "lib", "login", "settings", "splash", "ui", "viewer", "wm"}},
-		{"agents/model/loggable.go", []string{"agents", "desktop-vms", "session", "settings", "shell"}, []string{"accounts", "calendar", "ctl", "desktop", "login", "splash", "ui", "viewer"}},
+		{"agents/model/loggable.go", []string{"agents", "ctl", "desktop-vms", "session", "settings", "shell"}, []string{"accounts", "calendar", "desktop", "login", "splash", "ui", "viewer"}},
 		{"wm/internal/outputpower/outputpower.go", []string{"ctl", "desktop", "desktop-vms", "login", "session", "settings", "shell", "splash", "ui", "wm"}, []string{"accounts", "polkit"}},
 		{"shell/tests/lys-wm-vm.nix", []string{"desktop-vms", "packaging", "shell"}, []string{"agents", "ctl", "login", "wm"}},
 		{"shell/nix/nixos-module.nix", []string{"desktop-vms", "modules", "packaging", "shell"}, nil},
