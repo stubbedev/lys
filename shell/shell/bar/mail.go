@@ -94,19 +94,23 @@ func (m *mailbox) close() error { return m.shelf.Close() }
 func (m *mailbox) launcherMail(ctx ModuleContext) *search.Mail {
 	return &search.Mail{
 		Store: m.bus, Client: m.bus, Shelf: m.shelver, People: ctx.Contacts, Zone: time.Local, Settle: search.MailSettle, After: search.Wait,
-		Raise: func(call func(context.Context, string) error) {
-			notifyui.WithActivationToken(notifyui.Minter(ctx.App), func(token string) {
-				ctx.Go(func() {
-					if err := call(ctx.Life(), token); err != nil {
-						ctx.Invoke(func() { toastFailure(ctx.Toast, "mail", search.MailFailure(err), err) })
-					}
-				})
-			})
-		},
+		Raise: func(call func(context.Context, string) error) { ctx.raise("mail", search.MailFailure, call) },
 		Toast: func(text string, undo func()) {
 			ctx.Invoke(func() { mailToast(ctx.App, text, undo) })
 		},
 	}
+}
+
+// raise runs call off the UI loop with a token from the press that asked for it,
+// and says in a toast, in the words failure has, what module failed at.
+func (ctx ModuleContext) raise(module string, failure func(error) string, call func(ctx context.Context, token string) error) {
+	notifyui.WithActivationToken(notifyui.Minter(ctx.App), func(token string) {
+		ctx.Go(func() {
+			if err := call(ctx.Life(), token); err != nil {
+				ctx.Invoke(func() { toastFailure(ctx.Toast, module, failure(err), err) })
+			}
+		})
+	})
 }
 
 func mailToast(a *app.Application, text string, undo func()) {

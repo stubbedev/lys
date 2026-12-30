@@ -158,6 +158,8 @@ Remote pictures in a message are never loaded in the launcher.
 
 Type a name, an address or a phone number. `Ctrl+K` has **Compose Mail**, **Show Mail From…**, **Copy Address** and **Copy Phone**.
 
+Rest the pointer on a person, or press `Shift+Space`, for their card, with buttons to write to them and to open them in Contacts.
+
 The people are those of Lys Contacts and those [Mail](/mail/) was with; a group of contacts is found by its name too. New-mail notifications name senders as your contacts do.
 
 ::: details Details

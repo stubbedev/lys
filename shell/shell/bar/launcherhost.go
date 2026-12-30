@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/dochelper"
@@ -167,6 +168,10 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		if ctx.Bitwarden != nil {
 			extras.bitwardenVault = launcherVault{host: ctx.Bitwarden, conn: sh.session}
 		}
+	}
+	if sh.session != nil {
+		contacts := contactsapi.NewApp(sh.session)
+		deps.People = func() *launcher.People { return launcherPeople(live(), contacts) }
 	}
 	if sh.wallpapers != nil {
 		extras.openWallpapers = func() { surface.Open(sessions.open(launcher.WallpaperMode)) }

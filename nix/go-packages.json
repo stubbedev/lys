@@ -23556,6 +23556,7 @@
   },
   "shell/service/launcher": {
     "imports": [
+      "contacts/contactsapi",
       "desktop/desktopentry",
       "desktop/filemanager",
       "desktop/identity",
@@ -25317,6 +25318,7 @@
     "imports": [
       "calendar/calendarapi",
       "contacts/contactsapi",
+      "contacts/personcard",
       "ctl/dial",
       "ctl/identity",
       "ctl/op",
@@ -25421,6 +25423,7 @@
       "lib/xdg",
       "login/program",
       "mail/mailapi",
+      "mail/mailto",
       "mail/shelf",
       "mcp",
       "notes/notesapi",
@@ -25964,6 +25967,8 @@
   },
   "shell/shell/launcher": {
     "imports": [
+      "contacts/contactsapi",
+      "contacts/personcard",
       "desktop/config",
       "desktop/dochelper",
       "desktop/emoji",
@@ -26029,6 +26034,7 @@
       "time"
     ],
     "testImports": [
+      "contacts/contactstest",
       "desktop/desktopentry",
       "desktop/icons",
       "desktop/mime/mimetest",

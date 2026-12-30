@@ -140,6 +140,9 @@ type Deps struct {
 	// Fonts lay out the message files previews and Quick Look show; nil
 	// shows them as other documents.
 	Fonts *htmlview.Fonts
+	// People is what the cards of the people the search finds draw on, read
+	// as the panel is built; nil, or nil from it, shows none.
+	People func() *People
 	// QuickLookMail is what Quick Look shows a mail row's message and
 	// acts on it through; the zero MailDeps shows none.
 	QuickLookMail quicklook.MailDeps

@@ -133,16 +133,18 @@ func personEntry(c person) Entry {
 	if c.id == "" {
 		key += c.emails[0]
 	}
+	who := launcher.PreviewPerson{Contact: c.id}
 	subtitle := c.org
 	if len(c.phones) > 0 {
 		subtitle = c.phones[0]
 	}
 	if len(c.emails) > 0 {
 		subtitle = c.emails[0]
+		who.Mailbox = contactsapi.Mailbox{Name: c.name, Address: c.emails[0]}
 	}
 	e := Entry{
 		ID: key, Learn: key, Title: cmp.Or(c.name, subtitle), Subtitle: subtitle,
-		Icon: iconPerson, Data: c, Preview: launcher.Preview{Facts: personFacts(c)},
+		Icon: iconPerson, Data: c, Preview: launcher.Preview{Facts: personFacts(c), Person: &who},
 	}
 	if len(c.phones) > 0 {
 		e.LargeType = c.phones[0]

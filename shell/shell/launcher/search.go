@@ -283,6 +283,11 @@ func (p *panel) results(f search.Frame) {
 		}
 	}
 	p.takeSelection(sel)
+	if f.Late {
+		p.v.people.keep(f.Rows)
+	} else {
+		p.v.people.close()
+	}
 	p.v.list.setRows(f.Rows, p.sel)
 	p.v.setHasPreview(hasPreview(f.Rows), p)
 	p.v.setFooter(p)
@@ -396,6 +401,21 @@ func (p *panel) followSelection() {
 	if p.v.ql.shown() {
 		p.showQuickLook()
 	}
+}
+
+// showPerson opens the card of the selected row's person, and reports whether
+// the row has one.
+func (p *panel) showPerson() bool {
+	row, ok := p.selected()
+	if !ok || row.Entry == nil {
+		return false
+	}
+	who := p.v.people.whose(row.Entry.Preview)
+	if who == nil {
+		return false
+	}
+	p.v.people.open(p.sel, who)
+	return true
 }
 
 // showQuickLook shows the selected row in Quick Look, and reports
@@ -536,7 +556,7 @@ func (p *panel) keyCaptured(press app.Accel) bool {
 		return p.v.chat.key(press)
 	}
 	if slices.Contains(p.quickLook, press) || (press == spaceAccel && p.v.Entry.Text() == "") {
-		if p.showQuickLook() {
+		if p.showPerson() || p.showQuickLook() {
 			return true
 		}
 	}
@@ -729,6 +749,15 @@ func (p *panel) rowPressed(i int, button uint32) {
 	p.activate(0)
 }
 
+// rowRested says that the pointer came to r, or left it.
+func (p *panel) rowRested(r *searchRow, on bool) {
+	var of engine.Preview
+	if r.index >= 0 && r.index < len(p.frame.Rows) && p.frame.Rows[r.index].Entry != nil {
+		of = p.frame.Rows[r.index].Entry.Preview
+	}
+	p.v.people.rest(r, of, on)
+}
+
 // schedulePreview loads the selected row's preview once it rests, and
 // drops one in flight for another row.
 func (p *panel) schedulePreview() {
@@ -838,6 +867,7 @@ func (p *panel) teardown() {
 	}
 	p.preview.close()
 	p.v.ql.close()
+	p.v.people.close()
 	p.cancel()
 	if p.stopConfirm != nil {
 		p.stopConfirm()
@@ -973,7 +1003,7 @@ func hintFor(p *panel, hints []launcherview.FooterHint) []launcherview.FooterHin
 		case p.frame.QuickAI && strings.TrimSpace(p.v.Entry.Text()) != "":
 			hints = append(hints, launcherview.FooterHint{Key: "Tab", Does: shelllocale.T("launcher-footer-ask-ai")})
 		}
-		if len(p.quickLook) > 0 && quickLookable(row.Entry.Preview) {
+		if len(p.quickLook) > 0 && (quickLookable(row.Entry.Preview) || p.v.people.whose(row.Entry.Preview) != nil) {
 			hints = append(hints, launcherview.FooterHint{Key: p.quickLook[0].String(), Does: shelllocale.T("launcher-footer-quick-look")})
 		}
 		if _, ok := row.Mark(); ok {

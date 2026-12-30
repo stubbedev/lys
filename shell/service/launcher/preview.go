@@ -8,6 +8,7 @@ import (
 	"image"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/desktop/imagedecode/helped"
 	"github.com/stubbedev/lys/shell/service/launcher/conversation"
 )
@@ -39,6 +40,9 @@ type Preview struct {
 	// Message is a lys-mail message Quick Look shows by its id, as it
 	// shows one from a notification or the mail dropdown.
 	Message *PreviewMessage
+	// Person is somebody whose card Quick Look's key opens beside the row, and
+	// the pointer that rests on it.
+	Person *PreviewPerson
 	// Facts describe the row beside whatever loads: a window's title, app
 	// and workspace, a clipboard entry's type and size.
 	Facts []PreviewFact
@@ -84,6 +88,13 @@ type PreviewMessage struct {
 	ID      int64
 	Subject string
 	Read    bool
+}
+
+// PreviewPerson is who a row is of: Contact in the contacts, "" for somebody who
+// has no card there and is known by Mailbox alone.
+type PreviewPerson struct {
+	Contact contactsapi.CardID
+	Mailbox contactsapi.Mailbox
 }
 
 // PreviewFact is one labelled line of a preview.

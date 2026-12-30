@@ -35,6 +35,7 @@ type panelViews struct {
 	pane    *previewPane
 	chat    *chatDialog
 	ql      *quickLook
+	people  *people
 	font    render.Font
 	types   *mime.Database
 	scale   float64
@@ -92,6 +93,7 @@ func newPanelViews(d Deps, windows *quicklook.Windows, cfg *config.Config, spawn
 			}
 		}),
 	})
+	v.people = newPeople(d, spawn, scale, v)
 	v.large = newLargeType(d.Font)
 	v.target = func(render.Rect) (int, int) { return v.targetW(), v.targetH() }
 	v.place = func(out render.Rect, w, h int) render.Rect {
@@ -120,6 +122,7 @@ func (v *panelViews) bind(p *panel, spawn, invoke func(func())) {
 	v.withPreview = false
 	v.large.show("")
 	v.ql.close()
+	v.people.close()
 	v.pane.box.SetVisible(false)
 	v.pane.show(nil, engine.PreviewContent{}, nil)
 	v.motion.reset(v.baseW, v.fieldH())
@@ -667,6 +670,11 @@ func newSearchRow(l *searchList) *searchRow {
 			p.rowPressed(r.index, e.Button)
 		}
 		return true
+	})
+	r.SetOnHoverWithin(func(on bool) {
+		if p := l.v.p; p != nil {
+			p.rowRested(r, on)
+		}
 	})
 	return r
 }
