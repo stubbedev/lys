@@ -308,7 +308,7 @@ func talk(s *servicetest.Service) {
 		servicetest.Prompted(1, agentsapi.Text{Text: "The last letter of a tooltip is cut off at 125 %. Find out why and fix it."}, agentsapi.File{Name: "widths.png", MIME: mediatype.PNG, Data: picture.Bytes()}),
 		servicetest.Answered(2, agentsapi.Reasoning{Text: "Where is the width rounded?", Took: 6 * time.Second}, agentsapi.Text{Text: "I look at how the width is measured."},
 			agentsapi.Call{ID: "c1", Tool: "search"}, agentsapi.Call{ID: "c2", Tool: "read"}, agentsapi.Call{ID: "c3", Tool: "edit"}),
-		agentsapi.MessageFinished{Message: 2, Finish: agentsapi.Finish{Reason: agentsapi.StopTools, Usage: agentsapi.Usage{Output: 1240}}},
+		agentsapi.MessageFinished{Message: 2, Finish: agentsapi.Finish{Reason: agentsapi.StopTools, Spending: agentsapi.Spending{Usage: agentsapi.Usage{Output: 1240}}}},
 		servicetest.Resulted(3,
 			agentsapi.Result{Call: "c1", Status: agentsapi.StatusOK, Text: "tooltip.go:5", Detail: agentsapi.Detail{Action: "Search for scale in ui/tooltip"}},
 			agentsapi.Result{Call: "c2", Status: agentsapi.StatusOK, Text: before, Detail: agentsapi.Detail{Action: "Read ui/tooltip/tooltip.go"}},
@@ -448,7 +448,7 @@ func TestAMessageIsCopiedAndGoneBackTo(t *testing.T) {
 
 func TestWhatTheTurnIsAtIsTold(t *testing.T) {
 	wrote := func(id agentsapi.MessageID, output int64) agentsapi.What {
-		return agentsapi.MessageFinished{Message: id, Finish: agentsapi.Finish{Reason: agentsapi.StopTools, Usage: agentsapi.Usage{Output: output}}}
+		return agentsapi.MessageFinished{Message: id, Finish: agentsapi.Finish{Reason: agentsapi.StopTools, Spending: agentsapi.Spending{Usage: agentsapi.Usage{Output: output}}}}
 	}
 	retries := agentsapi.TurnChanged{Turn: agentsapi.Turn{Started: now, Phase: agentsapi.PhaseRetrying, Retry: &agentsapi.Retry{Reason: "busy"}}}
 	for _, tc := range []struct {

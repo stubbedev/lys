@@ -15,6 +15,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/model"
+	"github.com/stubbedev/lys/agents/model/catalogue"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -290,6 +293,68 @@ func (k *kit) recordAIModelUse(providerID, modelID string) error {
 type aiModelEntry struct {
 	row                       *widget.Box
 	id, context, capabilities *widget.Entry
+	price                     [len(aiPriceKeys)]*widget.Entry
+}
+
+// aiPriceKeys are the labels of the rates of a price: what is read, written,
+// read from the cache and put there.
+var aiPriceKeys = [...]string{
+	"settings-launcher-ai-model-price-input", "settings-launcher-ai-model-price-output",
+	"settings-launcher-ai-model-price-cache-read", "settings-launcher-ai-model-price-cache-write",
+}
+
+func formatRate(dollars float64) string { return strconv.FormatFloat(dollars, 'f', -1, 64) }
+
+// showKnown has the empty fields of e say what is known of its model.
+func (e *aiModelEntry) showKnown(known model.Info) {
+	t := locale.T()
+	context := t.Get("settings-launcher-ai-model-context-limit")
+	if known.Window > 0 {
+		context = strconv.Itoa(known.Window)
+	}
+	e.context.SetPlaceholder(context)
+	var rates [len(aiPriceKeys)]string
+	if p := known.Price; p != nil {
+		for i, m := range []agentsapi.Money{p.Input, p.Output, p.CacheRead, p.CacheWrite} {
+			rates[i] = formatRate(m.Dollars())
+		}
+	}
+	for i, entry := range e.price {
+		entry.SetPlaceholder(rates[i])
+	}
+}
+
+// showPrice fills in what the config says that the model costs.
+func (e *aiModelEntry) showPrice(p config.LauncherAIModelPrice) {
+	for i, rate := range []*float64{&p.Input, &p.Output, p.CacheRead, p.CacheWrite} {
+		if rate != nil {
+			e.price[i].SetText(formatRate(*rate))
+		}
+	}
+}
+
+// priced is the price that e has, nil when it has none.
+func (e *aiModelEntry) priced() (*config.LauncherAIModelPrice, error) {
+	var rates [len(aiPriceKeys)]*float64
+	none := true
+	for i, entry := range e.price {
+		text := strings.TrimSpace(entry.Text())
+		if text == "" {
+			continue
+		}
+		rate, err := strconv.ParseFloat(strings.Replace(text, ",", ".", 1), 64)
+		if err != nil {
+			return nil, fmt.Errorf("the price %q is not a number", text)
+		}
+		rates[i], none = &rate, false
+	}
+	if none {
+		return nil, nil
+	}
+	if rates[0] == nil || rates[1] == nil {
+		return nil, errors.New("the price of input or output is missing")
+	}
+	return &config.LauncherAIModelPrice{Input: *rates[0], Output: *rates[1], CacheRead: rates[2], CacheWrite: rates[3]}, nil
 }
 
 // aiProviderForm edits one provider: id, type, base URL, headers, model
@@ -313,6 +378,7 @@ type aiProviderForm struct {
 	recent   *widget.Entry
 	timeout  *widget.Entry
 	key      *widget.Entry
+	addBtn   *widget.Button
 	testBtn  *widget.Button
 	messages *inlineState
 	busy     bool
@@ -383,7 +449,8 @@ func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIP
 	f.models.AddClass("ai-provider-models")
 	modelHead := gapBox(widget.Row)
 	modelHead.AppendAligned(k.label(t.Get("settings-launcher-ai-models"), itemTitle), true, widget.AlignCenter)
-	modelHead.AppendAligned(k.secondaryButton(t.Get("settings-launcher-ai-model-add"), func() { f.addModel(config.LauncherAIModel{}) }), false, widget.AlignCenter)
+	f.addBtn = k.secondaryButton(t.Get("settings-launcher-ai-model-add"), f.offerModels)
+	modelHead.AppendAligned(f.addBtn, false, widget.AlignCenter)
 	f.root.Append(rows, false)
 	f.root.Append(modelHead, false)
 	f.root.Append(f.models, false)
@@ -438,8 +505,56 @@ func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIP
 		}
 	}
 	f.syncDefaultChoices()
+	f.kind.OnSelect = func(int) { f.showKnown() }
+	f.baseURL.OnChanged = func(string) { f.showKnown() }
 	return f
 }
+
+// known is the provider as far as it says whose models are meant.
+func (f *aiProviderForm) known() config.LauncherAIProvider {
+	return config.LauncherAIProvider{Type: f.kindValue(), BaseURL: f.baseURL.Text()}
+}
+
+func (f *aiProviderForm) showKnown() {
+	for _, e := range f.entries {
+		e.showKnown(model.Known(f.known(), strings.TrimSpace(e.id.Text())))
+	}
+}
+
+// offerModels has one of the models that the provider is known to have added, or
+// another, of which there is nothing to choose where none are known.
+func (f *aiProviderForm) offerModels() {
+	t := locale.T()
+	offered := []choice{{label: t.Get("settings-launcher-ai-model-other")}}
+	for _, m := range catalogue.At(f.known().BaseURLOrDefault()) {
+		if !slices.ContainsFunc(f.entries, func(e *aiModelEntry) bool { return strings.TrimSpace(e.id.Text()) == m.ID }) {
+			offered = append(offered, choice{value: m.ID, label: m.ID, group: aiModelFacts(m)})
+		}
+	}
+	if len(offered) == 1 {
+		f.addModel(config.LauncherAIModel{})
+		return
+	}
+	openChoicePicker(f.k, f.addBtn, offered, func(id string) { f.addModel(config.LauncherAIModel{ID: id}) })
+}
+
+// aiModelFacts are how much a model reads and what it costs, as far as known.
+func aiModelFacts(m catalogue.Model) string {
+	t := locale.T()
+	count := i18n.Str("count", t.Integer(int64(m.Window)))
+	switch {
+	case m.Window == 0:
+		return ""
+	case m.Price == nil || m.Price.Same(agentsapi.Price{}):
+		return t.Get("settings-launcher-ai-model-window", count)
+	default:
+		return t.Get("settings-launcher-ai-model-facts", count,
+			i18n.Str("input", t.Decimal(m.Price.Input.Dollars(), rateDigits)), i18n.Str("output", t.Decimal(m.Price.Output.Dollars(), rateDigits)))
+	}
+}
+
+// rateDigits are how many digits a rate has after its point at most.
+const rateDigits = 4
 
 func (f *aiProviderForm) forgetKey() { f.key.SetText("") }
 
@@ -449,9 +564,11 @@ func (f *aiProviderForm) appendModel(m config.LauncherAIModel) {
 	e.id.SetAccessibleName(t.Get("settings-launcher-ai-model-id"))
 	e.id.SetPlaceholder(t.Get("settings-launcher-ai-model-id"))
 	e.id.SetText(m.ID)
-	e.id.OnChanged = func(string) { f.syncDefaultChoices() }
+	e.id.OnChanged = func(string) {
+		f.syncDefaultChoices()
+		f.showKnown()
+	}
 	e.context.SetAccessibleName(t.Get("settings-launcher-ai-model-context-limit"))
-	e.context.SetPlaceholder(t.Get("settings-launcher-ai-model-context-limit"))
 	if m.ContextLimit > 0 {
 		e.context.SetText(strconv.FormatUint(uint64(m.ContextLimit), 10))
 	}
@@ -466,6 +583,22 @@ func (f *aiProviderForm) appendModel(m config.LauncherAIModel) {
 	fields.Append(dialogField(f.k.row(t.Get("settings-launcher-ai-model-context-limit"), ""), e.context))
 	fields.Append(dialogField(f.k.row(t.Get("settings-launcher-ai-model-capabilities"), ""), e.capabilities))
 	row.Append(fields, false)
+	rates := widget.NewItemGroup()
+	for i, key := range aiPriceKeys {
+		e.price[i] = f.k.entry()
+		e.price[i].SetAccessibleName(t.Get(key))
+		rates.Append(dialogField(f.k.row(t.Get(key), ""), e.price[i]))
+	}
+	pricing := gapBox(widget.Column)
+	pricing.Append(f.k.note(t.Get("settings-launcher-ai-model-price-note")), false)
+	pricing.Append(rates, false)
+	price := widget.NewExpander(f.k.face, t.Get("settings-launcher-ai-model-price"), pricing)
+	if m.Price != nil {
+		e.showPrice(*m.Price)
+		price.SetOpen(true)
+	}
+	row.Append(price, false)
+	e.showKnown(model.Known(f.known(), m.ID))
 	row.AppendAligned(f.k.removeButton("settings-launcher-ai-model-remove", func() { f.removeModel(e) }), false, widget.AlignEnd)
 	f.entries = append(f.entries, e)
 	f.models.Append(row, false)
@@ -549,7 +682,11 @@ func (f *aiProviderForm) collectModels() ([]config.LauncherAIModel, formProblem,
 				caps = append(caps, c)
 			}
 		}
-		out = append(out, config.LauncherAIModel{ID: id, ContextLimit: contextLimit, Capabilities: caps})
+		price, err := e.priced()
+		if err != nil {
+			return nil, "settings-launcher-ai-bad-price", fmt.Errorf("model %q: %w", id, err)
+		}
+		out = append(out, config.LauncherAIModel{ID: id, ContextLimit: contextLimit, Capabilities: caps, Price: price})
 	}
 	return out, "", nil
 }

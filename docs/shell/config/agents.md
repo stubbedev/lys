@@ -19,6 +19,7 @@ The coding agents.
 | `small-effort` | [`AgentEffort`](/shell/config/types#agent-effort) | `"default"` | How much the small model thinks, for titles and summaries and in the agents that have it. A model that is known not to take the effort goes by its own. |
 | `max-output` | u32 | `0` | Most tokens of one answer, with what the model thinks before it. Zero for 32000. A model that gives fewer gives as many as it can, and at least three quarters of what it holds are left for the conversation. |
 | `approvals` | [`AgentApprovals`](/shell/config/types#agent-approvals) | `"rules"` | When a new session asks before it acts. |
+| `notifications` | [`AgentNotifications`](/shell/config/types#agent-notifications) | `"always"` | When you are told of a session that is not on screen in the window or the terminal you type in. |
 | `search` | [`AgentSearchConfig`](/shell/config/types#agent-search-config) | `{...}` | Who searches the web for the agents. |
 
 ## Default configuration
@@ -31,6 +32,7 @@ agents:
   small-effort: default
   max-output: 0
   approvals: rules
+  notifications: always
   search:
     provider: off
     url: ""

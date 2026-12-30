@@ -106,7 +106,9 @@ the session goes on.
 ## Context and cost
 
 The ring below the field shows how full the context of the model is. Press it for the
-details and for what the session has cost. **Summarize Now** makes the conversation shorter for the
+details and for what the session has cost. A model whose price lys does not know is said to
+cost an unknown amount; [enter its price](/shell/guide/launcher-ai#options-of-a-provider) and
+later answers count. A plan at a flat rate has no charge by the token. **Summarize Now** makes the conversation shorter for the
 model; it also happens by itself when the context is nearly full.
 
 ## Keep order

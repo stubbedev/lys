@@ -5,10 +5,13 @@
 package model
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/model/catalogue"
+	"github.com/stubbedev/lys/desktop/config"
 )
 
 // DefaultMaxOutput bounds an answer and the thinking before it, where a
@@ -21,7 +24,8 @@ type Client interface {
 	// returns it whole. An answer that stopped early is no error: its Stop
 	// says so. After an error nothing of the answer counts.
 	Stream(ctx context.Context, req Request, sink Sink) (Reply, error)
-	// Info is what the provider tells of the model.
+	// Info is what the config, the provider and the catalogue tell of the
+	// model.
 	Info(ctx context.Context) (Info, error)
 }
 
@@ -114,6 +118,47 @@ type Reply struct {
 	Sent  *Sent
 }
 
+// Known is what is known of a model of the provider cfg without asking it: what
+// the config says, else the catalogue.
+func Known(cfg config.LauncherAIProvider, id string) Info {
+	var info Info
+	if m, ok := catalogue.Find(cfg.BaseURLOrDefault(), id); ok {
+		info = Info{Window: m.Window, MaxOutput: m.MaxOutput, Efforts: m.Efforts, Blind: !m.Sees, Price: m.Price}
+	}
+	if info.Price == nil && cfg.Protocol() == config.ProviderOllama {
+		info.Price = &agentsapi.Price{}
+	}
+	listed, _ := cfg.ModelByID(id)
+	return info.configured(listed)
+}
+
+// configured is info with what the config says of the model, which wins.
+func (info Info) configured(listed config.LauncherAIModel) Info {
+	if listed.ContextLimit > 0 {
+		info.Window = int(listed.ContextLimit)
+	}
+	if len(listed.Capabilities) > 0 {
+		info.Blind = listed.Lacks(config.CapabilityVision)
+	}
+	if p := listed.Price; p != nil {
+		read, write := p.Cached()
+		info.Price = &agentsapi.Price{Rates: agentsapi.Rates{
+			Input: agentsapi.Dollars(p.Input), Output: agentsapi.Dollars(p.Output),
+			CacheRead: agentsapi.Dollars(read), CacheWrite: agentsapi.Dollars(write),
+		}}
+	}
+	return info
+}
+
+// told is info with what the provider told of the model itself.
+func (info Info) told(by Info) Info {
+	info.Window, info.MaxOutput = cmp.Or(by.Window, info.Window), cmp.Or(by.MaxOutput, info.MaxOutput)
+	if by.Efforts != nil {
+		info.Efforts, info.Thinking, info.Blind = by.Efforts, by.Thinking, by.Blind
+	}
+	return info
+}
+
 // Info is what is known of a model; zero is unknown.
 type Info struct {
 	// Window is how many tokens a request and its answer may hold together.
@@ -124,5 +169,6 @@ type Info struct {
 	Thinking Thinking
 	// Blind is a model known not to read pictures.
 	Blind bool
-	Price agentsapi.Price
+	// Price is nil when it is unknown.
+	Price *agentsapi.Price
 }

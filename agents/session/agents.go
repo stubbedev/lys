@@ -220,10 +220,10 @@ func (l *live) standing() []approval.Standing {
 }
 
 // charge adds what a request of l took to the sessions above it.
-func (l *live) charge(usage agentsapi.Usage, cost agentsapi.Money) {
+func (l *live) charge(spent agentsapi.Spending) {
 	for up := range l.above {
 		if err := up.change(context.WithoutCancel(l.s.ctx), func(s *agentsapi.Session) {
-			s.Usage, s.Cost = s.Usage.Plus(usage), s.Cost+cost
+			s.Spending = s.Plus(spent)
 		}); err != nil {
 			l.s.deps.Logf("agents: count what the session %s took: %v", l.id, err)
 		}

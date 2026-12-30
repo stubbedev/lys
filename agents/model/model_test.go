@@ -8,10 +8,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/model/catalogue"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/mediatype"
 )
@@ -580,16 +582,54 @@ func TestAnthropicTellsOfItsModel(t *testing.T) {
 			t.Errorf("%s: %+v (%v), want %+v", id, got, err, tc.want)
 		}
 	}
-	h := provider(t, cfg, "gone", func(*http.Request) (*http.Response, error) { return says(404, `{}`), nil })
-	if _, err := h.Info(t.Context()); err == nil {
-		t.Error("an unknown model has info")
+	for status, answered := range map[int]bool{http.StatusNotFound: true, http.StatusUnauthorized: false} {
+		h := provider(t, cfg, "gone", func(*http.Request) (*http.Response, error) { return says(status, `{}`), nil })
+		if got, err := h.Info(t.Context()); (err == nil) != answered || !reflect.DeepEqual(got, Info{}) {
+			t.Errorf("a model that is told of with %d has %+v, %v", status, got, err)
+		}
 	}
-	h = provider(t, config.LauncherAIProvider{Type: config.ProviderOllama, Models: []config.LauncherAIModel{{ID: "m", ContextLimit: 5}}}, "m", func(*http.Request) (*http.Response, error) {
+	h := provider(t, config.LauncherAIProvider{Type: config.ProviderOllama, Models: []config.LauncherAIModel{{ID: "m", ContextLimit: 5}}}, "m", func(*http.Request) (*http.Response, error) {
 		t.Error("asked a provider that tells nothing")
 		return nil, errors.New("no")
 	})
 	if got, err := h.Info(t.Context()); err != nil || got.Window != 5 {
 		t.Errorf("a listed model: %+v, %v", got, err)
+	}
+}
+
+func TestWhatIsKnownOfAModel(t *testing.T) {
+	at := config.LauncherAIProvider{Type: config.ProviderAnthropic}
+	offered := catalogue.At(at.BaseURLOrDefault())
+	i := slices.IndexFunc(offered, func(m catalogue.Model) bool { return m.Window > 0 && m.Sees && m.Price != nil && m.Price.Input > 0 })
+	if i < 0 {
+		t.Fatal("nothing is known of the models of Anthropic")
+	}
+	m := offered[i]
+	in := func(p config.LauncherAIProvider, listed config.LauncherAIModel) config.LauncherAIProvider {
+		p.Models = []config.LauncherAIModel{listed}
+		return p
+	}
+	listed := config.LauncherAIModel{ID: m.ID, ContextLimit: 5, Capabilities: []string{"tools"}, Price: &config.LauncherAIModelPrice{Input: 1, Output: 2, CacheRead: new(0.1)}}
+	price := &agentsapi.Price{Rates: agentsapi.Rates{Input: agentsapi.Dollar, Output: 2 * agentsapi.Dollar, CacheRead: agentsapi.Dollar / 10, CacheWrite: agentsapi.Dollar}}
+	unknown := config.LauncherAIProvider{Type: config.ProviderOpenAICompat, BaseURL: "https://nowhere.example/v1"}
+	for name, tc := range map[string]struct {
+		cfg   config.LauncherAIProvider
+		model string
+		want  Info
+	}{
+		"in the catalogue": {at, m.ID, Info{Window: m.Window, MaxOutput: m.MaxOutput, Efforts: m.Efforts, Price: m.Price}},
+		"in the config":    {in(at, listed), m.ID, Info{Window: 5, MaxOutput: m.MaxOutput, Efforts: m.Efforts, Blind: true, Price: price}},
+		"in none":          {at, "no-such-model", Info{}},
+		"of somebody else": {unknown, m.ID, Info{}},
+		"on this computer": {config.LauncherAIProvider{Type: config.ProviderOllama}, "llama", Info{Price: &agentsapi.Price{}}},
+	} {
+		if got := Known(tc.cfg, tc.model); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: %+v, want %+v", name, got, tc.want)
+		}
+	}
+	h := provider(t, at, m.ID, func(*http.Request) (*http.Response, error) { return says(200, `{"max_input_tokens":77}`), nil })
+	if got, err := h.Info(t.Context()); err != nil || got.Window != 77 || got.MaxOutput != m.MaxOutput || got.Price != m.Price && !got.Price.Same(*m.Price) {
+		t.Errorf("the provider tells %+v, %v", got, err)
 	}
 }
 

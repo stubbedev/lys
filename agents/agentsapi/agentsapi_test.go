@@ -28,7 +28,7 @@ var everyWhat = []What{
 	PartSet{Message: 2, Part: Reasoning{Text: "hm", Took: time.Second}},
 	PartGrown{Message: 2, Index: 1, Offset: 3, Text: "é"},
 	MessageCleared{Message: 2},
-	MessageFinished{Message: 2, Finish: Finish{Reason: StopDone, Usage: Usage{Input: 3}}},
+	MessageFinished{Message: 2, Finish: Finish{Reason: StopDone, Spending: Spending{Usage: Usage{Input: 3}}}},
 	MessagesDropped{From: 2},
 	ToolOutput{Call: "c", Offset: 4, Text: "out"},
 	QueueChanged{Queue: []Queued{{Order: 1, Text: "later"}}},
@@ -209,10 +209,31 @@ func TestErrorsAreToldApartByTheirCode(t *testing.T) {
 }
 
 func TestUsageIsPricedByKind(t *testing.T) {
-	price := Price{Input: 5 * Dollar, Output: 25 * Dollar, CacheRead: Dollar / 2, CacheWrite: 6*Dollar + Dollar/4}
+	price := &Price{
+		Rates: Rates{Input: 5 * Dollar, Output: 25 * Dollar, CacheRead: Dollar / 2, CacheWrite: 6*Dollar + Dollar/4},
+		Above: []RatesAbove{{Tokens: 11_400, Rates: Rates{Input: 10 * Dollar}}, {Tokens: 20_000, Rates: Rates{Input: 20 * Dollar}}},
+	}
 	u := Usage{Input: 1000, Output: 200, CacheRead: 10_000, CacheWrite: 400, Reasoning: 100}
-	if got, want := price.Of(u), Money(5_000_000+5_000_000+5_000_000+2_500_000); got != want {
-		t.Errorf("cost %d, want %d", got, want)
+	more, most := u, u
+	more.Input, most.Input = 1001, 50_000
+	for name, tc := range map[string]struct {
+		price  *Price
+		u      Usage
+		cost   Money
+		priced int64
+	}{
+		"each kind":      {price, u, 5_000_000 + 5_000_000 + 5_000_000 + 2_500_000, 11_600},
+		"a long request": {price, more, 10_010_000, 11_601},
+		"the longest":    {price, most, 1_000_000_000, 60_600},
+		"a flat rate":    {&Price{}, u, 0, 11_600},
+		"unknown":        {nil, u, 0, 0},
+	} {
+		if got := tc.price.Of(tc.u); got != (Spending{Usage: tc.u, Cost: tc.cost, Priced: tc.priced}) {
+			t.Errorf("%s costs %+v", name, got)
+		}
+	}
+	if both := price.Of(u).Plus((*Price)(nil).Of(u)); both.Unpriced() != 11_600 || both.Cost != 17_500_000 {
+		t.Errorf("together they cost %+v", both)
 	}
 	if u.Context() != 11_600 || u.Plus(u).Reasoning != 200 {
 		t.Errorf("context %d", u.Context())

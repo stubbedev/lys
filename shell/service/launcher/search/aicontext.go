@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net/http"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -70,9 +69,7 @@ func (p *aiProviderEntry) learnContext(ctx context.Context) {
 		if ctx.Err() == nil {
 			log.Printf("launcher: AI provider %q does not tell the context limit of %s: %v", p.name, p.model, err)
 		}
-		if refused, ok := errors.AsType[*model.Error](err); !ok || refused.Status != http.StatusNotFound {
-			return
-		}
+		return
 	}
 	p.learnedContext.Store(int64(tokens))
 	p.answeredContext.Store(true)
@@ -82,7 +79,7 @@ func (p *aiProviderEntry) contextLimit() int {
 	if p == nil {
 		return aiDefaultContextLimit
 	}
-	return cmp.Or(p.contextTokens, int(p.learnedContext.Load()), aiDefaultContextLimit)
+	return cmp.Or(p.contextTokens, int(p.learnedContext.Load()), p.usualContext, aiDefaultContextLimit)
 }
 
 func aiInputBudget(limit int) int {

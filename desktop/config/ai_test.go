@@ -152,7 +152,7 @@ func TestAIProviderConfigSchemaDocumentsTheRegistry(t *testing.T) {
 	}
 	model := defs["LauncherAIModel"].(map[string]any)
 	mprops := model["properties"].(map[string]any)
-	for _, key := range []string{"id", "context-limit", "capabilities"} {
+	for _, key := range []string{"id", "context-limit", "capabilities", "price"} {
 		if _, ok := mprops[key]; !ok {
 			t.Errorf("LauncherAIModel lacks %q", key)
 		}
@@ -232,7 +232,7 @@ func TestAIProviderValidationRefusesBadConfigurations(t *testing.T) {
 	valid := LauncherAIProvider{
 		Type: ProviderAnthropic, BaseURL: "https://api.anthropic.com",
 		Headers:      map[string]string{"X-Title": "lys"},
-		Models:       []LauncherAIModel{{ID: "claude", ContextLimit: 1000, Capabilities: []string{"tools"}}},
+		Models:       []LauncherAIModel{{ID: "claude", ContextLimit: 1000, Capabilities: []string{"tools"}, Price: &LauncherAIModelPrice{Input: 3, Output: 15}}},
 		DefaultModel: "claude",
 	}
 	if err := valid.Validate("claude"); err != nil {
@@ -254,6 +254,8 @@ func TestAIProviderValidationRefusesBadConfigurations(t *testing.T) {
 		"empty model id":   {"x", LauncherAIProvider{Type: ProviderOllama, Models: []LauncherAIModel{{ID: " "}}}},
 		"duplicate model":  {"x", LauncherAIProvider{Type: ProviderOllama, Models: []LauncherAIModel{{ID: "m"}, {ID: "m"}}}},
 		"empty capability": {"x", LauncherAIProvider{Type: ProviderOllama, Models: []LauncherAIModel{{ID: "m", Capabilities: []string{""}}}}},
+		"negative price":   {"x", LauncherAIProvider{Type: ProviderOllama, Models: []LauncherAIModel{{ID: "m", Price: &LauncherAIModelPrice{Input: -1}}}}},
+		"absurd price":     {"x", LauncherAIProvider{Type: ProviderOllama, Models: []LauncherAIModel{{ID: "m", Price: &LauncherAIModelPrice{CacheRead: new(1e9)}}}}},
 		"missing default":  {"x", LauncherAIProvider{Type: ProviderOllama, Models: []LauncherAIModel{{ID: "m"}}, DefaultModel: "nope"}},
 		"missing recent":   {"x", LauncherAIProvider{Type: ProviderOllama, Models: []LauncherAIModel{{ID: "m"}}, RecentModels: []string{"nope"}}},
 	}

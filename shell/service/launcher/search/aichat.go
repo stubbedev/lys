@@ -117,6 +117,9 @@ type aiProviderEntry struct {
 	// answeredContext.
 	learnedContext  atomic.Int64
 	answeredContext atomic.Bool
+	// usualContext is how many tokens the catalogue says that the model takes, 0
+	// when that is unknown.
+	usualContext int
 	// blind is a model known to read no pictures.
 	blind bool
 	// maxTools is how many tools a request may offer, 0 for no known limit.
@@ -185,15 +188,15 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 			continue
 		}
 		kind := pc.Protocol()
-		model := strings.TrimSpace(pc.DefaultModel)
-		if model == "" && len(pc.Models) > 0 {
-			model = strings.TrimSpace(pc.Models[0].ID)
+		modelID := strings.TrimSpace(pc.DefaultModel)
+		if modelID == "" && len(pc.Models) > 0 {
+			modelID = strings.TrimSpace(pc.Models[0].ID)
 		}
-		if model == "" {
-			model = strings.TrimSpace(pc.Model)
+		if modelID == "" {
+			modelID = strings.TrimSpace(pc.Model)
 		}
 		if hasSelected && selectedProvider == name && selectedModel != "" {
-			model = selectedModel
+			modelID = selectedModel
 		}
 		var key func(context.Context) (string, error)
 		if kind.NeedsKey() {
@@ -203,15 +206,16 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 		if pc.TimeoutSeconds > 0 {
 			pt = time.Duration(pc.TimeoutSeconds) * time.Second
 		}
-		known, _ := pc.ModelByID(model)
+		listed, _ := pc.ModelByID(modelID)
+		known := model.Known(pc, modelID)
 		effective := pc
-		effective.Name, effective.Kind, effective.Model = name, kind, model
+		effective.Name, effective.Kind, effective.Model = name, kind, modelID
 		p, err := factory(effective, key, pt)
 		if err != nil {
 			log.Printf("launcher: AI provider %q: %v", name, err)
 			continue
 		}
-		entries = append(entries, &aiProviderEntry{name: name, model: model, p: p, contextTokens: int(known.ContextLimit), blind: known.Lacks(config.CapabilityVision), maxTools: kind.MaxTools()})
+		entries = append(entries, &aiProviderEntry{name: name, model: modelID, p: p, contextTokens: int(listed.ContextLimit), usualContext: known.Window, blind: known.Blind, maxTools: kind.MaxTools()})
 	}
 	for _, bc := range cfg.Backends {
 		name := strings.TrimSpace(bc.Name)

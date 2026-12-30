@@ -306,6 +306,18 @@ model writes, with the todos that are left, the jobs that run and the files that
 used last. Both change only what the model is sent: the session shows and stores all
 of it.
 
+## What a model costs
+
+lys carries a list of the models of many providers, from the public catalogue
+[models.dev](https://models.dev): how much each reads and writes at once, whether it sees
+pictures and calls tools, and what it costs. A model is found by the address of its
+provider and its name. The list comes with each release and nothing is fetched for it.
+
+What the config says of a model wins, then what the provider itself tells, then the list.
+A price can also depend on how long a request is, as with some models past 200,000 tokens.
+When nobody knows a price, the cost is said to be unknown and never to be nothing. Models of
+Ollama on your own computer cost nothing.
+
 ## Going back
 
 The files of a project are kept before each prompt, so that a client can put the

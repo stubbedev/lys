@@ -81,13 +81,14 @@ func (p *textPrinter) outcome(o agentsapi.Outcome) error {
 // line is an object of the JSON output: its type says which of the others
 // it has.
 type line struct {
-	Type     string              `json:"type"`
-	Session  *agentsapi.Session  `json:"session,omitempty"`
-	Text     string              `json:"text,omitempty"`
-	Call     *agentsapi.Call     `json:"call,omitempty"`
-	Result   *agentsapi.Result   `json:"result,omitempty"`
-	Usage    *agentsapi.Usage    `json:"usage,omitempty"`
-	Cost     agentsapi.Money     `json:"cost,omitempty"`
+	Type    string             `json:"type"`
+	Session *agentsapi.Session `json:"session,omitempty"`
+	Text    string             `json:"text,omitempty"`
+	Call    *agentsapi.Call    `json:"call,omitempty"`
+	Result  *agentsapi.Result  `json:"result,omitempty"`
+	Usage   *agentsapi.Usage   `json:"usage,omitempty"`
+	// Cost is left out when it is unknown.
+	Cost     *agentsapi.Money    `json:"cost,omitempty"`
 	Approval *agentsapi.Approval `json:"approval,omitempty"`
 	Outcome  *agentsapi.Outcome  `json:"outcome,omitempty"`
 }
@@ -120,7 +121,11 @@ func (p jsonPrinter) answer(m agentsapi.Message) error {
 			return err
 		}
 	}
-	return p.lines.Encode(line{Type: lineUsage, Usage: &m.Finish.Usage, Cost: m.Finish.Cost})
+	used := line{Type: lineUsage, Usage: &m.Finish.Usage}
+	if m.Finish.Unpriced() == 0 {
+		used.Cost = &m.Finish.Cost
+	}
+	return p.lines.Encode(used)
 }
 
 func (p jsonPrinter) result(r agentsapi.Result) error {

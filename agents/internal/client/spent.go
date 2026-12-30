@@ -42,13 +42,30 @@ func (u *spent) show(now *agentsapi.View) {
 		u.ring.SetValue(float64(s.Context) / float64(s.Window))
 		said = append(said, t.Get("agents-context-full", i18n.Int("percent", min(100, (s.Context*100+s.Window/2)/s.Window))))
 	}
-	if s.Cost > 0 {
-		said = append(said, dollars(t, s.Cost))
+	switch {
+	case s.Cost > 0:
+		said = append(said, cost(t, s.Spending))
+	case s.Unpriced() > 0:
+		said = append(said, t.Get("agents-cost")+": "+cost(t, s.Spending))
 	}
 	text := strings.Join(said, " · ")
 	u.button.SetVisible(text != "")
 	u.button.SetAccessibleName(t.Get("agents-spent") + ": " + text)
 	u.button.SetTooltip(text)
+}
+
+// cost is what was spent as far as that is known.
+func cost(t *i18n.Loader, s agentsapi.Spending) string {
+	switch unknown := s.Unpriced() > 0; {
+	case s.Cost == 0 && unknown:
+		return t.Get("agents-cost-unknown")
+	case s.Cost == 0:
+		return t.Get("agents-cost-flat")
+	case unknown:
+		return t.Get("agents-cost-over", i18n.Str("cost", dollars(t, s.Cost)))
+	default:
+		return dollars(t, s.Cost)
+	}
 }
 
 const cent = agentsapi.Dollar / 100
@@ -84,8 +101,12 @@ func (u *spent) card() widget.Widget {
 		}
 		tell("agents-context", value, t.Get("agents-context-detail"))
 	}
-	if s.Cost > 0 {
-		tell("agents-cost", dollars(t, s.Cost), t.Get("agents-cost-detail"))
+	if s.Usage.Total() > 0 {
+		detail := "agents-cost-detail"
+		if s.Unpriced() > 0 {
+			detail = "agents-cost-unknown-detail"
+		}
+		tell("agents-cost", cost(t, s.Spending), t.Get(detail))
 	}
 	tell("agents-read-new", tokensOf(s.Usage.Input+s.Usage.CacheWrite), "")
 	tell("agents-read-again", tokensOf(s.Usage.CacheRead), t.Get("agents-read-again-detail"))

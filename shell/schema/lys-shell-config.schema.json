@@ -92,6 +92,26 @@
         }
       ]
     },
+    "AgentNotifications": {
+      "description": "When the agents notify you.",
+      "oneOf": [
+        {
+          "const": "always",
+          "description": "When a session is done, failed or waits for you (default).",
+          "type": "string"
+        },
+        {
+          "const": "questions",
+          "description": "Only when a session waits for you.",
+          "type": "string"
+        },
+        {
+          "const": "never",
+          "description": "Never.",
+          "type": "string"
+        }
+      ]
+    },
     "AgentSearchConfig": {
       "description": "Who searches the web for the agents.",
       "properties": {
@@ -155,6 +175,11 @@
           "$ref": "#/$defs/string",
           "default": "",
           "description": "Model that a new session asks, as `provider/model`, of a provider in\n`launcher.search.ai.providers`. Empty for the one that the launcher asks."
+        },
+        "notifications": {
+          "$ref": "#/$defs/AgentNotifications",
+          "default": "always",
+          "description": "When you are told of a session that is not on screen in the window or the\nterminal you type in."
         },
         "search": {
           "$ref": "#/$defs/AgentSearchConfig",
@@ -4648,6 +4673,54 @@
           "default": "",
           "description": "Model id sent in each request.",
           "type": "string"
+        },
+        "price": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LauncherAIModelPrice"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What it costs; left out, the price that lys knows of the model at the\naddress of this provider."
+        }
+      },
+      "type": "object"
+    },
+    "LauncherAIModelPrice": {
+      "description": "What a million tokens of a model cost, in US dollars; zero for one that is\nnot charged for by the token.",
+      "properties": {
+        "cache-read": {
+          "default": null,
+          "description": "Tokens it reads again from its cache; as `input` when left out.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cache-write": {
+          "default": null,
+          "description": "Tokens it puts in its cache; as `input` when left out.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "input": {
+          "default": 0.0,
+          "description": "Tokens it reads.",
+          "format": "double",
+          "type": "number"
+        },
+        "output": {
+          "default": 0.0,
+          "description": "Tokens it writes.",
+          "format": "double",
+          "type": "number"
         }
       },
       "type": "object"
@@ -13246,6 +13319,7 @@
         "effort": "default",
         "max-output": 0,
         "model": "",
+        "notifications": "always",
         "search": {
           "provider": "off",
           "url": ""

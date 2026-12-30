@@ -82,7 +82,7 @@ func (s *Store) AddMessage(ctx context.Context, session agentsapi.SessionID, m M
 
 // spent is what the request that wrote m took.
 func (m Message) spent(session agentsapi.SessionID) Spent {
-	return Spent{At: m.Created.Add(m.Finish.Took), Session: session, Model: m.Model, Usage: m.Finish.Usage, Cost: m.Finish.Cost, Took: m.Finish.Took}
+	return Spent{At: m.Created.Add(m.Finish.Took), Session: session, Model: m.Model, Spending: m.Finish.Spending, Took: m.Finish.Took}
 }
 
 // AddSummary stores a summary, which is finished, with the session it is in.

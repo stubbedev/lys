@@ -339,7 +339,7 @@ func TestAnAnswerIsReadAsItWasStreamed(t *testing.T) {
 	apply(set(1, agentsapi.Call{ID: "c", Tool: "read"}), grown(1, 0, `{"a":`))
 	apply(grown(1, 5, `1}`), set(0, agentsapi.Text{Text: "Größer"}))
 
-	m.Parts, m.Finish = view.Messages[0].Parts, &agentsapi.Finish{Reason: agentsapi.StopTools, Usage: agentsapi.Usage{Input: 5, Output: 2}, Cost: 9, Took: time.Second}
+	m.Parts, m.Finish = view.Messages[0].Parts, &agentsapi.Finish{Reason: agentsapi.StopTools, Spending: agentsapi.Spending{Usage: agentsapi.Usage{Input: 5, Output: 2}, Cost: 9, Priced: 7}, Took: time.Second}
 	m.Model, m.Sent = agentsapi.ModelRef{Provider: "p", Model: "m"}, &model.Sent{Origin: "o", Content: json.RawMessage(`[1]`)}
 	one.Cost, one.Updated = 9, start.Add(time.Hour)
 	check(t, s.Finish(t.Context(), one, m))
@@ -351,7 +351,7 @@ func TestAnAnswerIsReadAsItWasStreamed(t *testing.T) {
 		t.Errorf("the session is %+v", stored)
 	}
 	spent := must(s.Spent(t.Context(), start, start.Add(time.Minute)))(t)
-	want := []Spent{{At: start.Add(time.Second), Session: "one", Model: m.Model, Usage: m.Finish.Usage, Cost: 9, Took: time.Second}}
+	want := []Spent{{At: start.Add(time.Second), Session: "one", Model: m.Model, Spending: m.Finish.Spending, Took: time.Second}}
 	if !reflect.DeepEqual(spent, want) {
 		t.Errorf("spent %+v, want %+v", spent, want)
 	}

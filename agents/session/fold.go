@@ -211,7 +211,7 @@ func (t *turn) fold(ctx context.Context, cut int, why hook.Trigger, asks ...stri
 		text += "\n\nThe user's latest message, word for word:\n\n" + t.words
 	}
 	m.Parts, m.Model, m.Created = agentsapi.Parts{agentsapi.Text{Text: text}}, ref, began
-	m.Finish = &agentsapi.Finish{Reason: agentsapi.StopDone, Usage: reply.Usage, Cost: info.Price.Of(reply.Usage), Took: t.since(began)}
+	m.Finish = &agentsapi.Finish{Reason: agentsapi.StopDone, Spending: info.Price.Of(reply.Usage), Took: t.since(began)}
 	next := append([]store.Message{m}, kept...)
 	if err := t.goOn(ctx); err != nil {
 		return err
@@ -219,7 +219,7 @@ func (t *turn) fold(ctx context.Context, cut int, why hook.Trigger, asks ...stri
 	if err := t.folded(ctx, cut, m, next); err != nil {
 		return err
 	}
-	t.charge(m.Finish.Usage, m.Finish.Cost)
+	t.charge(m.Finish.Spending)
 	_, err = t.beside(ctx, hook.Input{Event: hook.PostCompact, Trigger: why, Message: text})
 	return err
 }
@@ -230,7 +230,7 @@ func (t *turn) folded(ctx context.Context, cut int, m store.Message, next []stor
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	session := t.view.Session
-	session.Usage, session.Cost, session.Updated = session.Usage.Plus(m.Finish.Usage), session.Cost+m.Finish.Cost, t.s.now()
+	session.Spending, session.Updated = session.Plus(m.Finish.Spending), t.s.now()
 	session.Context = estimate(next) + estimateSetup(t.setup)
 	stored, err := t.s.deps.Store.AddSummary(context.WithoutCancel(ctx), session, m)
 	if err != nil {
@@ -239,7 +239,7 @@ func (t *turn) folded(ctx context.Context, cut int, m store.Message, next []stor
 	next[0] = stored
 	t.asked = max(foldedAway, t.asked-cut+1)
 	t.history = next
-	t.outcome.Usage, t.outcome.Cost = t.outcome.Usage.Plus(m.Finish.Usage), t.outcome.Cost+m.Finish.Cost
+	t.outcome.Spending = t.outcome.Plus(m.Finish.Spending)
 	t.emit(agentsapi.MessageAdded{Message: stored.Message})
 	t.emit(agentsapi.SessionChanged{Session: session})
 	return nil

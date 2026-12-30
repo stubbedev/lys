@@ -6,11 +6,14 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/agents/model/catalogue"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/dbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -79,7 +82,7 @@ func TestAProviderIsAddedEditedAndRoundTripsThroughSettings(t *testing.T) {
 	f.headers.SetText("X-Title: lys\nHTTP-Referer: https://example.org\n")
 	f.discover.SetOn(true)
 	f.http1.SetOn(true)
-	f.addModel(config.LauncherAIModel{ID: "sonnet", ContextLimit: 200000, Capabilities: []string{"tools", "vision"}})
+	f.addModel(config.LauncherAIModel{ID: "sonnet", ContextLimit: 200000, Capabilities: []string{"tools", "vision"}, Price: &config.LauncherAIModelPrice{Input: 3, Output: 15, CacheRead: new(0.3)}})
 	f.addModel(config.LauncherAIModel{ID: "opus", ContextLimit: 200000, Capabilities: []string{"tools", "vision", "reasoning"}})
 	f.defaultM = "sonnet"
 	f.syncDefaultChoices()
@@ -96,7 +99,7 @@ func TestAProviderIsAddedEditedAndRoundTripsThroughSettings(t *testing.T) {
 		t.Fatalf("stored providers = %#v", got)
 	}
 	raw, _ := json.Marshal(m)
-	for _, want := range []string{`"claude"`, `"type":"anthropic"`, `"base-url":"https://proxy.example/v1"`, `"X-Title":"lys"`, `"discover-models":true`, `"http1-only":true`, `"default-model":"sonnet"`, `"recent-models":["opus"]`, `"timeout-seconds":30`, `"context-limit":200000`, `"capabilities":["tools","vision"]`} {
+	for _, want := range []string{`"claude"`, `"type":"anthropic"`, `"base-url":"https://proxy.example/v1"`, `"X-Title":"lys"`, `"discover-models":true`, `"http1-only":true`, `"default-model":"sonnet"`, `"recent-models":["opus"]`, `"timeout-seconds":30`, `"context-limit":200000`, `"capabilities":["tools","vision"]`, `"price":{"cache-read":0.3,"input":3,"output":15}`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("stored providers %s lacks %s", raw, want)
 		}
@@ -301,5 +304,77 @@ func TestModelDiscoveryMergesNewModelsIntoTheForm(t *testing.T) {
 	}
 	if labels := f.pick.Items(); !slices.Contains(labels, "qwen2.5") || !slices.Contains(labels, "llama3.2") {
 		t.Errorf("default model choices = %v", labels)
+	}
+}
+
+func TestAModelIsPickedFromThoseOfItsProvider(t *testing.T) {
+	k := testKit(t, "")
+	f := newAIProviderForm(aiProvidersControl(t, k), "", nil)
+	f.id.SetText("claude")
+	f.kind.show(slices.Index(f.kinds, config.ProviderAnthropic))
+	offered := catalogue.At(config.ProviderAnthropic.DefaultBaseURL())
+	i := slices.IndexFunc(offered, func(m catalogue.Model) bool { return m.Window > 0 && m.Price != nil && m.Price.Input > 0 })
+	if i < 0 {
+		t.Fatal("nothing is known of the models of the provider")
+	}
+	m := offered[i]
+	f.addModel(config.LauncherAIModel{ID: m.ID})
+	e := f.entries[0]
+	if got := e.context.Placeholder(); got != strconv.Itoa(m.Window) {
+		t.Errorf("its context reads %q", got)
+	}
+	if got := e.price[0].Placeholder(); got != formatRate(m.Price.Input.Dollars()) {
+		t.Errorf("its price reads %q", got)
+	}
+	if got := aiModelFacts(m); !strings.Contains(got, locale.T().Integer(int64(m.Window))) || !strings.Contains(got, "$") {
+		t.Errorf("it is offered with %q", got)
+	}
+	_, p, problem, err := f.input()
+	if problem != "" || err != nil || p.Models[0].ContextLimit != 0 || p.Models[0].Price != nil {
+		t.Errorf("what is known is written down: %+v, %s, %v", p.Models, problem, err)
+	}
+
+	f.baseURL.SetText("https://nowhere.example/v1")
+	f.showKnown()
+	if got := e.price[0].Placeholder(); got != "" {
+		t.Errorf("elsewhere it still costs %q", got)
+	}
+	f.offerModels()
+	if len(f.entries) != 2 {
+		t.Errorf("where nothing is known there are %d models to fill in", len(f.entries))
+	}
+}
+
+func TestAPriceNeedsItsNumbers(t *testing.T) {
+	for name, tc := range map[string]struct {
+		rates [4]string
+		want  *config.LauncherAIModelPrice
+		bad   bool
+	}{
+		"none":        {},
+		"both":        {rates: [4]string{"3", "15"}, want: &config.LauncherAIModelPrice{Input: 3, Output: 15}},
+		"a comma":     {rates: [4]string{"0,5", "2", "0.05"}, want: &config.LauncherAIModelPrice{Input: 0.5, Output: 2, CacheRead: new(0.05)}},
+		"nothing":     {rates: [4]string{"0", "0"}, want: &config.LauncherAIModelPrice{}},
+		"half":        {rates: [4]string{"3"}, bad: true},
+		"only cached": {rates: [4]string{"", "", "1"}, bad: true},
+		"words":       {rates: [4]string{"cheap", "15"}, bad: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newAIProviderForm(aiProvidersControl(t, testKit(t, "")), "", nil)
+			f.addModel(config.LauncherAIModel{ID: "m"})
+			for i, rate := range tc.rates {
+				f.entries[0].price[i].SetText(rate)
+			}
+			models, problem, err := f.collectModels()
+			if tc.bad {
+				if problem != "settings-launcher-ai-bad-price" || err == nil {
+					t.Errorf("it is taken: %+v", models)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(models[0].Price, tc.want) {
+				t.Errorf("it is %+v, %v", models, err)
+			}
+		})
 	}
 }

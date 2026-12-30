@@ -116,3 +116,12 @@ smoke-test package:
     done
 
     echo "smoke test: {{ package }} installs and runs"
+
+# Renew the snapshot of what models cost and can do from models.dev.
+catalogue:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    renewed="$(mktemp model/catalogue/models.XXXXXX)"
+    trap 'rm -f "$renewed"' EXIT
+    curl --fail --silent --show-error --max-time 120 https://models.dev/api.json | go run ./model/catalogue/internal/snapshot >"$renewed"
+    mv "$renewed" model/catalogue/models.tsv

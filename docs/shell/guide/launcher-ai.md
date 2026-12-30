@@ -86,7 +86,7 @@ secret-tool store --label='lys-shell AI: claude' \
 | --- | --- |
 | `type` | `anthropic`, `openai`, `openai-compat` or `ollama` |
 | `base-url` | The server. It has a default for every type but `openai-compat`. `http://` is taken only for a server on this machine |
-| `models` | Each with an `id`, and if you like a `context-limit` in tokens and `capabilities` (`tools`, `vision`, `reasoning`) |
+| `models` | Each with an `id`, and if you like a `context-limit` in tokens and `capabilities` (`tools`, `vision`, `reasoning`). lys knows both for most models, and what they cost; a `price` says it for another, in US dollars for a million tokens: `input`, `output`, `cache-read`, `cache-write` |
 | `default-model` | The model asked first; else the first listed |
 | `discover-models` | Have **Test** in Settings add the models the provider has |
 | `headers` | Extra headers. A value that is `$NAME` alone is read from that [environment variable](/shell/guide/editing-config#keep-secrets-out-of-the-config) |
@@ -231,7 +231,7 @@ Nothing is started or connected until a chat sends a message, and the program ke
 
 The chat says what the provider found wrong, keeps what came of the answer, and lets you go on. A failed request is not sent along with the next one.
 
-The header of a chat shows how much of the model's memory it uses. When a chat grows too long, its oldest messages are sent as a summary, and the header says how many. If one message alone is too long, nothing is sent and the chat says so. A `context-limit` on the model sets the size; without one, Anthropic is asked for it, and 8192 tokens are assumed elsewhere.
+The header of a chat shows how much of the model's memory it uses. When a chat grows too long, its oldest messages are sent as a summary, and the header says how many. If one message alone is too long, nothing is sent and the chat says so. A `context-limit` on the model sets the size. Without one, Anthropic is asked for it, and elsewhere it is the one that lys knows for the model at this address, or 8192 tokens.
 
 ## The selection
 

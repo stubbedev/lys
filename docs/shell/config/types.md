@@ -51,6 +51,16 @@ How much a model thinks before it answers.
 | `"xhigh"` | Very much, for long work. |
 | `"max"` | As much as it can. |
 
+## AgentNotifications {#agent-notifications}
+
+When the agents notify you.
+
+| Value | Meaning |
+|---|---|
+| `"always"` | When a session is done, failed or waits for you (default). |
+| `"questions"` | Only when a session waits for you. |
+| `"never"` | Never. |
+
 ## AgentSearchConfig {#agent-search-config}
 
 Who searches the web for the agents.
@@ -842,6 +852,19 @@ One model an AI provider offers.
 | `id` | Model id sent in each request. |
 | `context-limit` | Context window in tokens; zero has Anthropic asked for it, and leaves it unknown with other providers. |
 | `capabilities` | What the model can do (for example `tools`, `vision`, `reasoning`). A list without `vision` has chats refuse pictures; an empty one leaves it unknown, and they are sent. |
+| `price` | What it costs; left out, the price that lys knows of the model at the address of this provider. |
+
+## LauncherAIModelPrice {#launcher-a-i-model-price}
+
+What a million tokens of a model cost, in US dollars; zero for one that is
+not charged for by the token.
+
+| Field | Description |
+|---|---|
+| `input` | Tokens it reads. |
+| `output` | Tokens it writes. |
+| `cache-read` | Tokens it reads again from its cache; as `input` when left out. |
+| `cache-write` | Tokens it puts in its cache; as `input` when left out. |
 
 ## LauncherAIProvider {#launcher-a-i-provider}
 

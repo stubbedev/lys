@@ -50,15 +50,15 @@ func (t *turn) entitle(text string) {
 				}
 				return nil
 			}
-			cost := info.Price.Of(reply.Usage)
+			spent := info.Price.Of(reply.Usage)
 			t.mu.Lock()
 			defer t.mu.Unlock()
 			next := t.view.Session
-			next.Usage, next.Cost, next.Updated = next.Usage.Plus(reply.Usage), next.Cost+cost, t.s.now()
+			next.Spending, next.Updated = next.Plus(spent), t.s.now()
 			if title := titleOf(agentsapi.Message{Parts: reply.Parts}.Text()); !next.Named {
 				next.Title = title
 			}
-			if err := t.s.deps.Store.AddSpent(t.s.ctx, next, store.Spent{At: began, Session: t.id, Model: session.Small, Usage: reply.Usage, Cost: cost, Took: t.since(began)}); err != nil {
+			if err := t.s.deps.Store.AddSpent(t.s.ctx, next, store.Spent{At: began, Session: t.id, Model: session.Small, Spending: spent, Took: t.since(began)}); err != nil {
 				t.s.deps.Logf("agents: name the session %s: %v", t.id, err)
 				return nil
 			}

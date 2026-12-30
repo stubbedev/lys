@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -233,6 +234,16 @@ func (p LauncherAIProvider) MarshalConfig() any {
 				}
 				mc["capabilities"] = caps
 			}
+			if p := m.Price; p != nil {
+				price := map[string]any{"input": p.Input, "output": p.Output}
+				if p.CacheRead != nil {
+					price["cache-read"] = *p.CacheRead
+				}
+				if p.CacheWrite != nil {
+					price["cache-write"] = *p.CacheWrite
+				}
+				mc["price"] = price
+			}
 			models[i] = mc
 		}
 		out["models"] = models
@@ -408,7 +419,44 @@ type LauncherAIModel struct {
 	// A list without `vision` has chats refuse pictures; an empty one leaves
 	// it unknown, and they are sent.
 	Capabilities []string `cfg:"capabilities"`
+	// What it costs; left out, the price that lys knows of the model at the
+	// address of this provider.
+	Price *LauncherAIModelPrice `cfg:"price"`
 }
+
+// LauncherAIModelPrice is a [launcher] schema type.
+//
+// What a million tokens of a model cost, in US dollars; zero for one that is
+// not charged for by the token.
+type LauncherAIModelPrice struct {
+	// Tokens it reads.
+	Input float64 `cfg:"input,required"`
+	// Tokens it writes.
+	Output float64 `cfg:"output,required"`
+	// Tokens it reads again from its cache; as `input` when left out.
+	CacheRead *float64 `cfg:"cache-read"`
+	// Tokens it puts in its cache; as `input` when left out.
+	CacheWrite *float64 `cfg:"cache-write"`
+}
+
+// Valid reports a price whose rates are between nothing and maxTokenRate.
+func (p LauncherAIModelPrice) Valid() bool {
+	read, write := p.Cached()
+	for _, rate := range []float64{p.Input, p.Output, read, write} {
+		if !(rate >= 0 && rate <= maxTokenRate) {
+			return false
+		}
+	}
+	return true
+}
+
+// Cached is what it costs to read tokens from the cache and to put them there.
+func (p LauncherAIModelPrice) Cached() (read, write float64) {
+	return *cmp.Or(p.CacheRead, &p.Input), *cmp.Or(p.CacheWrite, &p.Input)
+}
+
+// maxTokenRate bounds what a million tokens cost, in US dollars.
+const maxTokenRate = 1000
 
 // CapabilityVision is a model reading pictures.
 const CapabilityVision = "vision"
@@ -656,6 +704,9 @@ func (p LauncherAIProvider) Validate(id string) error {
 			add("provider %q: model id %q is listed twice", id, mid)
 		}
 		seen[mid] = true
+		if m.Price != nil && !m.Price.Valid() {
+			add("provider %q: model %q: a price is negative or too high", id, mid)
+		}
 		for _, c := range m.Capabilities {
 			if strings.TrimSpace(c) == "" || c != strings.TrimSpace(c) {
 				add("provider %q: model %q: invalid capability %q", id, mid, c)

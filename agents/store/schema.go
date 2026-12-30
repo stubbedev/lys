@@ -211,4 +211,5 @@ var migrations = []sqlitedb.Migration{
 	CREATE INDEX allowances_by_workspace ON allowances (workspace, num);
 	`},
 	{Schema: `UPDATE sessions SET session = json_set(session, '$.approvals', 'never') WHERE session ->> '$.approvals' = 'all';`},
+	{Schema: `ALTER TABLE usage ADD COLUMN priced INTEGER NOT NULL DEFAULT 0;`},
 }

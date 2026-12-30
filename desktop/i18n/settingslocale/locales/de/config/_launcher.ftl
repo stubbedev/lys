@@ -465,6 +465,11 @@ settings-launcher-ai-command-keyword = Stichwort
 settings-launcher-ai-model-id = Modell-ID
 settings-launcher-ai-model-context-limit = Kontextgrenze
 settings-launcher-ai-model-capabilities = Fähigkeiten
+settings-launcher-ai-model-price = Preis
+settings-launcher-ai-model-price-input = Eingabe
+settings-launcher-ai-model-price-output = Ausgabe
+settings-launcher-ai-model-price-cache-read = Aus dem Cache gelesen
+settings-launcher-ai-model-price-cache-write = In den Cache geschrieben
 
 enum-launcher-provider-type-anthropic = Anthropic
 enum-launcher-provider-type-openai = OpenAI

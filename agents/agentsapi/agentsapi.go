@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -112,6 +113,14 @@ type Model struct {
 	// Efforts are the efforts it takes, from the least; none when it takes
 	// none or that is unknown.
 	Efforts []Effort `json:"efforts,omitempty"`
+	// Window is how many tokens a request and its answer may hold together, and
+	// MaxOutput the longest answer; 0 is unknown.
+	Window    int `json:"window,omitempty"`
+	MaxOutput int `json:"maxOutput,omitempty"`
+	// Blind is a model known not to read pictures.
+	Blind bool `json:"blind,omitempty"`
+	// Price is nil when it is unknown.
+	Price *Price `json:"price,omitempty"`
 	// Default reports the model a new session uses.
 	Default bool `json:"default,omitempty"`
 	// Small reports the model that writes the titles and summaries of a new
@@ -125,20 +134,72 @@ type Money int64
 // Dollar is one US dollar.
 const Dollar Money = 1_000_000_000
 
-// Price is what a million tokens of each kind cost.
-type Price struct {
+// Dollars is an amount in US dollars.
+func Dollars(amount float64) Money { return Money(math.Round(amount * float64(Dollar))) }
+
+// Dollars is m in US dollars.
+func (m Money) Dollars() float64 { return float64(m) / float64(Dollar) }
+
+// Rates are what a million tokens of each kind cost.
+type Rates struct {
 	Input      Money `json:"input"`
 	Output     Money `json:"output"`
 	CacheRead  Money `json:"cacheRead"`
 	CacheWrite Money `json:"cacheWrite"`
 }
 
+// RatesAbove are those of a request that holds more than Tokens.
+type RatesAbove struct {
+	Tokens int64 `json:"tokens"`
+	Rates
+}
+
+// Price is what a model costs, in all zero when it is not charged for by the
+// token.
+type Price struct {
+	Rates
+	// Above are the rates of long requests, from the shortest on.
+	Above []RatesAbove `json:"above,omitempty"`
+}
+
+// Same reports whether p and q cost the same.
+func (p Price) Same(q Price) bool { return p.Rates == q.Rates && slices.Equal(p.Above, q.Above) }
+
 const priceTokens = 1_000_000
 
-// Of is what usage costs.
-func (p Price) Of(u Usage) Money {
-	return (p.Input*Money(u.Input) + p.Output*Money(u.Output) + p.CacheRead*Money(u.CacheRead) + p.CacheWrite*Money(u.CacheWrite)) / priceTokens
+// Of is what one request costs that took u. Nil is an unknown price.
+func (p *Price) Of(u Usage) Spending {
+	if p == nil {
+		return Spending{Usage: u}
+	}
+	rates := p.Rates
+	for _, a := range p.Above {
+		if u.Input+u.CacheRead+u.CacheWrite > a.Tokens {
+			rates = a.Rates
+		}
+	}
+	return Spending{
+		Usage: u, Priced: u.Total(),
+		Cost: (rates.Input*Money(u.Input) + rates.Output*Money(u.Output) + rates.CacheRead*Money(u.CacheRead) + rates.CacheWrite*Money(u.CacheWrite)) / priceTokens,
+	}
 }
+
+// Spending is what requests took, and what that cost.
+type Spending struct {
+	Usage Usage `json:"usage"`
+	Cost  Money `json:"cost"`
+	// Priced is how many of the tokens Cost is for: the price of the others is
+	// unknown.
+	Priced int64 `json:"priced,omitempty"`
+}
+
+// Plus is s and more together.
+func (s Spending) Plus(more Spending) Spending {
+	return Spending{Usage: s.Usage.Plus(more.Usage), Cost: s.Cost + more.Cost, Priced: s.Priced + more.Priced}
+}
+
+// Unpriced is how many tokens nobody knows the price of.
+func (s Spending) Unpriced() int64 { return s.Usage.Total() - s.Priced }
 
 // Usage counts the tokens of one or more requests to a model. No token is
 // counted twice, but Reasoning, which is the part of Output that was
@@ -150,6 +211,9 @@ type Usage struct {
 	Output     int64 `json:"output"`
 	Reasoning  int64 `json:"reasoning"`
 }
+
+// Total is all of its tokens.
+func (u Usage) Total() int64 { return u.Input + u.CacheRead + u.CacheWrite + u.Output }
 
 // Plus is u and v together.
 func (u Usage) Plus(v Usage) Usage {
@@ -220,10 +284,9 @@ type Session struct {
 	Effort    Effort    `json:"effort,omitempty"`
 	Approvals Approvals `json:"approvals"`
 	Todos     []Todo    `json:"todos,omitempty"`
-	// Usage and Cost are of every request made for the session, and for those
-	// it started.
-	Usage Usage `json:"usage"`
-	Cost  Money `json:"cost"`
+	// Spending is of every request made for the session, and for those it
+	// started.
+	Spending
 	// Context is how many tokens the last request held, Window how many the
 	// session lets one hold, 0 until each is known.
 	Context int64 `json:"context,omitempty"`
@@ -363,10 +426,9 @@ const (
 
 // Finish is how an answer ended and what it took.
 type Finish struct {
-	Reason StopReason    `json:"reason"`
-	Usage  Usage         `json:"usage"`
-	Cost   Money         `json:"cost"`
-	Took   time.Duration `json:"took"`
+	Reason StopReason `json:"reason"`
+	Spending
+	Took time.Duration `json:"took"`
 }
 
 // Job is a command that runs in the background of a session.
@@ -463,10 +525,9 @@ type Outcome struct {
 	// Message is its last answer, 0 when it got none.
 	Message MessageID `json:"message,omitempty"`
 	// Text is the text of that answer.
-	Text      string `json:"text"`
-	Usage     Usage  `json:"usage"`
-	Cost      Money  `json:"cost"`
-	Cancelled bool   `json:"cancelled,omitempty"`
+	Text string `json:"text"`
+	Spending
+	Cancelled bool `json:"cancelled,omitempty"`
 	// Hooks are what hooks did beside a call.
 	Hooks []HookRun `json:"hooks,omitempty"`
 	// Error is why it failed, nil for one that did not.

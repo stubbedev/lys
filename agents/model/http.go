@@ -69,6 +69,7 @@ type HTTP struct {
 	wire wire
 	// configured are the headers the config adds, read for each request.
 	configured func() (map[string]string, error)
+	known      Info
 	listed     config.LauncherAIModel
 	http       *http.Client
 	silence    time.Duration
@@ -126,7 +127,7 @@ func New(cfg config.LauncherAIProvider, model string, o Options) (*HTTP, error) 
 	}
 	listed, _ := cfg.ModelByID(model)
 	h := &HTTP{
-		kind: kind, base: strings.TrimRight(base.String(), "/"), configured: cfg.RequestHeaders, listed: listed,
+		kind: kind, base: strings.TrimRight(base.String(), "/"), configured: cfg.RequestHeaders, known: Known(cfg, model), listed: listed,
 		http: &http.Client{Transport: o.Transport}, silence: o.Silence, key: o.Key,
 	}
 	origin := string(kind) + " " + base.Host
@@ -172,35 +173,32 @@ func (h *HTTP) Stream(ctx context.Context, req Request, sink Sink) (Reply, error
 	return a.reply(sent), nil
 }
 
-// Info implements Client. What the config says of the model wins.
+// Info implements Client. A provider that tells nothing of the model leaves what
+// is known of it.
 func (h *HTTP) Info(ctx context.Context) (Info, error) {
-	var info Info
-	if t, ok := h.wire.(teller); ok {
-		ctx, cancel := context.WithTimeout(ctx, infoTimeout)
-		defer cancel()
-		resp, err := h.do(ctx, http.MethodGet, t.infoPath(), nil, "")
-		if err != nil {
-			return Info{}, err
-		}
-		defer func() { _ = resp.Body.Close() }()
-		body, err := io.ReadAll(io.LimitReader(resp.Body, maxInfoBody))
-		if err != nil {
-			return Info{}, err
-		}
-		if info, err = t.readInfo(body); err != nil {
-			return Info{}, fmt.Errorf("read what %s tells of its model: %w", h.kind, err)
-		}
+	t, ok := h.wire.(teller)
+	if !ok {
+		return h.known, nil
 	}
-	return h.Configured(info), nil
-}
-
-// Configured is info with what the config says of the model.
-func (h *HTTP) Configured(info Info) Info {
-	if h.listed.ContextLimit > 0 {
-		info.Window = int(h.listed.ContextLimit)
+	ctx, cancel := context.WithTimeout(ctx, infoTimeout)
+	defer cancel()
+	resp, err := h.do(ctx, http.MethodGet, t.infoPath(), nil, "")
+	if refused, ok := errors.AsType[*Error](err); ok && refused.Status == http.StatusNotFound {
+		return h.known, nil
 	}
-	info.Blind = info.Blind || h.listed.Lacks(config.CapabilityVision)
-	return info
+	if err != nil {
+		return Info{}, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxInfoBody))
+	if err != nil {
+		return Info{}, err
+	}
+	told, err := t.readInfo(body)
+	if err != nil {
+		return Info{}, fmt.Errorf("read what %s tells of its model: %w", h.kind, err)
+	}
+	return h.known.told(told).configured(h.listed), nil
 }
 
 func (h *HTTP) do(ctx context.Context, method, path string, body []byte, session string) (*http.Response, error) {

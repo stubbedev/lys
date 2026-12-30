@@ -83,9 +83,8 @@ type Spent struct {
 	At      time.Time
 	Session agentsapi.SessionID
 	Model   agentsapi.ModelRef
-	Usage   agentsapi.Usage
-	Cost    agentsapi.Money
-	Took    time.Duration
+	agentsapi.Spending
+	Took time.Duration
 }
 
 func toJSON(v any) (string, error) {
@@ -462,8 +461,8 @@ func (s *Store) Seen(ctx context.Context, id agentsapi.SessionID, path string) (
 }
 
 const (
-	usageAddSQL = `INSERT INTO usage (at, session, provider, model, input, cache_read, cache_write, output, reasoning, cost, took) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-	usageSQL    = `SELECT at, session, provider, model, input, cache_read, cache_write, output, reasoning, cost, took FROM usage WHERE at >= ? AND at < ? ORDER BY at, id LIMIT ?`
+	usageAddSQL = `INSERT INTO usage (at, session, provider, model, input, cache_read, cache_write, output, reasoning, cost, priced, took) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	usageSQL    = `SELECT at, session, provider, model, input, cache_read, cache_write, output, reasoning, cost, priced, took FROM usage WHERE at >= ? AND at < ? ORDER BY at, id LIMIT ?`
 
 	// maxSpent bounds the requests that Spent lists.
 	maxSpent = 100_000
@@ -471,7 +470,7 @@ const (
 
 func addSpent(ctx context.Context, db execer, u Spent) error {
 	_, err := db.ExecContext(ctx, usageAddSQL, u.At.UnixMilli(), u.Session, u.Model.Provider, u.Model.Model,
-		u.Usage.Input, u.Usage.CacheRead, u.Usage.CacheWrite, u.Usage.Output, u.Usage.Reasoning, u.Cost, u.Took)
+		u.Usage.Input, u.Usage.CacheRead, u.Usage.CacheWrite, u.Usage.Output, u.Usage.Reasoning, u.Cost, u.Priced, u.Took)
 	return err
 }
 
@@ -488,7 +487,7 @@ func (s *Store) Spent(ctx context.Context, from, to time.Time) ([]Spent, error) 
 	return collect(ctx, s.db.Read, "list the requests", func(r *sql.Rows) (Spent, error) {
 		var u Spent
 		var at int64
-		err := r.Scan(&at, &u.Session, &u.Model.Provider, &u.Model.Model, &u.Usage.Input, &u.Usage.CacheRead, &u.Usage.CacheWrite, &u.Usage.Output, &u.Usage.Reasoning, &u.Cost, &u.Took)
+		err := r.Scan(&at, &u.Session, &u.Model.Provider, &u.Model.Model, &u.Usage.Input, &u.Usage.CacheRead, &u.Usage.CacheWrite, &u.Usage.Output, &u.Usage.Reasoning, &u.Cost, &u.Priced, &u.Took)
 		u.At = millis(at)
 		return u, err
 	}, usageSQL, from.UnixMilli(), to.UnixMilli(), maxSpent)

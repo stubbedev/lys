@@ -144,6 +144,7 @@ func TestWhatOpensOverTheWindowLaysOut(t *testing.T) {
 					one.Title, one.Model, one.Effort = "Uploads fail during a deploy", s.Offers[0].Ref, agentsapi.EffortMedium
 					one.Context, one.Window, one.Cost = 84_000, 200_000, 31*agentsapi.Dollar/100
 					one.Usage = agentsapi.Usage{Input: 1200, CacheRead: 340_000, CacheWrite: 82_000, Output: 5600}
+					one.Priced = one.Usage.Total()
 				})
 				s.Happens("w2", agentsapi.SessionDeleted{})
 				s.Happens("d1", agentsapi.SessionDeleted{})

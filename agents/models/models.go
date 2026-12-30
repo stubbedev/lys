@@ -54,9 +54,15 @@ func (m *Models) List() []agentsapi.Model {
 	cfg, usual, small := settings.AI, settings.usual(), refOf(settings.Agents.SmallModel)
 	var out []agentsapi.Model
 	add := func(ref agentsapi.ModelRef) {
-		if ref.Model != "" && !slices.ContainsFunc(out, func(o agentsapi.Model) bool { return o.Ref == ref }) {
-			out = append(out, agentsapi.Model{Ref: ref, Default: ref == usual, Small: ref == small})
+		if ref.Model == "" || slices.ContainsFunc(out, func(o agentsapi.Model) bool { return o.Ref == ref }) {
+			return
 		}
+		one := agentsapi.Model{Ref: ref, Default: ref == usual, Small: ref == small}
+		if p, ok := cfg.ProviderByID(ref.Provider); ok {
+			known := model.Known(p, ref.Model)
+			one.Efforts, one.Window, one.MaxOutput, one.Blind, one.Price = known.Efforts, known.Window, known.MaxOutput, known.Blind, known.Price
+		}
+		out = append(out, one)
 	}
 	for _, id := range cfg.ProviderIDs() {
 		p, _ := cfg.ProviderByID(id)

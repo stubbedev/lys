@@ -151,19 +151,21 @@ func TestWhatASessionTookIsSaidInWords(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
 		context, limit int64
-		cost           agentsapi.Money
+		spent          agentsapi.Spending
 		want           string
 	}{
-		{"both", 84_000, 200_000, 31 * agentsapi.Dollar / 100, "Context 42% full · $0.31"},
-		{"little", 1000, 200_000, 1, "Context 1% full · under $0.01"},
-		{"free", 100_000, 200_000, 0, "Context 50% full"},
-		{"unknown", 100_000, 0, 2 * agentsapi.Dollar, "$2.00"},
-		{"nothing", 0, 200_000, 0, ""},
+		{"both", 84_000, 200_000, agentsapi.Spending{Cost: 31 * agentsapi.Dollar / 100, Usage: agentsapi.Usage{Input: 9}, Priced: 9}, "Context 42% full · $0.31"},
+		{"little", 1000, 200_000, agentsapi.Spending{Cost: 1, Usage: agentsapi.Usage{Input: 9}, Priced: 9}, "Context 1% full · under $0.01"},
+		{"free", 100_000, 200_000, agentsapi.Spending{Usage: agentsapi.Usage{Input: 9}, Priced: 9}, "Context 50% full"},
+		{"no window", 100_000, 0, agentsapi.Spending{Cost: 2 * agentsapi.Dollar, Usage: agentsapi.Usage{Input: 9}, Priced: 9}, "$2.00"},
+		{"partly unknown", 0, 0, agentsapi.Spending{Cost: 2 * agentsapi.Dollar, Usage: agentsapi.Usage{Input: 9}, Priced: 5}, "over $2.00"},
+		{"unknown", 0, 0, agentsapi.Spending{Usage: agentsapi.Usage{Input: 9}}, "Cost So Far: Unknown"},
+		{"nothing", 0, 200_000, agentsapi.Spending{}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			hs := writing(t, func(s *servicetest.Service) {
 				worked(s)
-				s.Change("s1", func(one *agentsapi.Session) { one.Context, one.Window, one.Cost = tc.context, tc.limit, tc.cost })
+				s.Change("s1", func(one *agentsapi.Session) { one.Context, one.Window, one.Spending = tc.context, tc.limit, tc.spent })
 			})
 			button := hs.composer().spent.button
 			if _, got, _ := strings.Cut(hs.called(button), ": "); got != tc.want || button.Visible() != (tc.want != "") {
@@ -177,19 +179,16 @@ func TestASessionIsSummedUpFromItsContext(t *testing.T) {
 	hs := writing(t, func(s *servicetest.Service) {
 		worked(s)
 		s.Change("s1", func(one *agentsapi.Session) {
-			one.Context, one.Window, one.Usage = 84_000, 200_000, agentsapi.Usage{Input: 1200, CacheRead: 340_000, Output: 5600}
+			one.Context, one.Window, one.Usage, one.Priced = 84_000, 200_000, agentsapi.Usage{Input: 1200, CacheRead: 340_000, Output: 5600}, 346_800
 		})
 	})
 	hs.Do(func() { hs.composer().spent.button.ClickAt(widget.Point{}) })
 	card := hs.Asked().Content
 	got := hs.reads(card)
-	for _, want := range []string{"84,000 of 200,000 tokens", "1,200 tokens", "340,000 tokens", "5,600 tokens"} {
+	for _, want := range []string{"84,000 of 200,000 tokens", "1,200 tokens", "340,000 tokens", "5,600 tokens", "No charge by the token"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q is not in %q", want, got)
 		}
-	}
-	if strings.Contains(got, "Cost So Far") {
-		t.Errorf("a free model costs: %q", got)
 	}
 	hs.press(card, "Summarize Now")
 	sent(hs, "the summary", func(s *servicetest.Service) []struct{} { return slices.Repeat([]struct{}{{}}, s.Folded) }, 1)

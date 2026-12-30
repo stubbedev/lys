@@ -3,7 +3,6 @@ package session
 import (
 	"context"
 	"errors"
-	"net/http"
 	"slices"
 	"sync"
 	"time"
@@ -185,10 +184,6 @@ func (s *Service) open(ctx context.Context, ref agentsapi.ModelRef) (model.Clien
 		return client, info, nil
 	}
 	info, err := client.Info(ctx)
-	if refused, ok := errors.AsType[*model.Error](err); ok && refused.Status == http.StatusNotFound {
-		s.deps.Logf("agents: the provider of %s tells nothing of it: %v", ref, err)
-		info, err = model.Info{}, nil
-	}
 	if err != nil {
 		return nil, info, err
 	}
@@ -220,7 +215,7 @@ func (t *turn) answer(ctx context.Context) (store.Message, error) {
 	if writing != nil || m.ID == 0 {
 		return store.Message{}, errors.Join(err, writing)
 	}
-	m.Finish = &agentsapi.Finish{Reason: reply.Stop, Usage: reply.Usage, Cost: info.Price.Of(reply.Usage), Took: t.since(began)}
+	m.Finish = &agentsapi.Finish{Reason: reply.Stop, Spending: info.Price.Of(reply.Usage), Took: t.since(began)}
 	m.Sent = reply.Sent
 	if err == nil && reply.Stop == agentsapi.StopTools && len(m.Calls()) == 0 {
 		m.Finish.Reason = agentsapi.StopDone
@@ -269,7 +264,7 @@ func (t *turn) finish(m store.Message, failed error) (store.Message, error) {
 	}
 	t.mu.Lock()
 	next := t.view.Session
-	next.Usage, next.Cost = next.Usage.Plus(m.Finish.Usage), next.Cost+m.Finish.Cost
+	next.Spending = next.Plus(m.Finish.Spending)
 	if used := m.Finish.Usage.Context(); used > 0 {
 		next.Context = used
 	}
@@ -283,10 +278,10 @@ func (t *turn) finish(m store.Message, failed error) (store.Message, error) {
 	if err != nil {
 		return m, errors.Join(failed, err)
 	}
-	t.charge(m.Finish.Usage, m.Finish.Cost)
+	t.charge(m.Finish.Spending)
 	i := slices.IndexFunc(t.history, func(h store.Message) bool { return h.ID == m.ID })
 	t.history[i] = m
-	t.outcome.Usage, t.outcome.Cost = t.outcome.Usage.Plus(m.Finish.Usage), t.outcome.Cost+m.Finish.Cost
+	t.outcome.Spending = t.outcome.Plus(m.Finish.Spending)
 	if calls := m.Calls(); !ran && len(calls) > 0 {
 		results := make(agentsapi.Parts, len(calls))
 		for i, c := range calls {

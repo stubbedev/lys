@@ -448,6 +448,11 @@ settings-launcher-ai-command-keyword = Trefwoord
 settings-launcher-ai-model-id = Model-ID
 settings-launcher-ai-model-context-limit = Contextlimiet
 settings-launcher-ai-model-capabilities = Mogelijkheden
+settings-launcher-ai-model-price = Prijs
+settings-launcher-ai-model-price-input = Invoer
+settings-launcher-ai-model-price-output = Uitvoer
+settings-launcher-ai-model-price-cache-read = Gelezen uit cache
+settings-launcher-ai-model-price-cache-write = Geschreven naar cache
 
 enum-launcher-provider-type-anthropic = Anthropic
 enum-launcher-provider-type-openai = OpenAI
