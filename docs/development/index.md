@@ -374,9 +374,15 @@ well, with its cache (41 recipes, 954 to 1023 s of them race suites,
 52659693785, whose change to `ui` had them compile nearly everything, `agents`'
 race suite alone 366 s of it.
 
-`go-jobs` lists each runner's jobs longest first, and the plan lists the
-component jobs first, then aarch64's Go jobs, then x86_64's, so the longest
-work starts in the first wave of the sixteen-job cap: in run 48955172353 the
+The plan lists the jobs, the lanes and each lane's jobs longest first, by how
+long each last took: it reads the job times of the three newest runs on
+`main` (`longestFirst`, `ci/affected/passed.go`), and a job no run has timed
+counts as the longest. Without times, as when GitHub does not answer, the order
+is the component jobs, aarch64's Go jobs, then x86_64's, as `go-jobs` lists
+them. So the longest
+work starts in the first wave of the sixteen-job cap. Listed by hand,
+`settings/4:race` had become the longest job of run 52780836043 (453 s) and
+started in the second wave, 9 minutes in. In run 48955172353 the
 repository job (393 s), aarch64's lib, wm, polkit and splash gates (378 s) and
 its ui gates (311 s) fell into the second wave behind x86_64's Go jobs and
 ended the stage at 13.3 minutes with any number of runners. The account takes jobs in the order they
@@ -836,10 +842,10 @@ whether the run pushes.
 
 To regroup, edit `go-jobs` or a component's `vms` from the job times of a recent
 full run (`gh run view <run> --json jobs`); `go run ./ci/affected` prints the
-full plan. Keep each list longest first: in run 51998640017 `shell/3:race`
-(531 s) had slipped to sixteenth, started 930 s in and ran on alone after
-most runners were idle, and the same job times in order come to about two
-minutes less by a list-scheduling simulation of 16 to 20 runners.
+full plan. The order of the lists matters only without times: in run 51998640017
+`shell/3:race` (531 s) had slipped to sixteenth, started 930 s in and ran on
+alone after most runners were idle, so the plan orders the jobs by their
+measured times.
 
 `./.github/actions/setup` turns Nix's global flake registry off: Nix fetches
 it from `channels.nixos.org` even for a flake that `--inputs-from` pins, and

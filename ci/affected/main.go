@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/stubbedev/lys/ci/internal/gograph"
 	"github.com/stubbedev/lys/ci/internal/manifest"
@@ -39,8 +40,8 @@ func run(args []string, stdout io.Writer, getenv func(string) string, api func(p
 	headRepository := flags.String("head-repository", "", "with -github, the repository the run's commit comes from, as owner/name: a pull request's head repository, the run's own otherwise")
 	cacheToken := flags.Bool("cache-token", false, "with -github, whether the run has XILO_TOKEN, the binary cache's push token")
 	sincePassed := flags.Bool("since-passed", false, "with -github, for a push to the default branch: plan what changed since the last commit a whole run passed on, without what passed in a run since and has not changed")
-	workflow := flags.String("workflow", "", "with -since-passed, the file name of the workflow whose runs count")
-	runID := flags.Int64("run-id", 0, "with -since-passed, the id of this run, which does not count")
+	workflow := flags.String("workflow", "", "with -github, the file name of the workflow whose past runs say how long each job takes, for the longest to start first")
+	runID := flags.Int64("run-id", 0, "with -workflow, the id of this run, which does not count")
 	gates := flags.String("gates", "", "print the processes `just gates` starts on this runner for the targets that follow")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -66,11 +67,11 @@ func run(args []string, stdout io.Writer, getenv func(string) string, api func(p
 			return fmt.Errorf("%q is no repository such as stubbedev/lys", repo)
 		}
 	}
-	if *sincePassed != (*workflow != "") || *sincePassed != (*runID != 0) {
-		return errors.New("-since-passed, -workflow and -run-id go together")
+	if (*workflow != "") != (*runID != 0) || *workflow != "" && !*github || *sincePassed && *workflow == "" {
+		return errors.New("-workflow and -run-id go together, need -github, and -since-passed needs them")
 	}
-	if *sincePassed && (!*github || *cacheRef != *defaultRef || *all || *base != "") {
-		return errors.New("-since-passed plans a push to the default branch alone: it needs -github and a -cache-ref that is the -default-ref, and takes neither -all nor -base")
+	if *sincePassed && (*cacheRef != *defaultRef || *all || *base != "") {
+		return errors.New("-since-passed plans a push to the default branch alone: it needs a -cache-ref that is the -default-ref, and takes neither -all nor -base")
 	}
 	root, _, err := srcroot.Module(".")
 	if err != nil {
@@ -87,8 +88,10 @@ func run(args []string, stdout io.Writer, getenv func(string) string, api func(p
 	from := *base
 	var h history
 	var last standing
+	if *workflow != "" {
+		h = pastRuns(root, *repository, *workflow, *defaultRef, *runID, api, stdout)
+	}
 	if *sincePassed {
-		h = pushHistory(root, *repository, *workflow, *defaultRef, *runID, api, stdout)
 		last = h.standing()
 		from = last.green
 	}
@@ -114,6 +117,9 @@ func run(args []string, stdout io.Writer, getenv func(string) string, api func(p
 	}
 	if !*github {
 		return writeText(stdout, p)
+	}
+	if *workflow != "" {
+		p = p.longestFirst(h.times())
 	}
 	push, err := binaryCachePush(*repository, *headRepository, *cacheToken)
 	if err != nil {
@@ -152,17 +158,28 @@ func joined(jobs [][]string) []string {
 	return out
 }
 
-// pushHistory is what the runs of workflow show of a push to ref.
-func pushHistory(root, repository, workflow, ref string, run int64, api func(path string) ([]byte, error), log io.Writer) history {
+// pastRuns are the runs of workflow on the branch ref, each read once.
+func pastRuns(root, repository, workflow, ref string, run int64, api func(path string) ([]byte, error), log io.Writer) history {
 	name := strings.TrimPrefix(ref, "refs/heads/")
 	runs := actions{repository: repository, workflow: workflow, get: api}
 	return history{
 		branch: branch{repository: repository, name: name},
 		run:    run,
-		runs:   func() ([]pastRun, error) { return runs.runs(name) },
-		jobs:   runs.jobs,
+		runs:   sync.OnceValues(func() ([]pastRun, error) { return runs.runs(name) }),
+		jobs:   once(runs.jobs),
 		inHead: func(commit string) (bool, error) { return inHead(root, commit) },
 		log:    log,
+	}
+}
+
+// once is read, asked once for each key.
+func once[K comparable, V any](read func(K) (V, error)) func(K) (V, error) {
+	asked := map[K]func() (V, error){}
+	return func(key K) (V, error) {
+		if asked[key] == nil {
+			asked[key] = sync.OnceValues(func() (V, error) { return read(key) })
+		}
+		return asked[key]()
 	}
 }
 

@@ -127,6 +127,44 @@ func (h history) passed(runs []pastRun, since func(commit string) (Plan, error))
 	return done
 }
 
+// times is how long the job that did a piece of work took when it last passed.
+type times map[unit]time.Duration
+
+// maxRunsTimed bounds the runs whose jobs a plan reads the times of.
+const maxRunsTimed = 3
+
+// times reads them from the newest runs of the branch, a job that did several
+// pieces of work counting whole for each.
+func (h history) times() times {
+	took := times{}
+	runs, err := h.runs()
+	if err != nil {
+		h.warn(err, "the jobs start in the order ci/components.json lists them")
+		return took
+	}
+	runs = slices.DeleteFunc(slices.Clone(runs), func(r pastRun) bool {
+		return r.ID == h.run || !h.branch.ran(r, eventPush, eventSchedule, eventDispatch)
+	})
+	for _, r := range runs[:min(len(runs), maxRunsTimed)] {
+		jobs, err := h.jobs(r.ID)
+		if err != nil {
+			h.warn(err, fmt.Sprintf("the times of run %d order no job", r.ID))
+			continue
+		}
+		for _, job := range jobs {
+			if job.Conclusion != jobSuccess {
+				continue
+			}
+			for _, u := range unitsOf(job.Name) {
+				if _, newer := took[u]; !newer {
+					took[u] = job.CompletedAt.Sub(job.StartedAt)
+				}
+			}
+		}
+	}
+	return took
+}
+
 // actions reads GitHub's API through get.
 type actions struct {
 	repository string

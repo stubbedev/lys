@@ -71,10 +71,10 @@ jobs:
           CACHE_TOKEN: ${{ secrets.XILO_TOKEN != '' }}
         run: |
           set -euo pipefail
-          caches=(-github -caches "${RUNNER_TEMP}/caches.json" -cache-ref "$GITHUB_REF" -default-ref "$DEFAULT_REF" -repository "$GITHUB_REPOSITORY" "-cache-token=${CACHE_TOKEN}")
+          caches=(-github -caches "${RUNNER_TEMP}/caches.json" -cache-ref "$GITHUB_REF" -default-ref "$DEFAULT_REF" -repository "$GITHUB_REPOSITORY" "-cache-token=${CACHE_TOKEN}" -workflow ci.yml -run-id "$GITHUB_RUN_ID")
           case "$EVENT" in
             pull_request) go run ./ci/affected "${caches[@]}" -head-repository "$PR_HEAD_REPOSITORY" -base "$PR_BASE" ;;
-            push) go run ./ci/affected "${caches[@]}" -head-repository "$GITHUB_REPOSITORY" -since-passed -workflow ci.yml -run-id "$GITHUB_RUN_ID" ;;
+            push) go run ./ci/affected "${caches[@]}" -head-repository "$GITHUB_REPOSITORY" -since-passed ;;
             *) go run ./ci/affected "${caches[@]}" -head-repository "$GITHUB_REPOSITORY" -all ;;
           esac
       - id: modules

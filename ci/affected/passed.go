@@ -1,8 +1,12 @@
 package main
 
 import (
+	"cmp"
+	"math"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
 )
 
 // The jobs of ci.yml that call the reusable workflows, which GitHub shows
@@ -68,6 +72,49 @@ func (p Plan) units() []unit {
 		units = append(units, unit(shown(onRunner(name, packageRunner), packageStage)))
 	}
 	return units
+}
+
+// unmeasured is the time of a job none passed as before: longer than any, so it
+// starts first.
+const unmeasured = time.Duration(math.MaxInt64)
+
+// of is how long the job GitHub shows as job takes: as long as the longest past
+// job that did some of its work, since a job runs its targets at the same time.
+func (took times) of(job string) time.Duration {
+	var longest time.Duration
+	for _, u := range unitsOf(job) {
+		d, ok := took[u]
+		if !ok {
+			return unmeasured
+		}
+		longest = max(longest, d)
+	}
+	return longest
+}
+
+// longestFirst is p with its jobs, its lanes and each lane's jobs in the order
+// of the time they take, the longest first. GitHub starts them in the order of
+// the matrix, and a long job that starts last runs on alone. Jobs of the same
+// time, or of none known, keep their order.
+func (p Plan) longestFirst(took times) Plan {
+	inOrder := func(jobs []Matrix, stages ...string) []Matrix {
+		return slices.SortedStableFunc(slices.Values(jobs), func(a, b Matrix) int {
+			return cmp.Compare(took.of(shown(b.Name, stages...)), took.of(shown(a.Name, stages...)))
+		})
+	}
+	longest := func(l Lane) time.Duration {
+		if len(l.Jobs) == 0 {
+			return took.of(shown(l.Build.Name, l.Name, buildStage))
+		}
+		return took.of(shown(l.Jobs[0].Name, l.Name, laneRunStage))
+	}
+	p.Jobs = inOrder(p.Jobs, jobStage)
+	p.Lanes = slices.Clone(p.Lanes)
+	for i, l := range p.Lanes {
+		p.Lanes[i].Jobs = inOrder(l.Jobs, l.Name, laneRunStage)
+	}
+	slices.SortStableFunc(p.Lanes, func(a, b Lane) int { return cmp.Compare(longest(b), longest(a)) })
+	return p
 }
 
 const jobSuccess = "success"

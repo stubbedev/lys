@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func noAPI(path string) ([]byte, error) {
@@ -202,6 +203,77 @@ func TestWhatDoesNotReadRunsAgainAndSaysSo(t *testing.T) {
 	}
 }
 
+func took(name, conclusion string, minutes int) pastJob {
+	start := time.Date(2026, time.December, 30, 15, 0, 0, 0, time.UTC)
+	return pastJob{Name: name, Conclusion: conclusion, StartedAt: start, CompletedAt: start.Add(time.Duration(minutes) * time.Minute)}
+}
+
+func TestTheTimesAreThoseOfTheNewestRunsThatPassedTheWork(t *testing.T) {
+	var log strings.Builder
+	h := testHistory(&log, pushed(100, "h", ""), on(pushed(9, "g", ""), "pull_request", "main", ownRepository), pushed(8, "f", ""), pushed(7, "e", ""), pushed(6, "d", ""), pushed(5, "c", ""))
+	jobs := map[int64][]pastJob{
+		100: {took("this run", "success", 1)},
+		9:   {took("a pull request", "success", 1)},
+		8:   {took("job / Go ui/1 ui/2 (x86_64)", "success", 4), took("job / Go lib:race (x86_64)", "failure", 1)},
+		6:   {took("job / Go ui/1 (x86_64)", "success", 9), took("job / Go lib:race (x86_64)", "success", 5)},
+		5:   {took("past the bound", "success", 1)},
+	}
+	h.jobs = func(run int64) ([]pastJob, error) {
+		if jobs[run] == nil {
+			return nil, errors.New("HTTP 500")
+		}
+		return jobs[run], nil
+	}
+	want := times{"job / Go ui/1 (x86_64)": 4 * time.Minute, "job / Go ui/2 (x86_64)": 4 * time.Minute, "job / Go lib:race (x86_64)": 5 * time.Minute}
+	if got := h.times(); !maps.Equal(got, want) {
+		t.Errorf("times %v, want %v", got, want)
+	}
+	if want := "::warning::HTTP 500: the times of run 7 order no job\n"; log.String() != want {
+		t.Errorf("the log is %q, want %q", log.String(), want)
+	}
+	h.runs = func() ([]pastRun, error) { return nil, errors.New("HTTP 502") }
+	if got := h.times(); len(got) != 0 || !strings.Contains(log.String(), "HTTP 502") {
+		t.Errorf("runs that do not read time %v, and the log is %q", got, log.String())
+	}
+}
+
+func TestTheLongestJobAndTheLaneWithTheLongestStartFirst(t *testing.T) {
+	p := Plan{
+		Jobs: []Matrix{{Name: "Go lib (x86_64)"}, {Name: "ui / GPU (x86_64)"}, {Name: "Go wm/1 wm/2 (x86_64)"}, {Name: "Go new (x86_64)"}, {Name: "Go ui (x86_64)"}},
+		Lanes: []Lane{
+			{Name: "login", Jobs: []Matrix{{Name: "short"}, {Name: "long"}}},
+			{Name: "splash", Build: Matrix{Name: "splash"}},
+			{Name: "wm", Jobs: []Matrix{{Name: "longest"}}},
+		},
+	}
+	got := p.longestFirst(times{
+		"job / Go lib (x86_64)": 2, "job / ui / GPU (x86_64)": 3, "job / Go wm/1 (x86_64)": 1, "job / Go wm/2 (x86_64)": 5, "job / Go ui (x86_64)": 2,
+		"login / run / short": 1, "login / run / long": 6, "splash / build / splash": 2, "wm / run / longest": 7,
+	})
+	if want := []string{"Go new (x86_64)", "Go wm/1 wm/2 (x86_64)", "ui / GPU (x86_64)", "Go lib (x86_64)", "Go ui (x86_64)"}; !slices.Equal(names(got.Jobs), want) {
+		t.Errorf("jobs %q, want %q", names(got.Jobs), want)
+	}
+	if got.Lanes[0].Name != "wm" || got.Lanes[1].Name != "login" || got.Lanes[2].Name != "splash" || !slices.Equal(names(got.Lanes[1].Jobs), []string{"long", "short"}) {
+		t.Errorf("lanes %+v, want wm, login with its long job first, splash", got.Lanes)
+	}
+	if again := p.longestFirst(nil); !reflect.DeepEqual(again, p) {
+		t.Errorf("without times the plan is %+v, want %+v as it was", again, p)
+	}
+}
+
+func TestAPastRunIsReadOnce(t *testing.T) {
+	asked := map[int64]int{}
+	read := once(func(run int64) (int64, error) { asked[run]++; return 2 * run, nil })
+	for _, run := range []int64{1, 2, 1} {
+		if got, err := read(run); got != 2*run || err != nil {
+			t.Errorf("read(%d) = %d, %v", run, got, err)
+		}
+	}
+	if want := map[int64]int{1: 1, 2: 1}; !maps.Equal(asked, want) {
+		t.Errorf("asked %v, want %v", asked, want)
+	}
+}
+
 func TestTheAPIIsReadPageByPageAndNoFurtherThanTheBound(t *testing.T) {
 	var paths []string
 	total := 3
@@ -237,7 +309,6 @@ func TestSincePassedIsForAPushToTheDefaultBranchAlone(t *testing.T) {
 	}
 	since := []string{"-since-passed", "-workflow", "ci.yml", "-run-id", "7"}
 	for _, args := range [][]string{
-		since,
 		flags("refs/pull/7/merge", since...),
 		flags(mainRef, append([]string{"-all"}, since...)...),
 		flags(mainRef, append([]string{"-base", "HEAD"}, since...)...),
@@ -246,8 +317,8 @@ func TestSincePassedIsForAPushToTheDefaultBranchAlone(t *testing.T) {
 			t.Errorf("run(%v) = %v, want it refused", args, err)
 		}
 	}
-	for _, args := range [][]string{flags(mainRef, "-since-passed"), flags(mainRef, since[:3]...), flags(mainRef, since[1:]...)} {
-		if err := run(args, io.Discard, noEnv, noAPI); err == nil || !strings.Contains(err.Error(), "-since-passed, -workflow and -run-id go together") {
+	for _, args := range [][]string{since, flags(mainRef, "-since-passed"), flags(mainRef, since[:3]...), flags(mainRef, since[3:]...)} {
+		if err := run(args, io.Discard, noEnv, noAPI); err == nil || !strings.Contains(err.Error(), "-workflow and -run-id go together") {
 			t.Errorf("run(%v) = %v, want the flags refused apart", args, err)
 		}
 	}
