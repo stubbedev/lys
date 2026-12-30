@@ -1,6 +1,7 @@
 package bar
 
 import (
+	"context"
 	"strings"
 	"time"
 
@@ -23,6 +24,26 @@ func startAgenda(conn *dbus.Conn, clk timeclock.Changing) (*agenda.Agenda, func(
 	}
 	events := agenda.Follow(calendarapi.NewClient(conn), clk, logutil.Logged("calendar"))
 	return events, events.Close
+}
+
+// followAgenda has refresh run on the loop when the calendars change, until life
+// ends.
+func followAgenda(ctx ModuleContext, life context.Context, refresh func()) {
+	if ctx.Calendar == nil {
+		return
+	}
+	changes, stop := ctx.Calendar.Changes()
+	ctx.Go(func() {
+		defer stop()
+		for {
+			select {
+			case <-life.Done():
+				return
+			case <-changes:
+				ctx.Invoke(refresh)
+			}
+		}
+	})
 }
 
 func clockText(t time.Time, clock clockTimes, names strftime.Names) string {

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
@@ -103,7 +104,7 @@ type calendarView struct {
 	timeRow                       *widget.Box
 	agenda                        *calendarAgenda
 	agendaRule                    *widget.Separator
-	add                           *calendarAdd
+	add                           *todoAdd
 	// toToday goes back to today, and is there while another day is picked or
 	// another month on show.
 	toToday *widget.Button
@@ -127,11 +128,11 @@ func calendarDropdown(ctx ModuleContext) widget.Widget {
 	content.Append(widget.NewSeparator(widget.Horizontal), false)
 	content.Append(v.calendar(), false)
 	v.agendaRule = widget.NewSeparator(widget.Horizontal)
-	v.agenda = newCalendarAgenda(ctx, font, px, eventOpener{ctx: ctx, leave: v.popdown})
+	v.agenda = newCalendarAgenda(newTodoRows(ctx, font, px, v.popdown))
 	v.stopped = v.agenda.forget
 	content.Append(v.agendaRule, false)
 	content.Append(v.agenda, false)
-	v.add = newCalendarAdd(v)
+	v.add = newTodoAdd(todoAddConfig{ctx: ctx, font: font, focus: v.focus, day: v.toAddOn, added: v.added})
 	content.Append(v.add, false)
 	v.Append(content, false)
 	return v
@@ -187,7 +188,7 @@ func (v *calendarView) calendar() widget.Widget {
 	col.AddClass("cal-section")
 	v.today = widget.DateOf(v.ctx.Clock.Now())
 	v.cal = widget.NewCalendar(widget.TextFace{Font: v.font, Px: v.px}, v.today, v.today)
-	v.names = calendarNames{weekStart: v.ctx.Config.Clock.CalendarWeekdayStart.Weekday(v.ctx.Region.WeekStart)}
+	v.names = calendarNames{weekStart: calendarWords(v.ctx).WeekStart}
 	v.cal.SetNames(v.names)
 	v.cal.OnMonth = func(widget.Date) { v.markMonth(); v.offerToday() }
 	v.cal.OnSelect = func(widget.Date) { v.showAgenda(); v.offerToday() }
@@ -239,20 +240,7 @@ func (v *calendarView) follow(life context.Context) {
 	if v.ctx.App == nil {
 		return
 	}
-	if v.ctx.Calendar != nil {
-		changes, stop := v.ctx.Calendar.Changes()
-		v.ctx.Go(func() {
-			defer stop()
-			for {
-				select {
-				case <-life.Done():
-					return
-				case <-changes:
-					v.ctx.Invoke(v.refreshEvents)
-				}
-			}
-		})
-	}
+	followAgenda(v.ctx, life, v.refreshEvents)
 	seconds := v.ctx.Config.Clock.DropdownShowSeconds
 	v.ctx.Go(func() {
 		timer := time.NewTimer(calendarTickDelay(v.ctx.Clock.Now(), seconds))
@@ -285,7 +273,7 @@ func (v *calendarView) refreshEvents() {
 	shown := v.hasEvents()
 	v.agenda.SetVisible(shown)
 	v.agendaRule.SetVisible(shown)
-	v.add.SetVisible(shown && len(v.add.lists()) > 0)
+	v.add.offer()
 	v.markMonth()
 	v.showAgenda()
 }
@@ -324,6 +312,26 @@ func (v *calendarView) picked() widget.Date {
 	return v.today
 }
 
+// toAddOn is the day that a todo is added to: the one on show, or today where
+// that is over.
+func (v *calendarView) toAddOn() widget.Date {
+	if day := v.picked(); !day.Before(v.today) {
+		return day
+	}
+	return v.today
+}
+
+// added shows the day of a todo that was added.
+func (v *calendarView) added(t calendarapi.Todo) {
+	if t.Due.IsZero() {
+		v.ctx.Toast(shelllocale.T("dropdown-calendar-added"), symbolic.Check)
+		return
+	}
+	if on := widget.DateOf(t.Due.In(v.ctx.Clock.Now().Location())); on != v.picked() {
+		v.cal.Select(on)
+	}
+}
+
 func (v *calendarView) showAgenda() {
 	if !v.hasEvents() {
 		return
@@ -331,7 +339,7 @@ func (v *calendarView) showAgenda() {
 	day := v.picked()
 	now, todos := v.ctx.Clock.Now(), v.ctx.Calendar.Todos()
 	d := calendarDay{events: v.day(day), now: now}
-	d.todos = v.agenda.todosOn(todos.Open, time.Date(day.Year, day.Month, day.Day, 0, 0, 0, 0, now.Location()), now)
+	d.todos = agenda.OnDay(v.agenda.kept(todos.Open), time.Date(day.Year, day.Month, day.Day, 0, 0, 0, 0, now.Location()), now)
 	lead := time.Duration(v.ctx.Config.Clock.NextEventMinutes) * time.Minute
 	d.near = slices.IndexFunc(d.events, func(e agenda.Event) bool { return e.Call.URL != "" && e.Near(now, lead) })
 	v.agenda.show(d, todos)
