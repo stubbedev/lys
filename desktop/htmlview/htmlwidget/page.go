@@ -7,18 +7,19 @@ import (
 )
 
 // Page scrolls a View in the pane it is given. The document is fitted to
-// the pane, or in a pane wider than the page's measure to that, in the
-// pane's middle, and is drawn no smaller than reads
-// (htmlview.ReadableZoom): what then still reaches past the pane is scrolled
-// to sideways, with shift and the wheel too, the left and right keys, and a
-// selection dragged past the pane's side.
+// the pane, or in a pane wider than the page's measure to that, at the
+// pane's left and with its ground on to the right end, and is drawn no
+// smaller than reads (htmlview.ReadableZoom): what then still reaches past the
+// pane is scrolled to sideways, with shift and the wheel too, the left and
+// right keys, and a selection dragged past the pane's side.
 type Page struct {
 	*widget.Scroll
 	view    *View
 	measure int
-	// width is what the document is fitted to, 0 before the page is laid out,
-	// and taken what the page's own box took from the pane.
-	width, taken int
+	// width is what the document is fitted to and across the room it has, both
+	// 0 before the page is laid out, and taken what the page's own box took from
+	// the pane.
+	width, across, taken int
 }
 
 // NewPage returns a page of view, its document fitted to at most measure
@@ -65,8 +66,8 @@ func (p *Page) Arrange(r render.Rect) {
 }
 
 func (p *Page) fit(room int) {
-	if width := p.fitted(room); width != p.width {
-		p.width = width
+	if width, across := p.fitted(room), max(room, 0); width != p.width || across != p.across {
+		p.width, p.across = width, across
 		p.view.InvalidateLayout()
 	}
 }

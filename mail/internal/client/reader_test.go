@@ -18,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
+	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/gputest"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
@@ -132,7 +133,7 @@ func pngIn(c color.RGBA) []byte {
 	return b.Bytes()
 }
 
-// A picked message lays out as wide as the reading pane and as tall as
+// A picked message lays out as wide as the reading pane, or as reads, and as tall as
 // it runs, its paper filling the pane below a short one, and lays out
 // again when the pane narrows.
 func TestAPickedMessageLaysOutAsWideAsThePaneAndAgainWhenItNarrows(t *testing.T) {
@@ -146,14 +147,14 @@ func TestAPickedMessageLaysOutAsWideAsThePaneAndAgainWhenItNarrows(t *testing.T)
 		win.d.Resize(width, 800)
 		win.settle(t, fmt.Sprintf("the message laid out in a %d px window", width), func() bool {
 			doc := r.view.Document()
-			return doc != nil && r.view.Bounds().W > 0 && doc.Viewport().Width*scale == float64(r.view.Bounds().W)
+			return doc != nil && r.view.Bounds().W > 0 && doc.Viewport().Width*scale == float64(min(r.page.Bounds().W, hs.c.cfg.Space(measure)))
 		})
 		hs.run(func() {
 			view, doc := r.view.Bounds(), r.view.Document()
 			if want := max(int(math.Ceil(doc.Height()*scale)), r.page.AxisRange(widget.Column).Page); view.H != want {
 				t.Errorf("at %d px the view is %d tall, want the document's height or the pane's, %d", width, view.H, want)
 			}
-			if view.W > r.page.Bounds().W {
+			if view.W != r.page.Bounds().W {
 				t.Errorf("at %d px the view is %d wide in a pane %d wide", width, view.W, r.page.Bounds().W)
 			}
 		})
@@ -244,9 +245,14 @@ func TestAMessageThatCannotBeShownSaysSoInPlaceOfThePreviousOne(t *testing.T) {
 	})
 	win.shot(t, "reader-failed.png", render.Rect{W: 1200, H: 800})
 	hs.do(func() { treetest.Button(t, r.failure, "Open Raw Message").OnClick() })
+	win.draw(t)
+	win.shot(t, "reader-source.png", render.Rect{W: 1200, H: 800})
 	hs.run(func() {
 		if !r.textPane.Visible() || !strings.Contains(r.text.Text(), "Subject:") {
 			t.Errorf("the raw message shows %v reading %q, want the message's source", r.textPane.Visible(), r.text.Text())
+		}
+		if got, want := r.text.Bounds().X, r.root.Bounds().X+hs.c.cfg.Space(tokens.SpaceMD); got != want {
+			t.Errorf("the source begins at %d, want %d, where a message does", got, want)
 		}
 	})
 	f.set(func() { f.failing = nil })
@@ -277,9 +283,9 @@ func TestAPlainMessageReadsInTheThemesColoursAndItsTextSelects(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		bg := widget.Current().Bg
+		bg := widget.Current().Surface
 		if got := tile.RGBAAt(1, 1); got != (color.RGBA{R: bg.R(), G: bg.G(), B: bg.B(), A: 0xff}) {
-			t.Errorf("the message's paper is %v, want the theme's background %#x", got, uint32(bg))
+			t.Errorf("the message's paper is %v, want the window's surface %#x", got, uint32(bg))
 		}
 		b := r.view.Bounds()
 		y := b.Y + b.H/2
@@ -424,8 +430,8 @@ func TestAMessageDrawsWhereItsViewLies(t *testing.T) {
 					b, page = r.view.Bounds(), r.page.Bounds()
 					img = win.d.Shown(t, render.Rect{W: 2400, H: 800})
 				})
-				if centre, pane := b.X+b.W/2, page.X+page.W/2; max(centre-pane, pane-centre) > 16 {
-					t.Errorf("the view at %+v centres %d px off its pane at %+v", b, centre-pane, page)
+				if b.X != page.X || b.W != page.W {
+					t.Errorf("the view at %+v does not fill its pane at %+v across", b, page)
 				}
 				at := func(x, y int) color.RGBA { return img.RGBAAt(img.Rect.Min.X+x*num/120, img.Rect.Min.Y+y*num/120) }
 				px := func(css int) int { return int(float64(css) * float64(c.scale)) }
@@ -439,6 +445,65 @@ func TestAMessageDrawsWhereItsViewLies(t *testing.T) {
 					t.Errorf("left of the view at %+v reads the message's red", b)
 				}
 			})
+		}
+	}
+}
+
+// A message is read on the surface of the window from edge to edge, its text at
+// the left edge the header has, or from edge to edge on its own background.
+func TestAMessageAndItsHeaderAreOneSurface(t *testing.T) {
+	const html = "Subject: Digest\r\nContent-Type: text/html\r\n\r\n"
+	blue := color.RGBA{R: 0x20, G: 0x40, B: 0x60, A: 0xff}
+	for _, tc := range []struct {
+		name, raw string
+		own       bool
+	}{
+		{"plain", "Subject: Digest\r\n\r\nShall we walk on Sunday?\r\n", false},
+		{"html", html + "<p>Shall we walk on Sunday?</p>", false},
+		{"html with a background", html + `<body style="background:#204060;color:#fff"><p>Shall we walk on Sunday?</p>`, true},
+	} {
+		for _, l := range looks {
+			for _, width := range []int{2400, 700} {
+				t.Run(fmt.Sprintf("%s-%s-%d", tc.name, l.name, width), func(t *testing.T) {
+					f := twoAccounts(t)
+					f.shown[5] = shownMail{raw: tc.raw}
+					hs := newHarnessStyled(t, f, l.style)
+					hs.start()
+					hs.pickSource(t, FolderOf("work", "Lists"))
+					hs.pickMessage(t, "Digest")
+					win := newFrameWindow(t, hs, width, 800)
+					r := hs.c.reader
+					win.settle(t, "the message", func() bool { return r.view.Document() != nil && r.view.Bounds().W > 0 })
+					win.draw(t)
+					var img *image.RGBA
+					var page, head, title render.Rect
+					hs.run(func() {
+						img = win.d.Shown(t, render.Rect{W: width, H: 800})
+						page, head, title = r.page.Bounds(), r.header.Bounds(), r.title.Bounds()
+					})
+					win.shot(t, "surface-"+strings.ReplaceAll(tc.name, " ", "-")+"-"+l.name+fmt.Sprintf("-%d.png", width), render.Rect{W: width, H: 800})
+					want := img.RGBAAt(head.X+2, head.Y+2)
+					if tc.own {
+						want = blue
+					}
+					for _, x := range []int{page.X + 1, page.X + page.W/2, page.X + page.W - 2} {
+						if got := img.RGBAAt(x, page.Y+page.H-2); got != want {
+							t.Errorf("%d px into a pane %d wide the message lies on %v, want %v", x-page.X, page.W, got, want)
+						}
+					}
+					begins := page.X + page.W
+					for y := page.Y; y < page.Y+page.H; y++ {
+						for x := page.X; x < begins; x++ {
+							if img.RGBAAt(x, y) != want {
+								begins = x
+							}
+						}
+					}
+					if off := begins - title.X; off < 0 || off > hs.c.cfg.Px(3) {
+						t.Errorf("the text begins at %d and the header's at %d", begins, title.X)
+					}
+				})
+			}
 		}
 	}
 }

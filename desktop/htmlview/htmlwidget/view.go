@@ -171,8 +171,8 @@ func (v *View) fit(width int) {
 }
 
 // Measure is as tall as the document at the width offered; across, the
-// view takes what its parent gives it, but a page's is as wide as the
-// document in it.
+// view takes what its parent gives it, but a page's is as wide as the page,
+// or as the document in it where that is wider.
 func (v *View) Measure(axis widget.Axis, forSize int) widget.Sizes {
 	if axis == widget.Row {
 		return widget.FixedSizes(v.across())
@@ -192,9 +192,9 @@ func (v *View) across() int {
 	}
 	v.fit(v.page.width)
 	if v.doc == nil || v.doc.Width() <= v.doc.Viewport().Width {
-		return v.page.width
+		return v.page.across
 	}
-	return int(math.Ceil(v.doc.Width() * v.cfg.Scale()))
+	return max(v.page.across, int(math.Ceil(v.doc.Width()*v.cfg.Scale())))
 }
 
 // Arrange fits the document to the width the view is given; a

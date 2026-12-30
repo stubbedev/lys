@@ -134,19 +134,27 @@ func newReader(c *Client) *reader {
 	r.text = widget.NewLabel(r.face(), "", 0)
 	r.text.SetWrap(true)
 	r.text.AddClass("mail-reader-text")
-	r.textPane = widget.NewScroll(r.text)
-	r.textPane.VerticalOnly = true
+	column := widget.NewBox(widget.Column, 0, cfg.Space(tokens.SpaceMD))
+	column.AppendAligned(widget.NewClamp(cfg.Space(measure), r.text), false, widget.AlignStart)
+	r.textPane = widget.NewScroll(column)
+	r.textPane.VerticalOnly, r.textPane.FillX = true, true
 	r.root = widget.NewBox(widget.Column, 0, 0)
 	r.root.AddClass("mail-reader")
 	r.root.Append(r.header, false)
 	r.root.Append(widget.NewSeparator(widget.Horizontal), false)
 	r.root.Append(r.files, false)
-	r.panes = []pane{r.page, r.empty, r.failure, clamped{Clamp: widget.NewClamp(cfg.Space(measure), r.textPane), inner: r.textPane}}
+	r.panes = []pane{r.page, r.empty, r.failure, r.textPane}
 	for _, p := range r.panes {
 		r.root.Append(p, true)
 	}
 	r.placeholder("mail-no-message")
 	return r
+}
+
+// look is that of a message on the surface of the window.
+func (cfg Config) look() htmlview.Look {
+	theme := widget.Current()
+	return htmlwidget.LookOf(theme, theme.Surface, cfg.Scale)
 }
 
 func (r *reader) face() widget.TextFace {
@@ -157,22 +165,9 @@ func (r *reader) button(icon, key string, do func()) *widget.Button {
 	return widgets.WordedButton(r.face(), icon, locale.T().Get(key), do)
 }
 
-type clamped struct {
-	*widget.Clamp
-	inner pane
-}
-
-func (c clamped) SetVisible(on bool) {
-	c.Clamp.SetVisible(on)
-	c.inner.SetVisible(on)
-}
-
-func (c clamped) holds(p pane) bool { return c.inner == p }
-
 func (r *reader) reveal(shown pane) {
 	for _, p := range r.panes {
-		c, ok := p.(clamped)
-		p.SetVisible(p == shown || ok && c.holds(shown))
+		p.SetVisible(p == shown)
 	}
 }
 
@@ -228,7 +223,7 @@ func (r *reader) show(id int64, subj string) {
 	r.current, r.subject, r.tallied = id, subj, false
 	r.c.cfg.Host.SetTitle(subject(subj))
 	at := showing{id: id, subject: subj, gen: r.gen, layout: bodyview.Layout{
-		Look: htmlwidget.LookOf(widget.Current(), r.c.cfg.Scale), Host: htmlview.Host{Fonts: r.c.cfg.Fonts, Memory: &r.mem}, At: r.page.ViewportIn(r.root.Bounds().W), Zone: r.c.cfg.Zone, Folds: true,
+		Look: r.c.cfg.look(), Host: htmlview.Host{Fonts: r.c.cfg.Fonts, Memory: &r.mem}, At: r.page.ViewportIn(r.root.Bounds().W), Zone: r.c.cfg.Zone, Folds: true,
 	}}
 	o, kept := r.shown.get(id)
 	if kept && o.doc != nil {

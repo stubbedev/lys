@@ -139,11 +139,11 @@ func TestAFocusedLinkPastAPagesSideComesIntoView(t *testing.T) {
 	}
 }
 
-func TestAPageFitsItsDocumentToAtMostItsMeasureInItsMiddle(t *testing.T) {
-	for _, c := range []struct{ measure, width, x int }{{0, paneW, 0}, {200, 200, 50}, {400, paneW, 0}} {
+func TestAPageFitsItsDocumentToAtMostItsMeasureAtItsLeft(t *testing.T) {
+	for _, c := range []struct{ measure, width int }{{0, paneW}, {200, 200}, {400, paneW}} {
 		p := paged(t, &host{}, fittingDoc, c.measure)
-		if got := p.view.Bounds(); got.W != c.width || got.X != c.x {
-			t.Errorf("at a measure of %d the view lies at %+v, want %d px wide from %d", c.measure, got, c.width, c.x)
+		if got := p.view.Bounds(); got.W != paneW || got.X != 0 {
+			t.Errorf("at a measure of %d the view lies at %+v, want it over the pane, %d px wide", c.measure, got, paneW)
 		}
 		if got := p.view.Document().Viewport().Width; got != float64(c.width) {
 			t.Errorf("at a measure of %d the document is laid out for %v px, want %d", c.measure, got, c.width)

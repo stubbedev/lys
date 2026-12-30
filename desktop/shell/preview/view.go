@@ -542,7 +542,8 @@ func (v *View) guessedType() string {
 func (v *View) request() Request {
 	r := Request{Path: v.path, Memory: v.memory, Fit: image.Pt(2*v.boxes.image.X, 2*v.boxes.image.Y), Pages: v.cfg.Pages, Page: v.page}
 	if v.mail != nil && v.boxes.text.X > 0 {
-		r.Message = MessageLayout{Look: htmlwidget.LookOf(widget.Current(), v.cfg.Scale()), At: v.mail.doc.Viewport(v.boxes.text.X)}
+		theme := widget.Current()
+		r.Message = MessageLayout{Look: htmlwidget.LookOf(theme, theme.Bg, v.cfg.Scale()), At: v.mail.doc.Viewport(v.boxes.text.X)}
 	}
 	return r
 }

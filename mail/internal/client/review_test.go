@@ -216,9 +216,9 @@ func TestTheReaderHeadsALongMessageWholeAndCapsItsMeasure(t *testing.T) {
 						t.Errorf("%s is drawn flat, not as a button", name)
 					}
 				}
-				page, view, most := r.page.Bounds().W, r.view.Bounds().W, hs.c.cfg.Space(measure)
-				if want := min(page, most); view != want {
-					t.Errorf("the text runs %d wide in a %d pane, want %d", view, page, want)
+				page, text, most := r.page.Bounds().W, r.view.Document().Viewport().Width*hs.c.cfg.Scale, hs.c.cfg.Space(measure)
+				if want := min(page, most); text != float64(want) {
+					t.Errorf("the text runs %v wide in a %d pane, want %d", text, page, want)
 				}
 			})
 		})
