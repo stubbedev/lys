@@ -74,6 +74,7 @@ func onlineAccountsPage(*config.Config) pageSpec {
 			{"accounts.details", "settings-accounts-details", section},
 			{"accounts.remove", "settings-accounts-remove", section},
 		},
+		related: linksTo(pageLink{calendarPageID, "settings-link-calendar-detail"}, pageLink{contactsPageID, "settings-link-contacts-detail"}),
 	}
 }
 

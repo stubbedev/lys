@@ -162,7 +162,7 @@ func (p *notesPanel) show(held notesHeld) {
 	p.held = held
 	p.row.SetVisible(held.home != "")
 	p.row.SetTitle(filepath.Base(held.home))
-	p.row.SetDescription(xdg.CollapseHome(held.home, p.user))
+	p.row.SetDescription(p.k.homePath(held.home))
 	src := p.k.store.source(settingspage.NotesPath)
 	src.showOn(p.badge)
 	p.usual.show(src.reset)
@@ -181,11 +181,11 @@ func (p *notesPanel) choose(to string) {
 	t := locale.T()
 	called := t.Get("settings-notes-usual-folder")
 	if to != usualNotes {
-		called = xdg.CollapseHome(to, p.user)
+		called = p.k.homePath(to)
 	}
 	_, err := p.k.openDialog("move the notes", dialogSpec{
 		title:       t.Get("settings-notes-move-title"),
-		description: t.Get("settings-notes-move-description", i18n.Str("from", xdg.CollapseHome(p.held.home, p.user)), i18n.Str("to", called)),
+		description: t.Get("settings-notes-move-description", i18n.Str("from", p.k.homePath(p.held.home)), i18n.Str("to", called)),
 		actions:     []dialogAction{{label: t.Get("settings-notes-leave"), response: responseLeave, kind: actionPlain}},
 		apply:       t.Get("settings-notes-move-confirm"), applyIcon: symbolic.FolderOpen,
 		onResponse: func(r string) {

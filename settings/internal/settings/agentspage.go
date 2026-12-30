@@ -191,7 +191,6 @@ type agentProjects struct {
 	onBox
 	k       *kit
 	live    followed[agentsControl]
-	home    string
 	rows    *widget.ItemGroup
 	state   *cardState
 	outcome *inlineState
@@ -207,7 +206,6 @@ type agentProject struct {
 
 func newAgentProjects(k *kit) *agentProjects {
 	p := &agentProjects{k: k, rows: widget.NewItemGroup(), state: k.cardState(), outcome: k.inlineState(), opened: map[agentsapi.WorkspaceID]bool{}}
-	p.home, _ = k.host.env.Home()
 	p.root = rootBox{sectionStack(), owned{p}}
 	p.root.Append(p.outcome.widget(), false)
 	p.root.Append(newSection(k, "settings-section-agents-projects", p.rows), false)
@@ -277,7 +275,7 @@ func (p *agentProjects) projectRow(of agentProject) widget.Widget {
 	t, k := locale.T(), p.k
 	name := filepath.Base(of.Root)
 	card := widget.NewBox(widget.Column, 0, 0)
-	head := k.row(name, xdg.CollapseHome(of.Root, p.home))
+	head := k.row(name, k.homePath(of.Root))
 	head.SetMedia(k.icon(symbolic.Folder), widget.MediaTile)
 	parts := widget.NewBox(widget.Column, 0, 0)
 	parts.AddClass("online-account-parts")

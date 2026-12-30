@@ -114,6 +114,15 @@ func TestEveryCalendarSaysWhereItIsFrom(t *testing.T) {
 	}
 }
 
+func TestACalendarOfAFolderSaysWhichFromHomeOn(t *testing.T) {
+	k := testKit(t, "")
+	k.host.env = atHome
+	c := calendarapi.Calendar{Kind: calendarapi.Folder, Place: "/home/ada/Club", Holds: calendarapi.Holds{Events: true}}
+	if got := k.calendarPlace(c, nil); got != "~/Club" {
+		t.Errorf("it is from %q", got)
+	}
+}
+
 func TestNewEntriesGoOnlyToCalendarsThatTakeThem(t *testing.T) {
 	ctl := someCalendars()
 	p := calendarPanelOf(t, ctl)

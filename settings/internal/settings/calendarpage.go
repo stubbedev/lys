@@ -230,7 +230,7 @@ func (p *calendarPanel) show(calendars []calendarapi.Calendar, accounts []accoun
 		} else {
 			p.listed[i] = p.newRow()
 		}
-		p.listed[i].show(c, calendarPlace(c, accounts))
+		p.listed[i].show(c, p.k.calendarPlace(c, accounts))
 	}
 	if len(former) > 0 && slices.Equal(former, p.listed) {
 		return
@@ -273,7 +273,7 @@ func (r *calendarRow) show(c calendarapi.Calendar, place string) {
 }
 
 // calendarPlace is where a calendar is from.
-func calendarPlace(c calendarapi.Calendar, accounts []accountsapi.Account) string {
+func (k *kit) calendarPlace(c calendarapi.Calendar, accounts []accountsapi.Account) string {
 	t := locale.T()
 	var place string
 	switch c.Kind {
@@ -287,7 +287,7 @@ func calendarPlace(c calendarapi.Calendar, accounts []accountsapi.Account) strin
 			place = at.Host
 		}
 	case calendarapi.Folder:
-		place = c.Place
+		place = k.homePath(c.Place)
 	case calendarapi.Online:
 		place = accountCalled(accounts, c.Account)
 	}

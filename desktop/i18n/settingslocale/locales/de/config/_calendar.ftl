@@ -4,10 +4,10 @@ settings-calendar-show-work-hours = Außerhalb der Arbeitszeit abdunkeln
     .description = Frühe und späte Stunden treten in der Tages- und Wochenansicht zurück
 
 settings-calendar-work-hours = Arbeitszeit
-    .description = Wann dein Arbeitstag beginnt und endet; Treffen werden nur darin vorgeschlagen
+    .description = Wann Ihr Arbeitstag beginnt und endet; Treffen werden nur darin vorgeschlagen
 
 settings-calendar-second-time-zone = Zweite Zeitzone
-    .description = Die Stunden einer weiteren Zone neben deinen in der Tages- und Wochenansicht zeigen
+    .description = Die Stunden einer weiteren Zone neben Ihren in der Tages- und Wochenansicht zeigen
 
 settings-calendar-week-numbers = Wochennummern
     .description = Die Wochen in der Monatsansicht und den kleinen Monaten nummerieren

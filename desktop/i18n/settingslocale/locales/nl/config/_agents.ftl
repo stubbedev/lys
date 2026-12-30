@@ -32,10 +32,10 @@ enum-agent-approvals-edits = Vrij bewerken
 enum-agent-approvals-never = Nooit vragen
 
 settings-agents-search-provider = Zoekprovider
-    .description = Brave Search en Tavily hebben een API-sleutel nodig, SearXNG is van uzelf
+    .description = Brave Search en Tavily hebben een API-sleutel nodig, SearXNG is van jezelf
 
 settings-agents-search-url = Adres
-    .description = Waar uw SearXNG staat; het moet met JSON antwoorden
+    .description = Waar je SearXNG staat; het moet met JSON antwoorden
 
 enum-agent-search-provider-off = Uit
 enum-agent-search-provider-brave = Brave Search

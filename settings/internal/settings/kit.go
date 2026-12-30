@@ -335,3 +335,9 @@ func (k *kit) errorText(text string) *widget.Label {
 func (k *kit) note(text string, classes ...string) *widget.Label {
 	return wrapped(k.label(text, append(classes, css.Caption, css.DimLabel)...))
 }
+
+// homePath is how a path is shown: what is in the user's folder from ~ on.
+func (k *kit) homePath(path string) string {
+	home, _ := k.host.env.Home()
+	return xdg.CollapseHome(path, home)
+}

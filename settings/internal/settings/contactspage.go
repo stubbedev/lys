@@ -131,7 +131,7 @@ func (p *contactsPanel) show(books []contactsapi.Book, accounts []accountsapi.Ac
 	for i, b := range books {
 		r := p.listed[i]
 		r.row.SetTitle(b.Name)
-		r.row.SetDescription(bookPlace(b, accounts))
+		r.row.SetDescription(p.k.bookPlace(b, accounts))
 		r.radio.SetAccessibleName(b.Name)
 		r.radio.SetChecked(b.Usual)
 	}
@@ -157,14 +157,14 @@ func (p *contactsPanel) build(books []contactsapi.Book) {
 }
 
 // bookPlace is where an address book is kept.
-func bookPlace(b contactsapi.Book, accounts []accountsapi.Account) string {
+func (k *kit) bookPlace(b contactsapi.Book, accounts []accountsapi.Account) string {
 	switch b.Kind {
 	case contactsapi.Local:
 		return locale.T().Get("settings-kept-here")
 	case contactsapi.Online:
 		return accountCalled(accounts, b.Account)
 	default:
-		return b.Place
+		return k.homePath(b.Place)
 	}
 }
 

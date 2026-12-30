@@ -1,6 +1,7 @@
 package locale
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 	"unicode"
@@ -58,6 +59,38 @@ func TestEveryPlaceholderReadsAsWords(t *testing.T) {
 			if first, _ := utf8.DecodeRuneInString(text); unicode.IsLower(first) {
 				t.Errorf("%s: %s reads %q", lang, id, text)
 			}
+		}
+	}
+}
+
+// The pages of the apps and of what they share address the user the same way in
+// a language that has two.
+func TestThePagesOfTheAppsAddressTheUserInOneWay(t *testing.T) {
+	of := regexp.MustCompile(`^settings-(section-|link-)?(accounts|agents|calendar|contacts|notes)\b`)
+	for lang, other := range map[string]*regexp.Regexp{
+		"de": regexp.MustCompile(`(?i)(^|[^\pL])(du|dich|dir|dein\pL*)([^\pL]|$)`),
+		"es": regexp.MustCompile(`(?i)(^|[^\pL])usted([^\pL]|$)`),
+		"nl": regexp.MustCompile(`(^|[^\pL])([Uu]|[Uu]w|[Uu]zelf)([^\pL]|$)`),
+	} {
+		src, err := Assets().Source(lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		asked, id := 0, ""
+		for line := range strings.Lines(src) {
+			if key, _, ok := strings.Cut(line, " = "); ok && !strings.HasPrefix(line, " ") {
+				id = key
+			}
+			if !of.MatchString(id) {
+				continue
+			}
+			asked++
+			if _, text, ok := strings.Cut(line, " = "); ok && other.MatchString(text) {
+				t.Errorf("%s: %s reads %q", lang, id, strings.TrimSpace(text))
+			}
+		}
+		if asked == 0 {
+			t.Errorf("%s: no messages of these pages", lang)
 		}
 	}
 }

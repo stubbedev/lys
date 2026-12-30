@@ -60,6 +60,7 @@ func contactsPanelOf(t *testing.T, ctl *fakeContacts) *contactsPanel {
 	t.Helper()
 	k := testKit(t, "")
 	k.contacts = func() (contactsControl, error) { return ctl, nil }
+	k.host.env = atHome
 	return newContactsPanel(k)
 }
 
@@ -75,7 +76,7 @@ func (p *contactsPanel) usual() string {
 
 func TestOnlyAddressBooksThatTakeNewContactsAreOffered(t *testing.T) {
 	p := contactsPanelOf(t, someBooks())
-	want := []string{"Personal: " + worded("settings-kept-here"), "Colleagues: Work", "Club: /home/ada/Club"}
+	want := []string{"Personal: " + worded("settings-kept-here"), "Colleagues: Work", "Club: ~/Club"}
 	got := make([]string, len(p.listed))
 	for i, r := range p.listed {
 		got[i] = r.row.Title() + ": " + i18n.Unisolated(r.row.Description())
@@ -143,5 +144,6 @@ func TestTheAddressBookOfNewContactsIsFoundOnItsPage(t *testing.T) {
 func TestTheContactsPageMatchesItsGolden(t *testing.T) {
 	checkPageGolden(t, contactsPageID, func(k *kit) {
 		k.contacts = func() (contactsControl, error) { return someBooks(), nil }
+		k.host.env = atHome
 	})
 }

@@ -21887,6 +21887,7 @@
       "desktop/i18n/i18ntest"
     ],
     "testExternal": [
+      "regexp",
       "strings",
       "testing",
       "unicode",

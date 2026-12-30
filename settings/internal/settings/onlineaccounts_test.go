@@ -720,3 +720,13 @@ func TestTheStepsOfAddingAnAccountMatchTheirGoldens(t *testing.T) {
 		paintDialog(t, r, step("found"))
 	}
 }
+
+func TestAccountsLeadToThePagesOfWhatTheyHold(t *testing.T) {
+	var pages []string
+	for _, l := range partsIn[*pageLinkRow](laidOutPageOf(testKit(t, ""), onlineAccountsID, windowWidth).page) {
+		pages = append(pages, l.page)
+	}
+	if want := []string{calendarPageID, contactsPageID}; !slices.Equal(pages, want) {
+		t.Errorf("the page leads to %q, want %q", pages, want)
+	}
+}
