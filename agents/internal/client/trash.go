@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
+	"github.com/stubbedev/lys/agents/internal/desk"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/styling"
@@ -46,7 +47,7 @@ func (c *Client) readDeleted() {
 // showDeleted lists the deleted sessions, and leaves their place when there are
 // none.
 func (c *Client) showDeleted(deleted []agentsapi.DeletedSession) {
-	c.projects.deleted = deleted
+	c.projects.Deleted = deleted
 	c.trash = c.trash && len(deleted) > 0
 }
 
@@ -76,7 +77,7 @@ func newTrash(c *Client) *trash {
 // show lists the deleted sessions as they are now, or nothing.
 func (k *trash) show(on bool) {
 	k.root.SetVisible(on)
-	now := k.c.projects.deleted
+	now := k.c.projects.Deleted
 	if !on {
 		now = nil
 	}
@@ -88,19 +89,19 @@ func (k *trash) show(on bool) {
 	c, t := k.c, locale.T()
 	for _, d := range now {
 		text := widget.NewBox(widget.Column, 0, 0)
-		title := c.label(styling.Body, titleOf(d.Session))
+		title := c.label(styling.Body, desk.Title(d.Session))
 		title.SetEllipsize(widget.EllipsizeEnd)
 		text.Append(title, false)
 		when := shelllocale.Desktop().Recent(d.Deleted.In(c.cfg.Zone), c.cfg.now())
 		project := ""
-		if in := c.projects.of(d.Session.Workspace); in != nil {
-			project = c.projects.name(in)
+		if in := c.projects.Of(d.Session.Workspace); in != nil {
+			project = c.projects.Name(in)
 		}
 		about := c.label(styling.Caption, t.Get("agents-trash-when", i18n.Str("project", project), i18n.Str("time", when)), css.Caption, css.DimLabel)
 		about.SetEllipsize(widget.EllipsizeEnd)
 		text.Append(about, false)
 		back := c.button(t.Get("agents-bring-back"), func() { c.bringBack(d.Session) }, css.Secondary, css.Small)
-		back.SetAccessibleName(t.Get("agents-bring-back") + ": " + titleOf(d.Session))
+		back.SetAccessibleName(t.Get("agents-bring-back") + ": " + desk.Title(d.Session))
 		if k.first == nil {
 			k.first = back
 		}
@@ -128,5 +129,5 @@ func (c *Client) deletion(id agentsapi.SessionID) reversal {
 
 func (c *Client) bringBack(s agentsapi.Session) {
 	r := c.deletion(s.ID)
-	c.change(locale.T().Get("agents-brought-back", i18n.Str("session", titleOf(s))), reversal{again: r.back, back: r.again})
+	c.change(locale.T().Get("agents-brought-back", i18n.Str("session", desk.Title(s))), reversal{again: r.back, back: r.again})
 }

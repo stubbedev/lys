@@ -268,7 +268,7 @@ func (o *offers) read(mark string) {
 		readOffers(o, agentsapi.CommandOfServer, func(ctx context.Context) ([]agentsapi.Command, error) { return service.Prompts(ctx, session.ID) }, &o.prompts)
 		return
 	}
-	in := o.w.c.projects.of(session.Workspace)
+	in := o.w.c.projects.Of(session.Workspace)
 	if in == nil {
 		return
 	}

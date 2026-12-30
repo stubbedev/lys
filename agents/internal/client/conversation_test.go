@@ -238,7 +238,7 @@ func tooltip() (before, after string) {
 
 // talk is a session with one of everything in it.
 func talk(s *served) {
-	desk(s)
+	keptBusy(s)
 	chart := image.NewNRGBA(image.Rect(0, 0, 360, 120))
 	for x := range 360 {
 		for y := 119; y > 119-(x/40+1)*12; y-- {

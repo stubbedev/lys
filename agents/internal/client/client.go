@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
+	"github.com/stubbedev/lys/agents/internal/desk"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
 	"github.com/stubbedev/lys/desktop/shell/offloop"
 	"github.com/stubbedev/lys/desktop/shell/panes"
@@ -26,6 +27,11 @@ import (
 )
 
 const (
+	// foundSessions is how many sessions a search shows, and moreSessions how
+	// many more a project does each time it is asked to.
+	foundSessions = 100
+	moreSessions  = 20
+
 	// callTimeout is how long the service may take for an answer.
 	callTimeout = 30 * time.Second
 	// The service is asked again so long after it was lost, twice as long each
@@ -113,7 +119,7 @@ type Client struct {
 	panes      *panes.Panes
 	keymap     keymap.Map[*Client]
 	remembered *remember.Keeper[Remembered]
-	projects   projects
+	projects   desk.Projects
 	history    undone.History[reversal]
 	// read is that the projects were, and lost why the service does not answer.
 	read bool
@@ -209,7 +215,7 @@ func (c *Client) follow() {
 			alive()
 			after = now.Cursor
 			host.Invoke(func() {
-				c.projects.activity = now
+				c.projects.Activity = now
 				c.reread()
 			})
 			return nil
@@ -217,10 +223,10 @@ func (c *Client) follow() {
 			alive()
 			after = e.Cursor
 			host.Invoke(func() {
-				if c.projects.moves(e) {
+				if c.projects.Moves(e) {
 					c.readDeleted()
 				}
-				if !c.projects.apply(e) {
+				if !c.projects.Apply(e) {
 					c.reread()
 				}
 				if w, ok := e.What.(agentsapi.WorkspaceChanged); ok {
@@ -291,7 +297,7 @@ func (c *Client) reread() {
 		if err != nil {
 			return listing{}, err
 		}
-		sessions, err := service.Sessions(ctx, agentsapi.ListSessions{Limit: readSessions})
+		sessions, err := service.Sessions(ctx, agentsapi.ListSessions{Limit: desk.ReadSessions})
 		if err != nil {
 			return listing{}, err
 		}
@@ -304,7 +310,7 @@ func (c *Client) reread() {
 			return
 		}
 		c.read = true
-		c.projects.become(l.workspaces, l.sessions, len(l.sessions) < readSessions)
+		c.projects.Become(l.workspaces, l.sessions, len(l.sessions) < desk.ReadSessions)
 		c.showDeleted(l.deleted)
 		c.refresh()
 		if c.again {
@@ -367,11 +373,11 @@ func (c *Client) Find(prefix agentsapi.SessionID) {
 
 // current is the project that is worked in: that of the session that is
 // shown, else the one that was last, nil without any.
-func (c *Client) current() *project {
-	if s, ok := c.projects.session(c.open()); ok {
-		return c.projects.of(s.Workspace)
+func (c *Client) current() *desk.Project {
+	if s, ok := c.projects.Session(c.open()); ok {
+		return c.projects.Of(s.Workspace)
 	}
-	return c.projects.latest()
+	return c.projects.Latest()
 }
 
 // Begin begins a session in the project that is worked in, or in one that is
@@ -389,9 +395,9 @@ func (c *Client) Begin() {
 // begin begins a session in a project. One that nothing was said in yet does
 // for it.
 func (c *Client) begin(in agentsapi.WorkspaceID) {
-	if p := c.projects.of(in); p != nil {
-		for _, s := range p.sessions {
-			if blank(s) && c.projects.activity.Of(s) == agentsapi.StateIdle {
+	if p := c.projects.Of(in); p != nil {
+		for _, s := range p.Sessions {
+			if desk.Blank(s) && c.projects.Activity.Of(s) == agentsapi.StateIdle {
 				c.turnTo(s.ID)
 				return
 			}
@@ -405,7 +411,7 @@ func (c *Client) begin(in agentsapi.WorkspaceID) {
 			c.failed(whyNotBegun(err), err, func() { c.begin(in) })
 			return
 		}
-		c.projects.put(s)
+		c.projects.Put(s)
 		c.side.clearSearch()
 		c.side.refresh()
 		c.turnTo(s.ID)
@@ -435,8 +441,8 @@ func (c *Client) OpenProject(root string) {
 		}
 		c.read = false
 		c.whenRead(func() {
-			if p := c.projects.of(w.ID); p != nil && len(p.sessions) > 0 {
-				c.turnTo(p.sessions[0].ID)
+			if p := c.projects.Of(w.ID); p != nil && len(p.Sessions) > 0 {
+				c.turnTo(p.Sessions[0].ID)
 				return
 			}
 			c.begin(w.ID)
@@ -461,16 +467,16 @@ func whyNoProject(err error) string {
 
 // more lists more sessions of a project.
 func (c *Client) more(in agentsapi.WorkspaceID) {
-	p := c.projects.of(in)
+	p := c.projects.Of(in)
 	if p == nil {
 		return
 	}
-	p.shows += moreSessions
-	if !p.more || len(p.sessions) >= p.shows {
+	p.Shows += moreSessions
+	if !p.More || len(p.Sessions) >= p.Shows {
 		c.side.refresh()
 		return
 	}
-	req := agentsapi.ListSessions{Workspace: in, Limit: p.shows}
+	req := agentsapi.ListSessions{Workspace: in, Limit: p.Shows}
 	ask(c, func(ctx context.Context) ([]agentsapi.Session, error) {
 		return c.cfg.Service.Sessions(ctx, req)
 	}, func(sessions []agentsapi.Session, err error) {
@@ -478,8 +484,8 @@ func (c *Client) more(in agentsapi.WorkspaceID) {
 			c.failed("agents-read-failed", err, func() { c.more(in) })
 			return
 		}
-		if p := c.projects.of(in); p != nil {
-			p.sessions, p.more = sessions, len(sessions) == req.Limit
+		if p := c.projects.Of(in); p != nil {
+			p.Sessions, p.More = sessions, len(sessions) == req.Limit
 			c.side.refresh()
 		}
 	})

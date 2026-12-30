@@ -27,6 +27,7 @@ agents-try-again = Try Again
 agents-undo = Undo
 agents-cancel = Cancel
 agents-close = Close
+agents-open = Open
 agents-shortcuts = Keyboard Shortcuts
 agents-keys-sessions = Sessions
 agents-keys-window = Window

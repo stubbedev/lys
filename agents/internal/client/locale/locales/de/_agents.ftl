@@ -27,6 +27,7 @@ agents-try-again = Erneut versuchen
 agents-undo = Rückgängig
 agents-cancel = Abbrechen
 agents-close = Schließen
+agents-open = Öffnen
 agents-shortcuts = Tastenkürzel
 agents-keys-sessions = Sitzungen
 agents-keys-window = Fenster

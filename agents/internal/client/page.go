@@ -3,6 +3,7 @@ package client
 import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
+	"github.com/stubbedev/lys/agents/internal/desk"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
@@ -129,7 +130,7 @@ func (p *page) show(id agentsapi.SessionID) {
 // session is the session that is shown. It may be older than those that the
 // sidebar lists.
 func (p *page) session() (agentsapi.Session, bool) {
-	if s, ok := p.c.projects.session(p.c.open()); ok {
+	if s, ok := p.c.projects.Session(p.c.open()); ok {
 		return s, true
 	}
 	if shown := p.talk.shown; shown != nil {
@@ -144,9 +145,9 @@ func (p *page) refresh() {
 	s, ok := p.session()
 	title, project := "", ""
 	if ok {
-		title = titleOf(s)
-		if in := projects.of(s.Workspace); in != nil {
-			project = projects.name(in)
+		title = desk.Title(s)
+		if in := projects.Of(s.Workspace); in != nil {
+			project = projects.Name(in)
 		}
 	}
 	if p.c.trash {
@@ -180,7 +181,7 @@ func (p *page) refresh() {
 	switch {
 	case p.c.open() != "" || p.c.trash || !p.c.read:
 		p.say(pageSaysNothing)
-	case len(projects.all) == 0:
+	case len(projects.All) == 0:
 		p.say(pageSaysNoProjects)
 	default:
 		p.say(pageSaysNoSession)

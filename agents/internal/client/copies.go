@@ -27,15 +27,15 @@ func (c *Client) worksIn(s agentsapi.Session) string {
 	if s.Worktree != nil {
 		return s.Worktree.Root
 	}
-	if in := c.projects.of(s.Workspace); in != nil {
+	if in := c.projects.Of(s.Workspace); in != nil {
 		return in.Root
 	}
 	return ""
 }
 
 func (c *Client) projectName(s agentsapi.Session) string {
-	if in := c.projects.of(s.Workspace); in != nil {
-		return c.projects.name(in)
+	if in := c.projects.Of(s.Workspace); in != nil {
+		return c.projects.Name(in)
 	}
 	return ""
 }

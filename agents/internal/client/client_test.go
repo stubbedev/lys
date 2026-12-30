@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/internal/desk"
 	"github.com/stubbedev/lys/lib/xkb"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
@@ -71,7 +72,7 @@ func TestOnlyTheLatestSessionsOfAProjectShowAtFirst(t *testing.T) {
 		}
 	}, setup{})
 	hs.lists("lys: | Task 0 | Task 1 | Task 2 | Task 3 | Task 4 | Show more")
-	for _, want := range []int{shownSessions + moreSessions + 1, sessions} {
+	for _, want := range []int{desk.ShownSessions + moreSessions + 1, sessions} {
 		hs.Do(func() { hs.c.side.activate(hs.c.side.Rows()[len(hs.c.side.Rows())-1].Key) })
 		if got := strings.Count(hs.side(), "|"); got != want {
 			t.Errorf("%d rows, want %d", got, want)
@@ -352,7 +353,7 @@ func TestAProjectTrustedElsewhereIsFollowed(t *testing.T) {
 		if _, err := hs.service.TrustWorkspace(t.Context(), req); err != nil {
 			t.Fatal(err)
 		}
-		hs.until("the line to follow", func() bool { return line.root.Visible() != trusted && hs.c.projects.of(line.of).Trusted == trusted })
+		hs.until("the line to follow", func() bool { return line.root.Visible() != trusted && hs.c.projects.Of(line.of).Trusted == trusted })
 	}
 }
 

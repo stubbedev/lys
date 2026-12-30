@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
+	"github.com/stubbedev/lys/agents/internal/desk"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -82,17 +83,17 @@ func (f *fresh) show(on bool) {
 // refresh tells of the project of the session s, and of the sessions there are
 // now.
 func (f *fresh) refresh(s agentsapi.Session) {
-	in := f.c.projects.of(s.Workspace)
+	in := f.c.projects.Of(s.Workspace)
 	if in == nil {
 		return
 	}
-	t, name := locale.T(), f.c.projects.name(in)
+	t, name := locale.T(), f.c.projects.Name(in)
 	f.asks.SetText(t.Get("agents-new-ask", i18n.Str("project", name)))
 	f.name.SetText(name)
 	f.project.SetAccessibleName(t.Get("agents-new-project", i18n.Str("project", name)))
 	f.project.SetTooltip(in.Root)
 	f.place.refresh(s, name)
-	latest := f.c.projects.recent(s.ID, recentSessions)
+	latest := f.c.projects.Recent(s.ID, recentSessions)
 	if slices.EqualFunc(latest, f.listed, func(a, b agentsapi.Session) bool {
 		return a.ID == b.ID && a.Title == b.Title && a.Updated.Equal(b.Updated)
 	}) {
@@ -114,11 +115,11 @@ func (f *fresh) refresh(s agentsapi.Session) {
 func (f *fresh) row(one agentsapi.Session) widget.Widget {
 	c := f.c
 	project := ""
-	if in := c.projects.of(one.Workspace); in != nil {
-		project = c.projects.name(in)
+	if in := c.projects.Of(one.Workspace); in != nil {
+		project = c.projects.Name(in)
 	}
 	when := shelllocale.Desktop().RecentShort(one.Updated.In(c.cfg.Zone), c.cfg.now())
-	title := c.label(styling.Body, titleOf(one))
+	title := c.label(styling.Body, desk.Title(one))
 	title.SetEllipsize(widget.EllipsizeEnd)
 	line := widget.NewBox(widget.Row, c.cfg.Space(tokens.SpaceMD), 0)
 	line.AppendAligned(title, true, widget.AlignCenter)
@@ -126,7 +127,7 @@ func (f *fresh) row(one agentsapi.Session) widget.Widget {
 	line.AppendAligned(c.label(styling.Caption, when, css.Caption, css.DimLabel, css.Numeric), false, widget.AlignCenter)
 	b := widget.NewButton(line, 0, 0)
 	b.AddClass("agents-place", css.Ghost)
-	b.SetAccessibleName(titleOf(one) + ", " + project + ", " + when)
+	b.SetAccessibleName(desk.Title(one) + ", " + project + ", " + when)
 	b.OnClick = func() { c.turnTo(one.ID) }
 	return b
 }
@@ -134,8 +135,8 @@ func (f *fresh) row(one agentsapi.Session) widget.Widget {
 // projects are those to begin in instead, with what is written going along.
 func (f *fresh) projects() []widget.MenuItem {
 	var items []widget.MenuItem
-	for _, p := range f.c.projects.all {
-		items = append(items, widget.MenuItem{Label: f.c.projects.name(p), OnClick: func() {
+	for _, p := range f.c.projects.All {
+		items = append(items, widget.MenuItem{Label: f.c.projects.Name(p), OnClick: func() {
 			f.c.page.talk.composer.moves = true
 			f.c.begin(p.ID)
 		}})
@@ -146,12 +147,12 @@ func (f *fresh) projects() []widget.MenuItem {
 // projectList is buttons that begin a session in the projects there are, those
 // worked in last first; nil without any.
 func (c *Client) projectList() widget.Widget {
-	if len(c.projects.all) == 0 {
+	if len(c.projects.All) == 0 {
 		return nil
 	}
 	list := widget.NewBox(widget.Column, 0, 0)
-	for _, p := range c.projects.latestFirst(offeredProjects) {
-		name := c.projects.name(p)
+	for _, p := range c.projects.LatestFirst(offeredProjects) {
+		name := c.projects.Name(p)
 		line := widget.NewBox(widget.Row, c.cfg.Space(tokens.SpaceSM), 0)
 		line.AppendAligned(c.cfg.Icon(symbolic.Folder), false, widget.AlignCenter)
 		line.AppendAligned(c.label(styling.Body, name), true, widget.AlignCenter)

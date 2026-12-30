@@ -112,7 +112,7 @@ type taken struct {
 func (w *composer) addPaths(paths []string) {
 	root := ""
 	if w.shown != nil {
-		if in := w.c.projects.of(w.shown.Session.Workspace); in != nil {
+		if in := w.c.projects.Of(w.shown.Session.Workspace); in != nil {
 			root = in.Root
 		}
 	}

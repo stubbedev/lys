@@ -428,6 +428,7 @@
     "external": [
       "cmp",
       "context",
+      "encoding/base64",
       "encoding/json",
       "errors",
       "fmt",
@@ -742,6 +743,7 @@
       "agents/agentsock",
       "agents/internal/client/clientbus",
       "agents/internal/client/locale",
+      "agents/internal/desk",
       "desktop/appcli",
       "desktop/config",
       "desktop/htmlview",
@@ -856,6 +858,19 @@
     ],
     "embeds": [
       "agents/internal/client/locale/locales"
+    ]
+  },
+  "agents/internal/desk": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/internal/client/locale"
+    ],
+    "external": [
+      "cmp",
+      "path/filepath",
+      "slices",
+      "strings",
+      "unicode"
     ]
   },
   "agents/internal/locale": {
@@ -1188,6 +1203,7 @@
       "mcp"
     ],
     "testExternal": [
+      "bytes",
       "math/rand/v2",
       "os/exec",
       "reflect",

@@ -27,6 +27,7 @@ agents-try-again = Tentar de novo
 agents-undo = Anular
 agents-cancel = Cancelar
 agents-close = Fechar
+agents-open = Abrir
 agents-shortcuts = Atalhos de teclado
 agents-keys-sessions = Sessões
 agents-keys-window = Janela

@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
+	"github.com/stubbedev/lys/agents/internal/desk"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -224,11 +225,11 @@ func (f *searchField) InterceptKey(_ widget.Widget, a widget.KeyAction, _ widget
 // head is the heading of a project, which folds it, with a button for a session
 // in it.
 func (s *sidebar) head(first rowKey, line *widget.Box) widget.Widget {
-	p := s.c.projects.of(first.project)
+	p := s.c.projects.Of(first.project)
 	if p == nil {
 		return line
 	}
-	name, folded, icon := s.c.projects.name(p), s.c.folded(p.ID), symbolic.FolderOpen
+	name, folded, icon := s.c.projects.Name(p), s.c.folded(p.ID), symbolic.FolderOpen
 	if folded {
 		icon = symbolic.Folder
 	}
@@ -254,20 +255,13 @@ func (s *sidebar) head(first rowKey, line *widget.Box) widget.Widget {
 	return over
 }
 
-func titleOf(s agentsapi.Session) string {
-	if s.Title == "" {
-		return locale.T().Get("agents-untitled")
-	}
-	return s.Title
-}
-
-func (s *sidebar) sessionRow(in *project, one agentsapi.Session) sideRow {
+func (s *sidebar) sessionRow(in *desk.Project, one agentsapi.Session) sideRow {
 	projects := &s.c.projects
 	r := sideRow{
-		Key: rowKey{kind: rowSession, project: in.ID, session: one.ID}, Heading: projects.name(in), Title: titleOf(one),
-		Under: true, Edits: one.ID == s.renaming, Acts: true, Said: projects.name(in),
+		Key: rowKey{kind: rowSession, project: in.ID, session: one.ID}, Heading: projects.Name(in), Title: desk.Title(one),
+		Under: true, Edits: one.ID == s.renaming, Acts: true, Said: projects.Name(in),
 	}
-	if look, ok := stateLooks[projects.activity.Of(one)]; ok {
+	if look, ok := stateLooks[projects.Activity.Of(one)]; ok {
 		r.Why, r.Sign, r.Mark = locale.T().Get(look.message), look.sign, look.mark
 	} else {
 		r.Count = shelllocale.Desktop().RecentShort(one.Updated.In(s.c.cfg.Zone), s.c.cfg.now())
@@ -277,16 +271,16 @@ func (s *sidebar) sessionRow(in *project, one agentsapi.Session) sideRow {
 }
 
 // deedRow is a row that does something about a project.
-func (s *sidebar) deedRow(in *project, kind rowKind, title string) sideRow {
-	name := s.c.projects.name(in)
+func (s *sidebar) deedRow(in *desk.Project, kind rowKind, title string) sideRow {
+	name := s.c.projects.Name(in)
 	return sideRow{Key: rowKey{kind: kind, project: in.ID}, Heading: name, Said: name, Title: title, Quiet: true, Under: true}
 }
 
 // foldedRow stands for the sessions of a project, with what asks most to be
 // looked at in them.
-func (s *sidebar) foldedRow(in *project) sideRow {
-	r := s.deedRow(in, rowFolded, locale.T().Get("agents-folded", i18n.Int("count", int64(len(in.sessions)))))
-	if look, ok := stateLooks[s.c.projects.state(in)]; ok {
+func (s *sidebar) foldedRow(in *desk.Project) sideRow {
+	r := s.deedRow(in, rowFolded, locale.T().Get("agents-folded", i18n.Int("count", int64(len(in.Sessions)))))
+	if look, ok := stateLooks[s.c.projects.State(in)]; ok {
 		r.Why, r.Sign, r.Mark = locale.T().Get(look.message), look.sign, look.mark
 	}
 	return r
@@ -296,12 +290,12 @@ func (s *sidebar) wanted() []sideRow {
 	projects := &s.c.projects
 	var rows []sideRow
 	if s.words != "" {
-		for _, p := range projects.all {
+		for _, p := range projects.All {
 			for _, one := range s.found {
 				if one.Workspace != p.ID {
 					continue
 				}
-				if now, ok := projects.session(one.ID); ok {
+				if now, ok := projects.Session(one.ID); ok {
 					one = now
 				}
 				rows = append(rows, s.sessionRow(p, one))
@@ -309,22 +303,22 @@ func (s *sidebar) wanted() []sideRow {
 		}
 		return rows
 	}
-	for _, p := range projects.all {
+	for _, p := range projects.All {
 		if s.c.folded(p.ID) {
 			rows = append(rows, s.foldedRow(p))
 			continue
 		}
-		for _, one := range p.listed() {
+		for _, one := range p.Listed() {
 			rows = append(rows, s.sessionRow(p, one))
 		}
 		switch {
-		case len(p.sessions) == 0 && !p.more:
+		case len(p.Sessions) == 0 && !p.More:
 			rows = append(rows, s.deedRow(p, rowBegin, locale.T().Get("agents-first")))
-		case p.unlisted():
+		case p.Unlisted():
 			rows = append(rows, s.deedRow(p, rowMore, locale.T().Get("agents-more")))
 		}
 	}
-	if n := len(projects.deleted); n > 0 {
+	if n := len(projects.Deleted); n > 0 {
 		rows = append(rows, sideRow{Key: trashKey, Icon: symbolic.Delete, Title: locale.T().Get(trashMessage), Count: locale.T().Integer(int64(n))})
 	}
 	return rows
@@ -365,7 +359,7 @@ func (s *sidebar) mark() {
 		s.Mark(r.Key)
 		return
 	}
-	if one, ok := s.c.projects.session(s.c.open()); !ok || !s.Mark(rowKey{kind: rowFolded, project: one.Workspace}) {
+	if one, ok := s.c.projects.Session(s.c.open()); !ok || !s.Mark(rowKey{kind: rowFolded, project: one.Workspace}) {
 		s.Unmark()
 	}
 }

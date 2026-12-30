@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
+	"github.com/stubbedev/lys/agents/internal/desk"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -131,13 +132,13 @@ func (h *choice) approve(to agentsapi.Approvals) {
 // warn says what it means that a session never asks, and does it once the user
 // says so.
 func (c *Client) warn(in agentsapi.WorkspaceID, at widget.Boundser, do func()) {
-	of := c.projects.of(in)
+	of := c.projects.Of(in)
 	if of == nil {
 		return
 	}
 	t := locale.T()
 	card := c.card(t.Get("agents-never-ask"))
-	card.Append(c.paragraph(styling.Body, t.Get("agents-never-ask-means", i18n.Str("project", c.projects.name(of)))), false)
+	card.Append(c.paragraph(styling.Body, t.Get("agents-never-ask-means", i18n.Str("project", c.projects.Name(of)))), false)
 	card.Append(c.paragraph(styling.Caption, t.Get("agents-never-ask-ends"), css.Caption, css.DimLabel), false)
 	cancel := c.button(t.Get("agents-cancel"), func() { c.closeCard() }, css.Secondary)
 	card.Append(c.buttons(c.button(t.Get("agents-approvals-all"), func() {
@@ -192,7 +193,7 @@ func (h *choice) lay() {
 	}
 	rows = make([]widget.DropdownRow, len(h.efforts))
 	for i, e := range h.efforts {
-		rows[i] = widget.DropdownRow{Label: t.Get(effortMessages[e]), Detail: t.Get(effortMessages[e] + "-detail")}
+		rows[i] = widget.DropdownRow{Label: t.Get(desk.EffortMessages[e]), Detail: t.Get(desk.EffortMessages[e] + "-detail")}
 		if h.bareEffort {
 			rows[i].Leading = widget.NewDropdownIcon("effort", func() widget.Widget { return h.w.c.cfg.Icon(symbolic.Lightbulb) })
 		}
@@ -203,15 +204,15 @@ func (h *choice) lay() {
 }
 
 type approvalChoice struct {
-	of            agentsapi.Approvals
-	message, icon string
+	of   agentsapi.Approvals
+	icon string
 }
 
 // approvalChoices are when a session may ask, the most careful first.
 var approvalChoices = []approvalChoice{
-	{agentsapi.ApproveByRules, "agents-approvals-rules", symbolic.ShieldCheck},
-	{agentsapi.ApproveEdits, "agents-approvals-edits", symbolic.Pencil},
-	{agentsapi.ApproveAll, "agents-approvals-all", symbolic.Shield},
+	{agentsapi.ApproveByRules, symbolic.ShieldCheck},
+	{agentsapi.ApproveEdits, symbolic.Pencil},
+	{agentsapi.ApproveAll, symbolic.Shield},
 }
 
 func approvalRows(m widgets.Metrics) []widget.DropdownRow {
@@ -219,20 +220,9 @@ func approvalRows(m widgets.Metrics) []widget.DropdownRow {
 	rows := make([]widget.DropdownRow, len(approvalChoices))
 	for i, c := range approvalChoices {
 		rows[i] = widget.DropdownRow{
-			Label: t.Get(c.message), Detail: t.Get(c.message + "-detail"),
+			Label: t.Get(desk.ApprovalMessages[c.of]), Detail: t.Get(desk.ApprovalMessages[c.of] + "-detail"),
 			Leading: widget.NewDropdownIcon("approvals", func() widget.Widget { return m.Icon(c.icon) }),
 		}
 	}
 	return rows
-}
-
-var effortMessages = map[agentsapi.Effort]string{
-	agentsapi.EffortDefault: "agents-effort-default",
-	agentsapi.EffortNone:    "agents-effort-none",
-	agentsapi.EffortMinimal: "agents-effort-minimal",
-	agentsapi.EffortLow:     "agents-effort-low",
-	agentsapi.EffortMedium:  "agents-effort-medium",
-	agentsapi.EffortHigh:    "agents-effort-high",
-	agentsapi.EffortXHigh:   "agents-effort-xhigh",
-	agentsapi.EffortMax:     "agents-effort-max",
 }

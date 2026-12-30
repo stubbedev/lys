@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
+	"github.com/stubbedev/lys/agents/internal/desk"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/attach"
@@ -230,8 +231,8 @@ func (w *composer) invite() {
 	}
 	t := locale.T()
 	text := t.Get("agents-field-goes-on")
-	if in := w.c.projects.of(w.shown.Session.Workspace); in != nil && untouched(w.shown) {
-		text = t.Get("agents-field-new", i18n.Str("project", w.c.projects.name(in)))
+	if in := w.c.projects.Of(w.shown.Session.Workspace); in != nil && desk.Untouched(w.shown) {
+		text = t.Get("agents-field-new", i18n.Str("project", w.c.projects.Name(in)))
 	}
 	w.field.SetPlaceholder(text)
 }

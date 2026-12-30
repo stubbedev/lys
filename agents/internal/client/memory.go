@@ -23,5 +23,5 @@ type Remembered struct {
 
 // stillThere are those of projects that there still are.
 func (c *Client) stillThere(projects []agentsapi.WorkspaceID) []agentsapi.WorkspaceID {
-	return slices.DeleteFunc(slices.Clone(projects), func(id agentsapi.WorkspaceID) bool { return c.projects.of(id) == nil })
+	return slices.DeleteFunc(slices.Clone(projects), func(id agentsapi.WorkspaceID) bool { return c.projects.Of(id) == nil })
 }

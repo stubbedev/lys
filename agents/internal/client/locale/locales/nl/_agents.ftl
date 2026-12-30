@@ -27,6 +27,7 @@ agents-try-again = Opnieuw proberen
 agents-undo = Ongedaan maken
 agents-cancel = Annuleren
 agents-close = Sluiten
+agents-open = Openen
 agents-shortcuts = Sneltoetsen
 agents-keys-sessions = Sessies
 agents-keys-window = Venster

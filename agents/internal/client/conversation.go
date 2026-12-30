@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
+	"github.com/stubbedev/lys/agents/internal/desk"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/attach"
 	"github.com/stubbedev/lys/desktop/shell/transcript"
@@ -378,7 +379,7 @@ func (v *conversation) show(id agentsapi.SessionID) {
 // lay has the conversation show, or what a new session begins with while
 // nothing was said in it.
 func (v *conversation) lay() {
-	begins := v.shown != nil && untouched(v.shown)
+	begins := v.shown != nil && desk.Untouched(v.shown)
 	v.reading.SetVisible(!begins)
 	v.fresh.show(begins)
 }

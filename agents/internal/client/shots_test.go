@@ -33,8 +33,8 @@ var goldens = windowtest.Goldens{
 	"command-dark-1120": true, "change-light-1120": true, "form-light-480": true, "write-light-1120": true,
 }
 
-// desk is that of someone who has agents at work.
-func desk(s *served) {
+// keptBusy is the service of someone who has agents at work.
+func keptBusy(s *served) {
 	s.has(home("dotfiles"), "d1", "Sort the shell aliases", 400*time.Hour)
 	s.has(home("work/site"), "w1", "Colors of the new header", 3*time.Hour)
 	s.has(home("work/site"), "w2", "Why the images load twice", 26*time.Hour)

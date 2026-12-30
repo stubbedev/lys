@@ -7,6 +7,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
+	"github.com/stubbedev/lys/agents/internal/desk"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
@@ -121,14 +122,14 @@ func (c *Client) review(in agentsapi.WorkspaceID, at widget.Boundser) {
 			c.failed("agents-review-failed", err, func() { c.review(in, at) })
 			return
 		}
-		if of := c.projects.of(in); of != nil {
+		if of := c.projects.Of(in); of != nil {
 			c.popover(at, c.reviewCard(of, b, at), nil)
 		}
 	})
 }
 
-func (c *Client) reviewCard(of *project, b agentsapi.Brings, at widget.Boundser) *widget.Box {
-	t, name := locale.T(), i18n.Str("project", c.projects.name(of))
+func (c *Client) reviewCard(of *desk.Project, b agentsapi.Brings, at widget.Boundser) *widget.Box {
+	t, name := locale.T(), i18n.Str("project", c.projects.Name(of))
 	heading := "agents-trust-ask"
 	if b.Trusted {
 		heading = "agents-trusted"
@@ -156,7 +157,7 @@ func (c *Client) reviewCard(of *project, b agentsapi.Brings, at widget.Boundser)
 	return card
 }
 
-func (c *Client) broughtList(of *project, things []agentsapi.Brought) *widget.Box {
+func (c *Client) broughtList(of *desk.Project, things []agentsapi.Brought) *widget.Box {
 	t := locale.T()
 	list := widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceMD), 0)
 	for _, m := range broughtMessages {
@@ -216,11 +217,11 @@ func (c *Client) allowsOtherwise(in agentsapi.WorkspaceID) {
 
 // trust trusts a project as it was shown. One that changed since is shown
 // again.
-func (c *Client) trust(of *project, reviewed string, at widget.Boundser) {
+func (c *Client) trust(of *desk.Project, reviewed string, at widget.Boundser) {
 	c.closeCard()
 	r := reversal{again: c.trusts(of.ID, reviewed), back: c.distrusts(of.ID)}
 	c.make(r.again, func() {
-		c.history.Add(locale.T().Get("agents-trusts", i18n.Str("project", c.projects.name(of))), r)
+		c.history.Add(locale.T().Get("agents-trusts", i18n.Str("project", c.projects.Name(of))), r)
 	}, func(err error) {
 		message := "agents-change-failed"
 		if errors.Is(err, agentsapi.ErrInvalid) {
@@ -230,9 +231,9 @@ func (c *Client) trust(of *project, reviewed string, at widget.Boundser) {
 	})
 }
 
-func (c *Client) distrust(of *project, reviewed string) {
+func (c *Client) distrust(of *desk.Project, reviewed string) {
 	c.closeCard()
-	c.change(locale.T().Get("agents-trusts-not", i18n.Str("project", c.projects.name(of))), reversal{again: c.distrusts(of.ID), back: c.trusts(of.ID, reviewed)})
+	c.change(locale.T().Get("agents-trusts-not", i18n.Str("project", c.projects.Name(of))), reversal{again: c.distrusts(of.ID), back: c.trusts(of.ID, reviewed)})
 }
 
 // decline has the line over the field stay away until the project brings
@@ -242,7 +243,7 @@ func (c *Client) decline(of agentsapi.WorkspaceID, digest string) {
 	c.remembered.Change(func(r *Remembered) {
 		declined := map[agentsapi.WorkspaceID]string{of: digest}
 		for id, d := range r.Declined {
-			if id != of && c.projects.of(id) != nil {
+			if id != of && c.projects.Of(id) != nil {
 				declined[id] = d
 			}
 		}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
+	"github.com/stubbedev/lys/agents/internal/desk"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/ui/widget"
@@ -48,7 +49,7 @@ func (c *Client) deleteOpen() {
 	if c.side.step(1); c.open() == s.ID {
 		c.side.step(-1)
 	}
-	c.change(locale.T().Get("agents-deleted", i18n.Str("session", titleOf(s))), c.deletion(s.ID))
+	c.change(locale.T().Get("agents-deleted", i18n.Str("session", desk.Title(s))), c.deletion(s.ID))
 }
 
 // rename has the title of the session that is shown written in the list.
@@ -64,7 +65,7 @@ func (c *Client) retitle(s agentsapi.Session, title string) {
 			return err
 		}
 	}
-	c.change(locale.T().Get("agents-renamed", i18n.Str("session", title)), reversal{again: to(title), back: to(titleOf(s))})
+	c.change(locale.T().Get("agents-renamed", i18n.Str("session", title)), reversal{again: to(title), back: to(desk.Title(s))})
 }
 
 // rename writes the title of a session that is listed in its row.
@@ -77,7 +78,7 @@ func (s *sidebar) rename(id agentsapi.SessionID) {
 
 func (s *sidebar) titleEntry(k rowKey) widget.Widget {
 	one, _ := s.c.page.session()
-	was := titleOf(one)
+	was := desk.Title(one)
 	entry := widget.NewEntry(s.c.cfg.Face(styling.Body), 0)
 	entry.SetAccessibleName(locale.T().Get("agents-rename"))
 	entry.SetText(was)
