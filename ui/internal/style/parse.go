@@ -393,19 +393,24 @@ func ParseImporting(css, base string, resolve ImportResolver) (*Sheet, []string)
 	return sheet, warns
 }
 
-// mostRules is how many rules ts can make: one for each selector before a
+// mostRules is how many rules css can make: one for each selector before a
 // block, and as many for what only looks like one.
-func mostRules(ts []token) int {
+func mostRules(css string) int {
 	n, commas := 0, 0
-	for i := range ts {
-		switch ts[i].kind {
-		case tkComma:
+	for i := 0; i < len(css); i++ {
+		switch css[i] {
+		case ',':
 			commas++
-		case tkLBrace:
+		case '{':
 			n += commas + 1
 			commas = 0
-		case tkRBrace, tkSemi:
+		case '}', ';':
 			commas = 0
+		case '/':
+			if comment, ok := strings.CutPrefix(css[i:], "/*"); ok {
+				body, _, _ := strings.Cut(comment, "*/")
+				i += len("/*") + len(body)
+			}
 		}
 	}
 	return n
@@ -413,14 +418,18 @@ func mostRules(ts []token) int {
 
 func parseSheet(css, base string, resolve ImportResolver, warn func(string)) *Sheet {
 	p := parser{src: css, warn: warn, resolve: resolve, base: base, layerPath: "", cq: -1}
-	ts := tokenize(css)
 	s := &p.sheet
-	if n := mostRules(ts); n > 0 {
+	if n := mostRules(css); n > 0 {
 		s.rules, p.keys = make([]rule, 0, n), make([]bucketKey, 0, n)
 	}
-	p.stylesheet(ts)
+	shape := newShape()
+	for ts := range eachRule(css) {
+		seen := len(s.vars)
+		p.stylesheet(ts)
+		shape.add(ts, s.vars[seen:])
+	}
 	s.fileRules(p.keys)
-	s.shape, s.shaped = shapeOf(ts, s.vars), !p.imported
+	s.shape, s.shaped = shape.Sum64(), !p.imported
 	s.orderLayers()
 	for i := range s.rules {
 		r := &s.rules[i]
@@ -500,7 +509,7 @@ func (p *parser) warnf(format string, args ...any) {
 	parseWarn("css: " + msg)
 }
 
-// stylesheet consumes rule after rule to the end of the input.
+// stylesheet consumes rule after rule to the end of ts.
 func (p *parser) stylesheet(ts []token) {
 	for i := 0; i < len(ts); {
 		t := ts[i]
@@ -1118,7 +1127,9 @@ found:
 	}
 	p.importStack = append(p.importStack, path)
 	p.rulesSeen = false
-	p.stylesheet(tokenize(content))
+	for ts := range eachRule(content) {
+		p.stylesheet(ts)
+	}
 	p.rulesSeen = false
 	p.importStack = p.importStack[:len(p.importStack)-1]
 	p.mq, p.base, p.layerPath = saveMQ, saveBase, saveLayer

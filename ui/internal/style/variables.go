@@ -26,11 +26,18 @@ func (p *parser) noteVar(name string, val []token) {
 
 var shapeSeed = maphash.MakeSeed()
 
-// shapeOf hashes the tokens of ts outside the values of vars, which are in
-// source order: what a sheet is besides them.
-func shapeOf(ts []token, vars []sheetVar) uint64 {
-	var h maphash.Hash
+// shape hashes the tokens of a sheet outside the values of its vars: what it
+// is besides them.
+type shape struct{ maphash.Hash }
+
+func newShape() *shape {
+	var h shape
 	h.SetSeed(shapeSeed)
+	return &h
+}
+
+// add hashes ts, whose vars are in source order.
+func (h *shape) add(ts []token, vars []sheetVar) {
 	var num [8]byte
 	for _, t := range ts {
 		for len(vars) > 0 && t.pos >= vars[0].val[len(vars[0].val)-1].end {
@@ -44,7 +51,6 @@ func shapeOf(ts []token, vars []sheetVar) uint64 {
 		binary.LittleEndian.PutUint64(num[:], math.Float64bits(t.num))
 		_, _ = h.Write(num[:])
 	}
-	return h.Sum64()
 }
 
 // VariablesChanged reports whether next differs from prev in the values

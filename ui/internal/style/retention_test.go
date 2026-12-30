@@ -3,6 +3,7 @@ package style
 import (
 	"fmt"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"unsafe"
@@ -154,5 +155,31 @@ func TestVarSubstitutionsKeepOnlyTheirLonghands(t *testing.T) {
 	}
 	if perDecl := got / decls; perDecl > wholeValues/10 {
 		t.Errorf("computing retains %d bytes per cached substitution, want under a tenth of a %d-byte Values", perDecl, wholeValues)
+	}
+}
+
+// However a stylesheet is broken, reading it a rule at a time gives the tokens
+// that reading all of it does, and ends between its outermost blocks.
+func TestTheRulesOfASheetAreAllOfItsTokens(t *testing.T) {
+	for css, want := range map[string]int{
+		"":                                      0,
+		" /* only */ ":                          1,
+		"a { b: c } d { e: f(g) }":              2,
+		"@media x { a { } b { } } c { }\n":      3,
+		"@define-color a red; b { }":            1,
+		"a { b: ( } c { } ) } d { }":            2,
+		"} a { } ( { } ) b { }":                 2,
+		"a { b: '}' } c {":                      2,
+		"@layer a; @import 'x'; b { &:c { } } ": 2,
+	} {
+		var got []token
+		n := 0
+		for ts := range eachRule(css) {
+			got = append(got, ts...)
+			n++
+		}
+		if all := tokenize(css); !slices.Equal(got, all) || n != want {
+			t.Errorf("%q is %d rules of %v, want %d of %v", css, n, got, want, all)
+		}
 	}
 }

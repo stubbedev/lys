@@ -93,9 +93,10 @@ func TestRulesAreMadeRoomForOnce(t *testing.T) {
 		"a, b > c, d:hover { color: red; }": 3,
 		"a { margin: 0; transition: x, y; } b { color: red; }": 2,
 		"a { &:hover, &:focus { color: red; } }":               3,
+		"/* a, b { } */ a { color: red; }":                     1,
 	} {
 		s := parseSheet(css, "", nil, nil)
-		if got := mostRules(tokenize(css)); got != want || len(s.rules) > got {
+		if got := mostRules(css); got != want || len(s.rules) > got {
 			t.Errorf("%q has %d rules, and room for %d, want %d", css, len(s.rules), got, want)
 		}
 	}

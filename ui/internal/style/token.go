@@ -4,7 +4,12 @@ import (
 	"iter"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/intconv"
 )
+
+// ruleTokens is how many tokens most rules of a stylesheet have at most.
+const ruleTokens = 512
 
 // tokKind classifies one CSS token (CSS Syntax Level 3, the subset a
 // GTK-flavored stylesheet produces: no unicode-range, no url() tokens
@@ -36,11 +41,11 @@ const (
 // token is one lexed token. pos and end delimit its source bytes, for
 // warnings and for the an+b microsyntax that re-reads raw text.
 type token struct {
-	kind tokKind
 	s    string
 	num  float64
-	pos  int
-	end  int
+	pos  int32
+	end  int32
+	kind tokKind
 }
 
 // is reports whether t is the delimiter c.
@@ -56,16 +61,53 @@ func (t token) ident(name string) bool { return t.kind == tkIdent && strings.Equ
 func tokenize(src string) []token {
 	lx := lexer{src: src}
 	out := make([]token, 0, len(src)*10/33+1)
-	for {
-		t, ok := lx.next()
-		if !ok {
-			return out
+	for lx.more(&out) {
+	}
+	return out
+}
+
+// more appends the next token to out, and reports whether there was one.
+func (l *lexer) more(out *[]token) bool {
+	t, ok := l.next()
+	if !ok {
+		return false
+	}
+	if last := len(*out) - 1; t.kind == tkWS && last >= 0 && (*out)[last].kind == tkWS {
+		(*out)[last].end = t.end
+		return true
+	}
+	*out = append(*out, t)
+	return true
+}
+
+// eachRule yields the tokens of src up to the end of each of its outermost
+// blocks, and what follows the last. They are lexed into one buffer, so each
+// lasts until the next.
+func eachRule(src string) iter.Seq[[]token] {
+	return func(yield func([]token) bool) {
+		lx := lexer{src: src}
+		out := make([]token, 0, min(len(src)*10/33+1, ruleTokens))
+		open := make([]tokKind, 0, viewsOnStack)
+		for lx.more(&out) {
+			last := out[len(out)-1].kind
+			if c := closer(last); c != 0 {
+				open = append(open, c)
+				continue
+			}
+			if len(open) == 0 || last != open[len(open)-1] {
+				continue
+			}
+			open = open[:len(open)-1]
+			if len(open) == 0 && last == tkRBrace {
+				if !yield(out) {
+					return
+				}
+				out = out[:0]
+			}
 		}
-		if t.kind == tkWS && len(out) > 0 && out[len(out)-1].kind == tkWS {
-			out[len(out)-1].end = t.end
-			continue
+		if len(out) > 0 {
+			yield(out)
 		}
-		out = append(out, t)
 	}
 }
 
@@ -73,6 +115,9 @@ type lexer struct {
 	src string
 	pos int
 }
+
+// at is where the cursor is, in a source of SheetLimit at most.
+func (l *lexer) at() int32 { return intconv.Must[int32](l.pos) }
 
 func (l *lexer) peek(off int) byte {
 	if l.pos+off < len(l.src) {
@@ -86,7 +131,7 @@ func (l *lexer) next() (token, bool) {
 	if l.pos >= len(l.src) {
 		return token{}, false
 	}
-	start := l.pos
+	start := l.at()
 	c := l.src[l.pos]
 	switch {
 	case isSpace(c) || c == '/' && l.peek(1) == '*':
@@ -102,35 +147,35 @@ func (l *lexer) next() (token, bool) {
 					l.pos += 2 + end + 2
 				}
 			default:
-				return token{kind: tkWS, pos: start, end: l.pos}, true
+				return token{kind: tkWS, pos: start, end: l.at()}, true
 			}
 		}
-		return token{kind: tkWS, pos: start, end: l.pos}, true
+		return token{kind: tkWS, pos: start, end: l.at()}, true
 	case c == '"' || c == '\'':
 		return l.str(c), true
 	case c == '#':
 		l.pos++
 		if l.pos < len(l.src) && isNameByte(l.src[l.pos]) {
 			name := l.name()
-			return token{kind: tkHash, s: name, pos: start, end: l.pos}, true
+			return token{kind: tkHash, s: name, pos: start, end: l.at()}, true
 		}
-		return token{kind: tkDelim, s: "#", pos: start, end: l.pos}, true
+		return token{kind: tkDelim, s: "#", pos: start, end: l.at()}, true
 	case c == '@':
 		l.pos++
 		if l.startsIdent() {
 			name := l.name()
-			return token{kind: tkAt, s: strings.ToLower(name), pos: start, end: l.pos}, true
+			return token{kind: tkAt, s: strings.ToLower(name), pos: start, end: l.at()}, true
 		}
-		return token{kind: tkDelim, s: "@", pos: start, end: l.pos}, true
+		return token{kind: tkDelim, s: "@", pos: start, end: l.at()}, true
 	case l.startsNumber():
 		return l.numeric(), true
 	case l.startsIdent():
 		name := l.name()
 		if l.pos < len(l.src) && l.src[l.pos] == '(' {
 			l.pos++
-			return token{kind: tkFunc, s: strings.ToLower(name), pos: start, end: l.pos}, true
+			return token{kind: tkFunc, s: strings.ToLower(name), pos: start, end: l.at()}, true
 		}
-		return token{kind: tkIdent, s: name, pos: start, end: l.pos}, true
+		return token{kind: tkIdent, s: name, pos: start, end: l.at()}, true
 	}
 	l.pos++
 	kind := tkDelim
@@ -154,14 +199,14 @@ func (l *lexer) next() (token, bool) {
 	case '}':
 		kind = tkRBrace
 	}
-	return token{kind: kind, s: l.src[start:l.pos], pos: start, end: l.pos}, true
+	return token{kind: kind, s: l.src[start:l.pos], pos: start, end: l.at()}, true
 }
 
 // str lexes a quoted string; an unterminated string runs to the end of
 // the line, per the spec's bad-string recovery (kept as a string here:
 // the declaration using it fails to parse anyway).
 func (l *lexer) str(q byte) token {
-	start := l.pos
+	start := l.at()
 	l.pos++
 	var b strings.Builder
 	for l.pos < len(l.src) {
@@ -169,9 +214,9 @@ func (l *lexer) str(q byte) token {
 		switch {
 		case c == q:
 			l.pos++
-			return token{kind: tkString, s: b.String(), pos: start, end: l.pos}
+			return token{kind: tkString, s: b.String(), pos: start, end: l.at()}
 		case c == '\n':
-			return token{kind: tkString, s: b.String(), pos: start, end: l.pos}
+			return token{kind: tkString, s: b.String(), pos: start, end: l.at()}
 		case c == '\\' && l.pos+1 < len(l.src):
 			l.pos++
 			b.WriteByte(l.src[l.pos])
@@ -181,7 +226,7 @@ func (l *lexer) str(q byte) token {
 			l.pos++
 		}
 	}
-	return token{kind: tkString, s: b.String(), pos: start, end: l.pos}
+	return token{kind: tkString, s: b.String(), pos: start, end: l.at()}
 }
 
 // startsIdent reports whether an identifier starts at the cursor.
@@ -210,7 +255,7 @@ func (l *lexer) startsNumber() bool {
 // name consumes a run of name bytes (escapes are passed through
 // verbatim — the stylesheets this engine reads never use them).
 func (l *lexer) name() string {
-	start := l.pos
+	start := l.at()
 	for l.pos < len(l.src) && isNameByte(l.src[l.pos]) {
 		l.pos++
 	}
@@ -219,7 +264,7 @@ func (l *lexer) name() string {
 
 // numeric lexes a number, percentage, or dimension.
 func (l *lexer) numeric() token {
-	start := l.pos
+	start := l.at()
 	if c := l.src[l.pos]; c == '+' || c == '-' {
 		l.pos++
 	}
@@ -247,13 +292,13 @@ func (l *lexer) numeric() token {
 	num, _ := strconv.ParseFloat(strings.TrimPrefix(l.src[start:l.pos], "+"), 64)
 	if l.pos < len(l.src) && l.src[l.pos] == '%' {
 		l.pos++
-		return token{kind: tkPercent, num: num, pos: start, end: l.pos}
+		return token{kind: tkPercent, num: num, pos: start, end: l.at()}
 	}
 	if l.startsIdent() {
 		unit := l.name()
-		return token{kind: tkDim, num: num, s: strings.ToLower(unit), pos: start, end: l.pos}
+		return token{kind: tkDim, num: num, s: strings.ToLower(unit), pos: start, end: l.at()}
 	}
-	return token{kind: tkNumber, num: num, pos: start, end: l.pos}
+	return token{kind: tkNumber, num: num, pos: start, end: l.at()}
 }
 
 func isSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' }
