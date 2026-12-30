@@ -8833,6 +8833,7 @@
       "ui/widget"
     ],
     "external": [
+      "errors",
       "fmt",
       "image",
       "image/draw",
@@ -16543,6 +16544,22 @@
       "testing"
     ]
   },
+  "lib/vinput/vinputtest": {
+    "imports": [
+      "lib/evdev",
+      "lib/intconv",
+      "lib/vinput",
+      "lib/xkb"
+    ],
+    "external": [
+      "embed",
+      "fmt",
+      "time"
+    ],
+    "embeds": [
+      "lib/vinput/vinputtest/testdata/us.xkb"
+    ]
+  },
   "lib/vt": {
     "external": [
       "encoding/base64",
@@ -21312,6 +21329,48 @@
       "runtime",
       "slices",
       "sync",
+      "testing"
+    ]
+  },
+  "session": {
+    "testImports": [
+      "calendar/calendarapi",
+      "contacts/contactsapi",
+      "ctl/identity",
+      "desktop/desktopentry",
+      "desktop/service/lyswm/lyswmtest",
+      "lib/buildtest",
+      "lib/capture",
+      "lib/dbustest",
+      "lib/dbusx",
+      "lib/evdev",
+      "lib/link",
+      "lib/srcroot",
+      "lib/testhome",
+      "lib/threadprio",
+      "lib/vinput/vinputtest",
+      "lib/waittest",
+      "lib/wmipc",
+      "lib/wmipc/wmclient",
+      "lib/xdg",
+      "notes/notesapi",
+      "ui/atspitest"
+    ],
+    "testExternal": [
+      "encoding/json",
+      "errors",
+      "fmt",
+      "image",
+      "image/png",
+      "maps",
+      "os",
+      "os/exec",
+      "path/filepath",
+      "reflect",
+      "slices",
+      "strconv",
+      "strings",
+      "syscall",
       "testing"
     ]
   },
@@ -27347,11 +27406,11 @@
       "lib/third_party/typesetting/fontscan",
       "lib/threadprio/threadpriotest",
       "lib/vinput",
+      "lib/vinput/vinputtest",
       "lib/waittest",
       "lib/wldisplay",
       "lib/wltest",
       "ui/internal/atspi/proto",
-      "ui/internal/headlesstest",
       "ui/internal/headlesstest/inproc"
     ],
     "testExternal": [
@@ -27382,8 +27441,10 @@
       "ui/internal/atspi/proto"
     ],
     "external": [
+      "context",
       "errors",
       "fmt",
+      "image",
       "os",
       "os/exec",
       "path/filepath",
@@ -27874,8 +27935,8 @@
     "imports": [
       "lib/evdev",
       "lib/intconv",
-      "lib/wldisplay",
-      "ui/internal/headlesstest"
+      "lib/vinput/vinputtest",
+      "lib/wldisplay"
     ],
     "external": [
       "errors",
@@ -28272,21 +28333,17 @@
     "imports": [
       "lib/compositor",
       "lib/debug",
-      "lib/evdev",
       "lib/i3ipc",
       "lib/intconv",
       "lib/kernfs",
       "lib/srcroot",
-      "lib/vinput",
       "lib/waittest",
       "lib/wldisplay",
       "lib/wltest",
-      "lib/xdg",
-      "lib/xkb"
+      "lib/xdg"
     ],
     "external": [
       "bytes",
-      "embed",
       "encoding/binary",
       "encoding/json",
       "errors",
@@ -28304,14 +28361,13 @@
       "testing",
       "time"
     ],
-    "embeds": [
-      "ui/internal/headlesstest/testdata/us.xkb"
-    ],
     "testImports": [
       "lib/capture",
+      "lib/evdev",
       "lib/fdtest",
       "lib/render",
       "lib/testhome",
+      "lib/vinput/vinputtest",
       "ui/app",
       "ui/clienttest",
       "ui/democlient",

@@ -4,7 +4,7 @@ lys is one Go module, `github.com/stubbedev/lys`, in one repository. Each
 component lives in its own directory (`lib/`, `ui/`, `desktop/`, `wm/`,
 `shell/`, `login/`, `settings/`, `viewer/`, `files/`, `accounts/`, `calendar/`, `contacts/`, `notes/`,
 `mail/`, `polkit/`,
-`power/`, `secrets/`, `splash/`, `ctl/`) with its own justfile, Nix modules and lint
+`power/`, `secrets/`, `splash/`, `ctl/`, `session/`) with its own justfile, Nix modules and lint
 config. Everything is driven through `just`; CI calls the same recipes.
 
 ## Dev shells
@@ -34,6 +34,12 @@ host and in the component's `docker` recipe alike. Four variables narrow a run:
 ```sh
 LYS_TEST_PACKAGES=./internal/harness LYS_TEST_RUN=Cursor just wm::docker test
 ```
+
+`just session::docker` runs the apps as they are shipped, in one session: their
+services started by the bus, their windows on a headless lys-wm, driven by a
+pointer and a keyboard and read as a screen reader reads them. `just
+session::shots` keeps pictures of the windows in `session/shots/` too. An app
+joins with its entry in `apps` of `session/apps_test.go`.
 
 ## Repository recipes
 

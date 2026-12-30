@@ -22,6 +22,7 @@ mod contacts
 mod notes
 mod agents
 mod mail
+mod session
 mod splash
 mod ctl
 mod packaging

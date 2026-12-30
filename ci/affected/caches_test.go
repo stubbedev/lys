@@ -311,7 +311,7 @@ func TestTheRepositorysJobsRestOnTheirRunnersRoots(t *testing.T) {
 		"go-shell-aarch64":                         {GoGates: "go-ui-aarch64"},
 		"go-mcp-splash-polkit-ctl-accounts-x86-64": {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
 		"go-calendar-contacts-x86-64":              {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
-		"go-notes-agents-x86-64":                   {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
+		"go-notes-agents-session-x86-64":           {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-race-x86-64"},
 	} {
 		if !maps.Equal(roots[id], want) {
 			t.Errorf("%s rests on the roots %v, want %v", id, roots[id], want)
@@ -792,11 +792,11 @@ func TestThePlanForGitHubNamesWhatThePackageAndGPUJobsRestore(t *testing.T) {
 	if err := json.Unmarshal([]byte(outputs["jobs"]), &jobs); err != nil {
 		t.Fatal(err)
 	}
-	lenders := map[string]string{"ui-gpu-x86-64": lender, "ui-headless-x86-64": "go-ui-1-gates-login-gates-x86-64"}
+	lenders := map[string]string{"ui-gpu-x86-64": lender, "ui-headless-x86-64": "go-ui-1-gates-login-gates-x86-64", "session-the-apps-in-one-session-x86-64": "go-calendar-contacts-x86-64"}
 	for _, m := range jobs {
 		from, borrows := lenders[m.ID]
 		if m.GoCacheBorrowed != borrows || borrows && (m.GoCacheBase != from || m.GoCacheGatesRoot != "go-desktop-gates-x86-64") {
-			t.Errorf("job %+v: only ui's GPU and headless jobs borrow a cache, those of %v", m, lenders)
+			t.Errorf("job %+v: only the jobs that borrow a cache have one, those of %v", m, lenders)
 		}
 		delete(lenders, m.ID)
 	}

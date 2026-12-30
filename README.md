@@ -38,6 +38,7 @@
 | [`power/`](power) | Adaptive battery charging and power profile switching | `lys-power` |
 | [`secrets/`](secrets) | Secret Service and Bitwarden vault | `lys-secrets` |
 | [`splash/`](splash) | Boot splash, in place of Plymouth | `lys-splash` |
+| [`session/`](session) | Test of the apps' services and windows together, on a headless `lys-wm` | |
 | [`lib/`](lib) | Rendering, Vulkan, Wayland, media, PipeWire, D-Bus and PAM | `github.com/stubbedev/lys/lib/...` |
 | [`ui/`](ui) | Widget toolkit | `github.com/stubbedev/lys/ui/...` |
 | [`desktop/`](desktop) | Config, theming, translations and service clients the apps share | `github.com/stubbedev/lys/desktop/...` |

@@ -1087,6 +1087,18 @@
         ["splash-vms-firmware"]
       ]
     },
+    "session": {
+      "depends": ["accounts", "calendar", "contacts", "ctl", "notes", "packaging", "ui", "wm"],
+      "gates": ["vet", "lint"],
+      "jobs": [
+        {
+          "name": "the apps in one session",
+          "runners": ["x86_64"],
+          "run": "just in session headless",
+          "go-cache-from": "calendar"
+        }
+      ]
+    },
     "desktop-vms": {
       "depends": ["lib", "polkit", "power", "secrets", "settings", "shell"],
       "vms": [["desktop-vms-screencast"], ["desktop-vms-session"], ["desktop-vms-idle"], ["desktop-vms-system"]]
@@ -1117,7 +1129,7 @@
       ["secrets", "settings:gates"],
       ["shell/2:race"],
       ["calendar", "contacts"],
-      ["notes", "agents"],
+      ["notes", "agents", "session"],
       ["lib/3:race"],
       ["lib/2:race"],
       ["settings/2:race"],
@@ -1170,7 +1182,7 @@
     {"title": "Boot splash (lys-splash)", "label": "component:splash", "components": ["splash"]},
     {"title": "UI toolkit (lys-ui)", "label": "component:ui", "components": ["ui"]},
     {"title": "Rendering, Wayland and system library (lys-lib)", "label": "component:lib", "components": ["lib"]},
-    {"title": "Config, theming and translations the apps share (lys-desktop)", "label": "component:desktop", "components": ["desktop"]},
+    {"title": "Config, theming and translations the apps share (lys-desktop)", "label": "component:desktop", "components": ["desktop", "session"]},
     {"title": "Packages and install", "label": "component:packaging", "components": ["packaging", "modules"]},
     {"title": "Documentation", "label": "component:docs", "components": []}
   ]

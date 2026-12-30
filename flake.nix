@@ -116,6 +116,7 @@
         ./splash/nix/shell.nix
         ./splash/nix/module.nix
         (checks "splash" ./splash/nix/checks.nix)
+        ./session/nix/shell.nix
         (checks "packaging" ./nix/lint/checks.nix)
         (checks "desktop-vms" ./nix/desktop-vms.nix)
         ./nix/modules.nix
