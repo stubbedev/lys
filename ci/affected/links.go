@@ -463,7 +463,8 @@ var generated = regexp.MustCompile(`(?m)^// Code generated .* DO NOT EDIT\.?$`)
 
 // split tells them apart. A file is only the tests' when it is a Nix file of
 // checks alone, or when it is a test's source or in a testdata directory, and neither a package that is built embeds it nor
-// a Nix file takes it. Outside the components and ci, everything is shared.
+// a Nix file takes it. Outside the components and ci, everything
+// is shared, but for what a component names as its own.
 func (l links) split(components map[string]Component, files []string, packages packageChange) (change, error) {
 	c := change{files: files, packages: set{}}
 	embedded := map[string]string{}
@@ -487,6 +488,8 @@ func (l links) split(components map[string]Component, files []string, packages p
 		_, owned := components[componentOfDir(file)]
 		takers := l.takers(file)
 		switch {
+		case ownFile(components, file):
+			c.tests = append(c.tests, file)
 		case !owned && componentOfDir(file) != ciDir:
 			c.shared = append(c.shared, file)
 		case l.checkFiles[file]:

@@ -105,17 +105,20 @@ func (cfg Config) jobComponents(names []string) []string {
 }
 
 type Component struct {
-	Paths      []string       `json:"paths"`
-	GoPackages string         `json:"go-packages"`
-	Depends    []string       `json:"depends"`
-	AffectsAll bool           `json:"affects-all"`
-	Package    bool           `json:"package"`
-	Gates      []string       `json:"gates"`
-	Race       bool           `json:"race"`
-	Jobs       []Job          `json:"jobs"`
-	Checks     []Runner       `json:"checks"`
-	VMs        [][]string     `json:"vms"`
-	Shards     [][]ShardEntry `json:"shards"`
+	Paths      []string `json:"paths"`
+	GoPackages string   `json:"go-packages"`
+	Depends    []string `json:"depends"`
+	AffectsAll bool     `json:"affects-all"`
+	// Own are the paths of a component that affects all which only its own jobs,
+	// and those covering it, read or run: a change to them affects it alone.
+	Own     []string       `json:"own"`
+	Package bool           `json:"package"`
+	Gates   []string       `json:"gates"`
+	Race    bool           `json:"race"`
+	Jobs    []Job          `json:"jobs"`
+	Checks  []Runner       `json:"checks"`
+	VMs     [][]string     `json:"vms"`
+	Shards  [][]ShardEntry `json:"shards"`
 }
 
 type ShardEntry struct {
@@ -375,6 +378,11 @@ func validate(cfg Config) error {
 				if _, err := path.Match(base, ""); err != nil || strings.Contains(base, "/") {
 					errs = append(errs, fmt.Errorf("%s's path %q is no pattern of a base name", name, p))
 				}
+			}
+		}
+		for _, p := range c.Own {
+			if !c.AffectsAll || !slices.ContainsFunc(c.Paths, func(of string) bool { return matches(of, p) }) {
+				errs = append(errs, fmt.Errorf("%s's own path %q is in no path of its that affects all", name, p))
 			}
 		}
 		for _, dep := range c.Depends {
@@ -798,6 +806,16 @@ func (cfg Config) partsOfSuites(name string, c Component, suites []Suite, r Runn
 
 func owns(name string, c Component, file string) bool {
 	return strings.HasPrefix(file, name+"/") || slices.ContainsFunc(c.Paths, func(p string) bool { return matches(p, file) })
+}
+
+// ownFile reports whether file is one only its component's jobs read.
+func ownFile(components map[string]Component, file string) bool {
+	for _, c := range components {
+		if slices.ContainsFunc(c.Own, func(p string) bool { return matches(p, file) }) {
+			return true
+		}
+	}
+	return false
 }
 
 func affected(components map[string]Component, imports map[string][]string, changed, goPackages []string) []string {

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/stubbedev/lys/ci/internal/justfile"
 	"github.com/stubbedev/lys/lib/srcroot"
 )
 
@@ -59,7 +60,7 @@ func linksFixture(changes map[string]string) (fstest.MapFS, Config) {
 		tree[name] = &fstest.MapFile{Data: []byte(content)}
 	}
 	return tree, Config{Components: map[string]Component{
-		"repository": {Paths: []string{"nix/", "ci/"}, AffectsAll: true, GoPackages: "nix/go-packages.json"},
+		"repository": {Paths: []string{"nix/", "ci/"}, Own: []string{"ci/audit/", "ci/list.json"}, AffectsAll: true, GoPackages: "nix/go-packages.json"},
 		"accounts":   {}, "ctl": {}, "files": {}, "lib": {}, "login": {Depends: []string{"wm"}}, "polkit": {}, "ui": {}, "viewer": {}, "vms": {}, "wm": {},
 	}}
 }
@@ -112,6 +113,10 @@ func TestAChangeToTestsAffectsOnlyWhatRunsThem(t *testing.T) {
 		{"test data another component's tests read by its path", "lib/font/testdata/test.ttf", []string{"lib", "polkit"}},
 		{"a test's source beside test data others read", "lib/font/testdata/font_test.go", []string{"lib"}},
 		{"a tool's test", "ci/affected/plan_test.go", []string{"repository"}},
+		{"a tool's own source", "ci/audit/main.go", []string{"repository"}},
+		{"a list only such a tool reads", "ci/list.json", []string{"repository"}},
+		{"a tool nothing names as such", "ci/auditor/main.go", all},
+		{"a list nothing names as such", "ci/list.json.d/x", all},
 		{"a shipped package", "accounts/store/store.go", []string{"accounts", "ctl", "files", "ui", "vms", "wm"}},
 		{"test data a shipped package embeds", "lib/font/testdata/shipped.ttf", []string{"accounts", "ctl", "files", "lib", "login", "ui", "viewer", "vms", "wm"}},
 		{"test data a shared Nix file takes", "accounts/store/testdata/old.db", []string{"accounts", "ctl", "files", "ui", "vms", "wm"}},
@@ -283,7 +288,16 @@ func TestTheRepositorysChangesAffectWhatTheyReach(t *testing.T) {
 		{"wm/nix/module.nix", []string{"shell", "wm"}, nil},
 		{"desktop/cmd/lys-docthumb/main.go", []string{"desktop", "files", "mail", "session", "shell", "viewer"}, []string{"accounts", "polkit", "splash"}},
 		{"desktop/shell/keymap/button.go", []string{"calendar", "contacts", "desktop"}, []string{"polkit"}},
-		{"go.mod", slices.Sorted(maps.Keys(cfg.Components)), nil},
+		{"ci/literals-allowlist.json", []string{"repository"}, except(cfg, "repository")},
+		{"ci/exec-allowlist.json", []string{"repository"}, except(cfg, "repository")},
+		{"ci/affected/plan.go", except(cfg), nil},
+		{"ci/internal/gograph/gograph.go", except(cfg), nil},
+		{"ci/gopackages/main.go", except(cfg), nil},
+		{"ci/fusefix/main.go", except(cfg), nil},
+		{"ci/tools/bin/no-fused", except(cfg), nil},
+		{"ci/components.json", except(cfg), nil},
+		{".github/actions/setup/action.yml", except(cfg), nil},
+		{"go.mod", except(cfg), nil},
 	} {
 		t.Run(tc.file, func(t *testing.T) {
 			got := affectedBy(t, l, cfg, packageChange{}, tc.file)
@@ -305,5 +319,93 @@ func TestTheRepositorysChangesAffectWhatTheyReach(t *testing.T) {
 				t.Error(err)
 			}
 		})
+	}
+}
+
+// except is every component but the ones named.
+func except(cfg Config, names ...string) []string {
+	return slices.DeleteFunc(slices.Sorted(maps.Keys(cfg.Components)), func(name string) bool { return slices.Contains(names, name) })
+}
+
+// A path of the repository's own that another component's gates, a workflow, a
+// Nix file or the plan came to read would leave those out of a change to it.
+func TestOnlyTheRepositorysJobsReadItsOwnPaths(t *testing.T) {
+	cfg, err := load(repository())
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := cfg.Components["repository"].Own
+	if len(own) == 0 {
+		t.Fatal("the repository names no path of its own")
+	}
+	l := repositoryLinks(t, cfg)
+	planner, err := l.reach([]string{"ci/affected", "ci/gopackages", "ci/fusefix", "ci/formatters"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for dir := range planner {
+		if ownFile(cfg.Components, dir+"/") {
+			t.Errorf("the plan or a component's gate is built from %s, which the repository names as its own", dir)
+		}
+	}
+	for _, p := range own {
+		if _, err := fs.Stat(repository(), strings.TrimSuffix(p, "/")); err != nil {
+			t.Error(err)
+		}
+	}
+	unrelated := []string{"repository-check", "docshots", "windowshots", "app-icons", "issue-forms", "issue-labels"}
+	named := func(where, text string) {
+		for line := range strings.Lines(text) {
+			for _, p := range own {
+				if !strings.HasPrefix(strings.TrimSpace(line), "#") && strings.Contains(line, strings.TrimSuffix(p, "/")) {
+					t.Errorf("%s names %s, which the repository names as its own: %s", where, p, strings.TrimSpace(line))
+				}
+			}
+		}
+	}
+	read := func(name string) string {
+		data, err := fs.ReadFile(repository(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	recipes := read("justfile")
+	for _, recipe := range justfile.Recipes(recipes) {
+		if !slices.Contains(unrelated, recipe) {
+			named("just "+recipe, justfile.RecipeBody(recipes, recipe))
+		}
+	}
+	scanned := 0
+	for _, root := range slices.Concat(except(cfg, "repository"), []string{"nix", "scripts", ".github/workflows", ".github/actions"}) {
+		if _, err := fs.Stat(repository(), root); err != nil {
+			continue
+		}
+		err := fs.WalkDir(repository(), root, func(name string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() && d.Name() == "node_modules" {
+				return fs.SkipDir
+			}
+			if d.Type().IsRegular() && (d.Name() == "justfile" || slices.Contains([]string{".nix", ".sh", ".yml"}, path.Ext(name))) {
+				scanned++
+				named(name, read(name))
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if scanned < len(cfg.Components) {
+		t.Errorf("scanned %d files, want more than one a component", scanned)
+	}
+	for name, c := range cfg.Components {
+		for _, j := range c.Jobs {
+			if name != "repository" && !slices.Contains(j.Covers, "repository") {
+				named(name+" / "+j.Name, j.Run)
+			}
+		}
 	}
 }

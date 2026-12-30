@@ -1232,6 +1232,27 @@ func TestValidateRefusesAJobCoveringNoOtherComponent(t *testing.T) {
 	}
 }
 
+func TestValidateRefusesAnOwnPathOutsideWhatAffectsAll(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		c    Component
+		want bool
+	}{
+		{"below one", Component{Paths: []string{"ci/"}, Own: []string{"ci/audit/"}, AffectsAll: true}, true},
+		{"elsewhere", Component{Paths: []string{"ci/"}, Own: []string{"nix/audit/"}, AffectsAll: true}, false},
+		{"of a component that affects no other", Component{Paths: []string{"ci/"}, Own: []string{"ci/audit/"}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := testConfig
+			cfg.Components = maps.Clone(testComponents)
+			cfg.Components["repository"] = tc.c
+			if err := validate(cfg); (err == nil) != tc.want {
+				t.Errorf("validate = %v, want accepted: %v", err, tc.want)
+			}
+		})
+	}
+}
+
 // A component without a Go gate has no dev shell of its own, so a job of its
 // that runs in another component's names that one, and the plan builds it
 // there rather than asking for a shell the flake does not have.
