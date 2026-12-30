@@ -8615,7 +8615,9 @@
     ],
     "external": [
       "encoding/json",
+      "errors",
       "fmt",
+      "io/fs",
       "log",
       "os",
       "path/filepath",
@@ -8623,8 +8625,6 @@
       "time"
     ],
     "testExternal": [
-      "errors",
-      "io/fs",
       "strings",
       "testing"
     ]
@@ -8804,6 +8804,7 @@
       "image/png",
       "os",
       "path/filepath",
+      "runtime/debug",
       "slices",
       "strings",
       "sync",
