@@ -59,6 +59,16 @@ If you do none of these, the copy stays. [More about copies](/agents/how-it-work
 
 What you have written in one session is still there when you come back from another.
 
+## Set a goal
+
+**Ctrl+G** gives the session a goal: what it is to reach, as *every test passes*. It begins at
+once, and works on until a model finds the goal reached. The line over the field shows how
+the goal stands and why. Change it there, or clear it.
+
+The session stops earlier when it needs something of you, when it fails, when you stop it,
+or when the goal was checked 20 times since you last wrote. Your next message has it go on.
+[More about goals](/agents/how-it-works#goals).
+
 ## Answer
 
 When something needs your word, the question stands where you write, or over your text

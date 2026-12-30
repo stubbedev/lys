@@ -40,6 +40,9 @@ conversation, the files or both. Your message is in the field again.
 Paste the path of a picture to send the picture along. `@` and `/` work as they do in the
 window.
 
+**Goal…** under **Ctrl+P** has the session work until something is
+[reached](/agents/window#set-a-goal).
+
 ## When it asks
 
 A question stands where the field is. **1** allows the call once, **2** or **Esc** denies

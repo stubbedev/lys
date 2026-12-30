@@ -128,6 +128,21 @@ known ones, and only one of them may read a kind of file. A project cannot name 
 are asked about yours as about the others, and again when a file of `roots`, the command
 or the settings change.
 
+## Goals
+
+A session with a goal is judged each time its model is done, after its agents have ended and
+your `Stop` hooks let it end. The small model reads the goal and the last 24 KiB of the
+conversation, with the results of tools, and says that the goal is reached, that it is not,
+or that you are needed, and why. What it says is shown to you, and told the session when it
+goes on. When the small model fails, that of the session is asked.
+
+An answer that is none of the three stops the goal, as an error does. So does the 20th check
+since you last wrote. What judging costs counts for the session. A turn that another session
+asked for is not judged.
+
+The goal is stored with the session. After the service was restarted it goes on with your
+next message, not by itself.
+
 ## Skills and commands
 
 A skill is a directory with a `SKILL.md` that tells how a kind of task is done, and
