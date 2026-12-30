@@ -14641,7 +14641,9 @@
     "external": [
       "compress/gzip",
       "database/sql",
+      "fmt",
       "io",
+      "modernc.org/sqlite",
       "os",
       "path/filepath",
       "slices",
@@ -14785,12 +14787,15 @@
       "lib/sqlitedb"
     ],
     "external": [
+      "bytes",
       "context",
       "database/sql",
+      "errors",
       "fmt",
       "golang.org/x/text/unicode/norm",
       "slices",
       "sort",
+      "strconv",
       "strings",
       "sync",
       "time",
@@ -14802,9 +14807,7 @@
       "lib/testbuild"
     ],
     "testExternal": [
-      "errors",
       "path/filepath",
-      "strconv",
       "testing",
       "testing/synctest"
     ]

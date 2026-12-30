@@ -212,6 +212,42 @@ func TestNewWordsAreReadBehindTheOldOnes(t *testing.T) {
 	}
 }
 
+func TestTheWordsAreReadOnceALetterMoreMayNeedThem(t *testing.T) {
+	for typed, want := range map[string]bool{"s": false, "so": false, "som": true, "øre": true, "so an": false, "so ann": true, `"som"`: false, "-som": false, "a32": false} {
+		_, v := asked(t, " | sommerferien")
+		v.Search(typed, EachBegins)
+		if got := v.latest != nil; got != want {
+			t.Errorf("%q has the words be read: %v, want %v", typed, got, want)
+		}
+	}
+}
+
+// Without the table that lists them the words cannot be read, so whoever still
+// has them did not read them.
+func TestTheWordsAreReadAgainOnlyAfterAChange(t *testing.T) {
+	for change, again := range map[string]bool{
+		"":                                false,
+		`CREATE TABLE other (id INTEGER)`: false,
+		`INSERT INTO texts (body) VALUES ('winter')`: true,
+		`UPDATE texts SET body = 'winter'`:           true,
+		`DELETE FROM texts`:                          true,
+	} {
+		db, v := asked(t, " | sommerferien")
+		v.renewed = 0
+		<-v.prepare().done
+		for _, run := range []string{`DROP TABLE texts` + vocabularySuffix, change} {
+			if _, err := db.Exec(run); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r := v.prepare()
+		<-r.done
+		if again != (r.err != nil) || !again && r.words.nearest("sommerferein") != "sommerferien" {
+			t.Errorf("after %q: read again with %v, want %v", change, r.err, again)
+		}
+	}
+}
+
 func TestTheWordsOfALetterAreTheSameReadAloneOrOfAll(t *testing.T) {
 	_, v := asked(t, " | abe amt bær bo øl ørken zebra")
 	all, err := v.words(t.Context())

@@ -101,6 +101,10 @@ func TestSearchFindsTheBeginningsOfWords(t *testing.T) {
 			t.Errorf("%q finds %q, %v, want %q", words, ids(got), err, want)
 		}
 	}
+	apply(t, x, Change{Put: []Note{note("z.md", 9, "# Same"), note("y.md", 8, "# Same"), note("x.md", 7, "# Same")}})
+	if got, err := x.Search(t.Context(), "same", 2); err != nil || ids(got) != "z.md y.md" {
+		t.Errorf("of those that are as good it finds %q, %v, want the first that came", ids(got), err)
+	}
 	if got, err := x.Search(t.Context(), "bank", 1); err != nil || ids(got) != "a.md" {
 		t.Errorf("the best is %q, %v", ids(got), err)
 	}
@@ -248,7 +252,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		"pinned": {pinnedSQL, []any{0, 4000, "", 50}, []string{"SEARCH n USING INDEX notes_pinned (modified>? AND (modified,name)<(?,?))", tagsOf}},
 		"within": {withinSQL, []any{0, 4000, "", 50, "folder3"}, []string{"SEARCH n USING INDEX notes_by_folder (folder=? AND modified>? AND (modified,name)<(?,?))", tagsOf}},
 		"tagged": {taggedSQL, []any{0, 4000, "", 50, "tag3"}, []string{"SEARCH g USING PRIMARY KEY (tag=? AND modified>? AND (modified,name)<(?,?))", "SEARCH n USING INTEGER PRIMARY KEY (rowid=?)", tagsOf}},
-		"search": {searchSQL, []any{`"some"*`, 50}, []string{"SCAN words VIRTUAL TABLE INDEX", "SEARCH n USING INTEGER PRIMARY KEY (rowid=?)", tagsOf}},
+		"search": {searchSQL, []any{`"some"*`, 50}, []string{"SCAN words VIRTUAL TABLE INDEX 0:M2", "SEARCH n USING INTEGER PRIMARY KEY (rowid=?)", tagsOf}},
 		"known":  {knownSQL, []any{"note 3", 50}, []string{"SEARCH g USING PRIMARY KEY (known=?)", "SEARCH n USING INTEGER PRIMARY KEY (rowid=?)", tagsOf}},
 		"links to": {linksToSQL, []any{"folder3/3.md", 50}, []string{
 			"SEARCH t USING COVERING INDEX notes_by_name (name=?)", "SEARCH k USING COVERING INDEX names_by_note (note=?)", "SEARCH l USING PRIMARY KEY (known=?)",
@@ -267,7 +271,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 					t.Errorf("the plan has no %q:\n%s", uses, plan)
 				}
 			}
-			if strings.Contains(plan, "TEMP B-TREE") && name != "links to" || strings.Contains(plan, "SCAN n") && name != "drop" {
+			if strings.Contains(plan, "TEMP B-TREE") && name != "links to" && name != "search" || strings.Contains(plan, "SCAN n") && name != "drop" {
 				t.Errorf("it sorts or reads every note:\n%s", plan)
 			}
 		})
@@ -303,7 +307,7 @@ func TestAnIndexOfAnotherDigestIsReadAnew(t *testing.T) {
 
 func TestAnOlderIndexFindsEveryNoteStill(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "index.db")
-	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: sqlitedbtest.Before(t, migrations(), `prefix = '1'`)})
+	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: sqlitedbtest.Before(t, migrations(), `, instance)`)})
 	if err != nil {
 		t.Fatal(err)
 	}

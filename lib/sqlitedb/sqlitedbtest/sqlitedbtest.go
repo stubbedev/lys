@@ -1,18 +1,21 @@
 // Package sqlitedbtest reads the plans of queries, for the tests that hold
-// each to its index, unpacks the databases that former versions wrote, and
-// counts how often a schema was changed, for those that hold a migration to
-// being run once.
+// each to its index, counts the pages one looks at, unpacks the databases that
+// former versions wrote, and counts how often a schema was changed, for those
+// that hold a migration to being run once.
 package sqlitedbtest
 
 import (
 	"compress/gzip"
 	"database/sql"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"modernc.org/sqlite"
 
 	"github.com/stubbedev/lys/lib/sqlitedb"
 )
@@ -38,6 +41,42 @@ func Plan(t testing.TB, db *sql.DB, query string, args ...any) string {
 		t.Fatal(err)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// Pages is how many pages of its database SQLite looks at for query, those it
+// holds in memory too.
+func Pages(t testing.TB, db *sql.DB, query string, args ...any) int {
+	t.Helper()
+	conn, err := db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	looked := func() int {
+		all := 0
+		if err := conn.Raw(func(driver any) error {
+			status, counts := driver.(sqlite.DBStatus)
+			if !counts {
+				return fmt.Errorf("the connection %T counts no pages", driver)
+			}
+			for _, op := range []sqlite.DBStatusOp{sqlite.DBStatusCacheHit, sqlite.DBStatusCacheMiss} {
+				n, _, err := status.Status(op, false)
+				if err != nil {
+					return err
+				}
+				all += n
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return all
+	}
+	before := looked()
+	if err := sqlitedb.Each(t.Context(), conn, func(*sql.Rows) error { return nil }, query, args...); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return looked() - before
 }
 
 // Former is the path of a copy of the database that version wrote, which the

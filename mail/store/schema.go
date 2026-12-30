@@ -155,6 +155,6 @@ var migrations = []sqlitedb.Migration{
 	BEGIN
 		UPDATE addresses SET told = 0 WHERE id = NEW.id;
 	END;`},
-	{Schema: textsearch.Reindex("message_text", "sender", "subject", "body")},
+	textsearch.Reindex(textsearch.Texts{Table: "message_text", Columns: []string{"sender", "subject", "body"}}),
 	{Schema: textsearch.KeepVocabulary("message_text")},
 }

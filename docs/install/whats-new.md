@@ -28,7 +28,7 @@ Add `mail` to the list if you have Mail, and every other app of lys that you hav
 
 **Log out and in again after the update.** Until then the former shell still runs, and a reminder may notify twice.
 
-Mail makes its search index anew at its first start, once. That takes up to a second for every 1,000 messages.
+Mail makes its search index anew at its first start, once. That takes up to half a second for every 1,000 messages.
 
 ## What moves by itself
 

@@ -661,7 +661,7 @@ func TestProblemsAndFoldersOfTheFirstSchemaAreKept(t *testing.T) {
 
 func TestAnOlderStoreFindsEveryEntryStill(t *testing.T) {
 	now, path := day(1, 0), filepath.Join(t.TempDir(), "calendar.db")
-	old, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: sqlitedbtest.Before(t, migrations(), `prefix = '1'`)})
+	old, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: sqlitedbtest.Before(t, migrations(), `, instance)`)})
 	if err != nil {
 		t.Fatal(err)
 	}

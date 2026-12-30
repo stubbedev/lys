@@ -1,6 +1,7 @@
 package textsearch
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"fmt"
@@ -17,9 +18,9 @@ import (
 
 const (
 	// renewed is how old the words of an index may be when a search begins
-	// before they are read again, while the old ones do.
+	// before they are read again if it changed, while the old ones do.
 	renewed = 10 * time.Second
-	// kept is how long they are held after the last search.
+	// kept is how long they are held after the last search that may need them.
 	kept = time.Minute
 )
 
@@ -34,12 +35,15 @@ func KeepVocabulary(table string) string {
 
 // Vocabulary is the words of an FTS5 table that KeepVocabulary was run for,
 // with how many texts have each. It reads them all, about a megabyte of a
-// hundred thousand, in the background as soon as a search begins, and forgets
-// them when there is none for a while.
+// hundred thousand, in the background as soon as a search is a letter short of
+// needing them, and forgets them when there is none for a while. SQLite goes
+// through the whole index for them, so they are not read again as long as
+// nothing was written to it.
 type Vocabulary struct {
 	db                    *sql.DB
 	table                 string
 	allSQL, someSQL, asks string
+	stateSQL              string
 	renewed               time.Duration
 
 	life  context.Context
@@ -57,8 +61,10 @@ type reading struct {
 	done   chan struct{}
 	began  time.Time
 	before *reading
-	words  lexicon
-	err    error
+	// state is what the index was at when words were read or before.
+	state []byte
+	words lexicon
+	err   error
 }
 
 // NewVocabulary is the words of an FTS5 table of db.
@@ -70,6 +76,9 @@ func NewVocabulary(db *sql.DB, table string) *Vocabulary {
 		allSQL:  `SELECT term, doc` + from,
 		someSQL: `SELECT term, doc` + from + within,
 		asks:    `SELECT EXISTS (SELECT 1` + from + within + `)`,
+		// FTS5 keeps what its index is made of in this row, and writes it with
+		// each change.
+		stateSQL: `SELECT block FROM ` + table + `_data WHERE id = 10`,
 	}
 	v.life, v.stop = context.WithCancel(context.Background())
 	return v
@@ -113,14 +122,28 @@ func (v *Vocabulary) prepare() *reading {
 		r.before = was
 	}
 	v.latest = r
+	before := r.before
 	v.reads.Go(func() {
-		words, err := v.read(v.life, v.allSQL)
+		state, words, err := v.readSince(before)
 		v.mu.Lock()
 		defer v.mu.Unlock()
-		r.words, r.err, r.before = words, err, nil
+		r.state, r.words, r.err, r.before = state, words, err, nil
 		close(r.done)
 	})
 	return r
+}
+
+// readSince are all words, those of before as long as the index is as it was
+// then, and what it is at.
+func (v *Vocabulary) readSince(before *reading) (state []byte, words lexicon, err error) {
+	if err := v.db.QueryRowContext(v.life, v.stateSQL).Scan(&state); err != nil {
+		return nil, lexicon{}, fmt.Errorf("read whether %s changed: %w", v.table, err)
+	}
+	if before != nil && bytes.Equal(before.state, state) {
+		return state, before.words, nil
+	}
+	words, err = v.read(v.life, v.allSQL)
+	return state, words, err
 }
 
 func (v *Vocabulary) forget() {

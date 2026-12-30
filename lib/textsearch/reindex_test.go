@@ -24,7 +24,7 @@ func TestAnIndexMadeAnewFindsWhatItFound(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "texts.db")
 	steps := []sqlitedb.Migration{{Schema: `CREATE VIRTUAL TABLE bare USING fts5 (title, body, content = '', contentless_delete = 1, ` + Option + `);
 		CREATE TABLE kept (id INTEGER PRIMARY KEY);
-		CREATE TRIGGER kept_gone AFTER DELETE ON kept BEGIN DELETE FROM bare WHERE rowid = OLD.id; END;`}, {Schema: Reindex("bare", "title", "body")}}
+		CREATE TRIGGER kept_gone AFTER DELETE ON kept BEGIN DELETE FROM bare WHERE rowid = OLD.id; END;`}, Reindex(Texts{Table: "bare", Columns: []string{"title", "body"}})}
 	open := func(steps []sqlitedb.Migration) *sqlitedb.DB {
 		t.Helper()
 		db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: steps})
@@ -72,14 +72,58 @@ func TestAnIndexMadeAnewFindsWhatItFound(t *testing.T) {
 			t.Error("a second start makes the index again")
 		}
 	}
-	if left := ask(t, db.Read, `SELECT name FROM sqlite_schema WHERE name LIKE 'indexed%'`); len(left) > 0 {
+	if left := ask(t, db.Read, `SELECT name FROM sqlite_schema WHERE name LIKE '%instances'`); len(left) > 0 {
 		t.Errorf("it leaves %q", left)
 	}
-	if made := ask(t, db.Read, `SELECT sql FROM sqlite_schema WHERE name = 'bare'`); len(made) != 1 || !strings.Contains(made[0], `prefix = '1'`) {
+	if made := ask(t, db.Read, `SELECT sql FROM sqlite_schema WHERE name = 'bare'`); len(made) != 1 || !strings.Contains(made[0], `prefix = '1 2'`) {
 		t.Errorf("it is made with %q", made)
 	}
 	run(db, `DELETE FROM kept WHERE id = 1`)
 	if left := ask(t, db.Read, `SELECT rowid FROM bare WHERE bare MATCH 'tea'`); !slices.Equal(left, []string{"2"}) {
 		t.Errorf("after a deletion it finds %q", left)
+	}
+}
+
+// Sorting the words of an index costs far more than reading them, and merging
+// the pieces it is written in more than writing them.
+func TestAnIndexIsMadeAnewWithoutSortingOrMerging(t *testing.T) {
+	old := Texts{Table: "bare", Columns: []string{"title", "body"}}
+	anew := Reindex(old)
+	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: filepath.Join(t.TempDir(), "texts.db"), Migrations: []sqlitedb.Migration{{Schema: `
+		CREATE VIRTUAL TABLE bare USING fts5 (title, body, content = '', contentless_delete = 1, ` + Option + `);
+		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 60000)
+		INSERT INTO bare (title, body) SELECT i || 'a', i || 'b ' || i || 'c ' || i || 'd' FROM n;`}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := db.InTx(t.Context(), "make it anew", func(tx *sql.Tx) error {
+		if _, err := tx.Exec(anew.Schema); err != nil {
+			return err
+		}
+		plan, err := sqlitedb.All(t.Context(), tx, func(rows *sql.Rows, step *string) error {
+			var id, parent, unused int
+			return rows.Scan(&id, &parent, &unused, step)
+		}, `EXPLAIN QUERY PLAN `+old.wordsSQL())
+		if err != nil {
+			return err
+		}
+		if all := strings.Join(plan, "\n"); strings.Contains(all, "TEMP B-TREE") {
+			t.Errorf("it sorts:\n%s", all)
+		}
+		return anew.Fill(t.Context(), tx)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if pieces := ask(t, db.Read, `SELECT count(DISTINCT segid) FROM bare_idx`); pieces[0] != "1" {
+		t.Errorf("it is written in %s pieces, want 1", pieces[0])
+	}
+	if got := ask(t, db.Read, `SELECT rowid FROM bare WHERE bare MATCH '59999*' ORDER BY rowid`); !slices.Equal(got, []string{"59999"}) {
+		t.Errorf("it finds %q", got)
+	}
+	for _, beginning := range []string{`"1"*`, `"12"*`} {
+		if n := sqlitedbtest.Pages(t, db.Read, `SELECT rowid FROM bare WHERE bare MATCH ? ORDER BY rowid DESC LIMIT 10`, beginning); n > 12 {
+			t.Errorf("the last ten with %s take %d pages, want 12 at most", beginning, n)
+		}
 	}
 }

@@ -76,7 +76,7 @@ func migrations() []sqlitedb.Migration {
 		PRIMARY KEY (known, target, note)
 	) STRICT, WITHOUT ROWID;
 	CREATE INDEX links_by_note ON links (note);
-	` + readAnew}, {Schema: `ALTER TABLE notes ADD COLUMN icon TEXT NOT NULL DEFAULT ''; ` + readAnew}, {Schema: textsearch.Reindex("words", "title", "body")}, {Schema: textsearch.KeepVocabulary("words")}}
+	` + readAnew}, {Schema: `ALTER TABLE notes ADD COLUMN icon TEXT NOT NULL DEFAULT ''; ` + readAnew}, textsearch.Reindex(textsearch.Texts{Table: "words", Columns: []string{"title", "body"}}), {Schema: textsearch.KeepVocabulary("words")}}
 }
 
 // readAnew forgets the notes, for all of them to be read again: a digest says
@@ -182,8 +182,12 @@ const (
 		WHERE g.tag = ?5 AND g.modified >= ?1 AND (g.modified, g.name) < (?2, ?3)
 		ORDER BY g.modified DESC, g.name DESC LIMIT ?4`
 
-	searchSQL = `SELECT` + columns + `FROM words CROSS JOIN notes n ON n.id = words.rowid
-		WHERE words MATCH ?1 AND words.rank MATCH 'bm25(10.0, 1.0)' ORDER BY words.rank LIMIT ?2`
+	// searchSQL ranks every note that fits, and holds and looks up only those
+	// it shows: FTS5 would sort them all by its rank.
+	searchSQL = `SELECT` + columns + `FROM (
+			SELECT rowid AS note, bm25(words, 10.0, 1.0) AS score FROM words
+			WHERE words MATCH ?1 ORDER BY score, rowid LIMIT ?2) f
+		CROSS JOIN notes n ON n.id = f.note ORDER BY f.score, f.note`
 
 	knownSQL = `SELECT` + columns + `FROM names g CROSS JOIN notes n ON n.id = g.note
 		WHERE g.known = ?1 ORDER BY g.modified DESC, g.name DESC LIMIT ?2`
