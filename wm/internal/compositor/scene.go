@@ -492,7 +492,9 @@ func (c *Compositor) paintWindow(pass *frame, o *output.Output, w *window, p win
 		f.shape = c.sceneOf(o).blurs.one(f.extent)
 		c.drawFrost(pass, o, &f)
 	}
-	c.fillSpare(pass, o, w, mask)
+	if c.spare(w) != (image.Point{}) {
+		pass.FillRect(deviceRect(o, w.rect), letterbox)
+	}
 	tree := len(pass.ops)
 	if c.honoursBlurRegions(w) {
 		shown = c.drawTree(pass, o, plainTree(top, c.windowOrigin(w)).clipped(mask, c.shownOpacity(w)).blurringRegions(look), shown)
@@ -516,25 +518,6 @@ func (c *Compositor) paintWindow(pass *frame, o *output.Output, w *window, p win
 		pass.fade(from, float32(max(p.alpha, 0)))
 	}
 	return shown
-}
-
-func (c *Compositor) fillSpare(pass *frame, o *output.Output, w *window, mask render.Mask) {
-	spare := c.spare(w)
-	if spare == (image.Point{}) {
-		return
-	}
-	slot := deviceRect(o, w.rect)
-	if undecorated(w.layer) {
-		pass.FillRect(slot, letterbox)
-		return
-	}
-	at := c.contentMin(w)
-	drawn := deviceRect(o, image.Rectangle{Min: at, Max: at.Add(w.rect.Size().Sub(spare))})
-	for _, strip := range ringStrips(slot, drawn, 0) {
-		if !strip.Empty() {
-			pass.fillMasked(strip, scaleColor(letterbox, c.shownOpacity(w)), mask)
-		}
-	}
 }
 
 func (c *Compositor) drawOwnPopups(pass *frame, o *output.Output, w *window, shown []*surface.Surface) []*surface.Surface {

@@ -106,7 +106,7 @@ func (c *Compositor) contentMin(w *window) image.Point {
 }
 
 func (c *Compositor) spare(w *window) image.Point {
-	if w.layer == wm.LayerFloating {
+	if w.layer != wm.LayerFullscreen {
 		return image.Point{}
 	}
 	return w.top.spare(w.rect.Size())

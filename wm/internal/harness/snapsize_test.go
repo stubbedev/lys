@@ -144,10 +144,20 @@ func TestADraggedWindowThatStopsAnsweringKeepsItsFrameAroundWhatItShows(t *testi
 	h.settledAt("mute", image.Rect(from.Min.X-20, from.Min.Y, from.Max.X, from.Max.Y))
 }
 
-func TestATiledWindowSmallerThanItsSlotKeepsTheSlotAndFillsIt(t *testing.T) {
+func TestAWindowSmallerThanItsSlotKeepsTheSlot(t *testing.T) {
 	t.Parallel()
-	for name, action := range map[string]string{"tiled": "", "maximized": "maximize", "fullscreen": "fullscreen"} {
-		t.Run(name, func(t *testing.T) {
+	backdrop := [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()}
+	black := [3]byte{}
+	for _, tt := range []struct {
+		name, action string
+		drawn        image.Rectangle
+		beside       [3]byte
+	}{
+		{"tiled", "", image.Rect(0, 0, 140, 90), backdrop},
+		{"maximized", "maximize", image.Rect(0, 0, 140, 90), backdrop},
+		{"fullscreen", "fullscreen", image.Rect(10, 5, 150, 95), black},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
 			h := StartWith(t, clientDragConfig, small)
 			c := testclient.Connect(t, h.Socket())
 			w := c.WindowWith("slot", fillRed, func(w *testclient.Window) error {
@@ -155,22 +165,20 @@ func TestATiledWindowSmallerThanItsSlotKeepsTheSlotAndFillsIt(t *testing.T) {
 				return nil
 			})
 			w.AwaitMapped("the window to map")
-			if action != "" {
-				h.dispatch(action)
+			if tt.action != "" {
+				h.dispatch(tt.action)
 			}
 			c.Sync()
-			slot := image.Rectangle{Max: small.Size}
-			h.settledAt("slot", slot)
+			h.settledAt("slot", image.Rectangle{Max: small.Size})
 			frame := h.Rendered(0)
-			drawn := image.Rect(10, 5, 150, 95)
-			for _, p := range []image.Point{drawn.Min, drawn.Max.Sub(image.Pt(1, 1))} {
+			for _, p := range []image.Point{tt.drawn.Min, tt.drawn.Max.Sub(image.Pt(1, 1))} {
 				if got := pixel(frame, p.X, p.Y); got != redColor {
-					t.Errorf("%v shows %v, want the window centred in its slot", p, got)
+					t.Errorf("%v shows %v, want the window at %v", p, got, tt.drawn)
 				}
 			}
-			for _, p := range []image.Point{{0, 0}, {9, 50}, {155, 50}, {80, 97}} {
-				if got := pixel(frame, p.X, p.Y); got != [3]byte{} {
-					t.Errorf("%v shows %v beside the window, want the slot filled", p, got)
+			for _, p := range []image.Point{{155, 50}, {80, 97}} {
+				if got := pixel(frame, p.X, p.Y); got != tt.beside {
+					t.Errorf("%v shows %v beside the window, want %v", p, got, tt.beside)
 				}
 			}
 		})

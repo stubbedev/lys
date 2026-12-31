@@ -240,7 +240,7 @@ func TestAClientKeepingItsBufferAnswersAndIsNotStretched(t *testing.T) {
 	cl.Sync()
 	h.Eventually("the answer landed the change", landed)
 	h.stillShows("its buffer as it is", 70, 50, greenColor)
-	h.stillShows("nothing stretched over the rest of its frame", 150, 50, [3]byte{})
+	h.stillShows("nothing stretched over the rest of its frame", 150, 50, [3]byte{compositor.Background.R(), compositor.Background.G(), compositor.Background.B()})
 	if s := h.holds(); s.Expired != 0 {
 		t.Errorf("holds %+v, want none expired", s)
 	}
