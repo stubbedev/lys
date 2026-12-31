@@ -546,10 +546,12 @@ func TestComposeMailCompletesTheRecipientFromTheContacts(t *testing.T) {
 	if got := f.noted(); !slices.Equal(got, want) {
 		t.Fatalf("calls %q, want %q", got, want)
 	}
+	waittest.Until(t, func() bool {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return slices.Equal(b.asked, []string{`"gr" 8`, `"zed" 8`})
+	}, "the contacts asked once for each query")
 	b.mu.Lock()
-	if want := []string{`"gr" 8`, `"zed" 8`}; !slices.Equal(b.asked, want) {
-		t.Errorf("asked %q, want %q", b.asked, want)
-	}
 	b.err = errors.New("address book down")
 	b.mu.Unlock()
 	e.SetQuery("gra", 3)
