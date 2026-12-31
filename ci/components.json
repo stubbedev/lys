@@ -917,6 +917,7 @@
             "package": "./internal/settings",
             "tests": [
               "TestACellGridsColumnsAreEvenWhateverTheirHeadingsRead",
+              "TestAChangeOfAnyKeyShowsOnEveryPage",
               "TestAJumpIntoAFoldedSectionsRowOpensItAndLands",
               "TestAPageWithAFillingDropdownComesToRest",
               "TestEveryLaidOutPageHoldsThePageChecks",
@@ -942,6 +943,7 @@
               "TestALongLoginItemNameStaysInsideThePage",
               "TestAPageOfFormatEditorsComesToRest",
               "TestAPagesNumberFieldsStandInOneColumn",
+              "TestAPartReadAgainThatReadsTheSameCostsNothing",
               "TestAPercentSliderDescribesNoFraction",
               "TestARevealIntoAFoldedSectionOpensItAndLands",
               "TestAScrollOntoAPagesEndCopiesItsLastStep",
