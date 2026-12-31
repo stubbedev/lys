@@ -18,8 +18,8 @@ import (
 	"github.com/stubbedev/lys/agents/internal/signin"
 	"github.com/stubbedev/lys/agents/internal/steer"
 	"github.com/stubbedev/lys/desktop/config"
-	"github.com/stubbedev/lys/lib/envref"
 	"github.com/stubbedev/lys/lib/authchallenge"
+	"github.com/stubbedev/lys/lib/envref"
 )
 
 const (
