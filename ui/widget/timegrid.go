@@ -206,6 +206,7 @@ func (g *TimeGrid) SetSecondZone(zone *time.Location) {
 	g.second = zone
 	g.settleGutter()
 	g.InvalidateLayout()
+	g.body.InvalidateLayout()
 }
 
 // SetWorkHours tints the hours before from and after to, in minutes past

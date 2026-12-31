@@ -438,6 +438,30 @@ func TestTheFoldedLaneShowsPartOfAnEventWhereItIsTheOnlyOneLeftOut(t *testing.T)
 	}
 }
 
+func TestASecondZoneMovesTheEventsBesideItsHours(t *testing.T) {
+	d := &diary{events: []Event{{ID: "standup", Title: "Standup", When: octoberAt(t, 21, "11:00", "12:00")}}}
+	s, g, _ := newGridStage(t, d, 7)
+	stood := func() render.Rect {
+		t.Helper()
+		r, ok := g.EventBounds("standup")
+		if !ok {
+			t.Fatal("the event shows nowhere")
+		}
+		return r
+	}
+	alone := stood()
+	g.SetSecondZone(zoneOf(t, "Asia/Kolkata"))
+	s.frame()
+	if beside, c := stood(), g.column(daysBetween(g.first, october(21))); beside.X <= alone.X || beside.X < c.x || beside.X+beside.W > c.x+c.w {
+		t.Errorf("the event stands at %v, was at %v, want it in its day's column from %d, %d wide", beside, alone, c.x, c.w)
+	}
+	g.SetSecondZone(nil)
+	s.frame()
+	if again := stood(); again != alone {
+		t.Errorf("without the zone the event stands at %v, want %v", again, alone)
+	}
+}
+
 func TestZoomKeepsTheTimeUnderThePointer(t *testing.T) {
 	s, g, _ := newGridStage(t, weekDiary(t), 7)
 	at := pointAt(g, 22, 14, 0)

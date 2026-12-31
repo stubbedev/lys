@@ -239,6 +239,7 @@ func setterArguments(t *testing.T) map[setterName][2][]any {
 		{"CheckButton", "SetGroup"}:       {{radio}, {other}},
 		{"ToggleButton", "SetGroup"}:      {{toggle}, {peer}},
 		{"Box", "SetChildren"}:            {{[]Widget{one, two}}, {[]Widget{two}}},
+		{"ItemGroup", "SetItems"}:         {{[]Widget{one, two}}, {[]Widget{two}}},
 		{"ColumnView", "SetFilterStatus"}: {{columnFilter, true}, {columnFilter, false}},
 		{"TypedList", "SetFilterStatus"}:  {{listFilter, true}, {listFilter, false}},
 		{"BlockEditor", "SetLink"}:        {{linkTo("https://a.example")}, {linkTo("https://b.example")}},
