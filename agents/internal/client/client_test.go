@@ -10,6 +10,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/desk"
+	"github.com/stubbedev/lys/agents/internal/client/locale"
 	"github.com/stubbedev/lys/agents/internal/servicetest"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
@@ -115,8 +116,8 @@ func TestASessionIsFoundByItsTitle(t *testing.T) {
 	search("nowhere")
 	hs.lists("")
 	hs.Run(func() {
-		if hs.c.side.says != saysNothingFound {
-			t.Errorf("it says %d", hs.c.side.says)
+		if got := treetest.Labels(hs.c.side.empty); !slices.Contains(got, locale.T().Get("agents-nothing-found")) {
+			t.Errorf("it says %q", got)
 		}
 		if hs.c.side.instead.Visible() {
 			t.Errorf("it says %q", treetest.Labels(hs.c.side.instead))
@@ -151,8 +152,8 @@ func TestASessionIsBegunInTheProjectThatIsWorkedIn(t *testing.T) {
 func TestTheFirstProjectIsAFolderThatIsChosen(t *testing.T) {
 	hs := newHarness(t, func(*servicetest.Service) {}, setup{})
 	hs.Run(func() {
-		if hs.c.page.says != pageSaysNoProjects || hs.c.side.says != saysNothing {
-			t.Errorf("the page says %d and the sidebar %d", hs.c.page.says, hs.c.side.says)
+		if says := treetest.Labels(hs.c.side.empty); hs.c.page.says != pageSaysNoProjects || len(says) > 0 {
+			t.Errorf("the page says %d and the sidebar %q", hs.c.page.says, says)
 		}
 	})
 	hs.chosen = home("notes.txt")

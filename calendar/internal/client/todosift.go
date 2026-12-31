@@ -210,11 +210,12 @@ func (v *todos) tags() []string {
 // which drops what it says.
 func (v *todos) showSieve() {
 	by, c := v.sieve(), v.c
-	v.sieved.Clear()
+	var says []todofield.Remark
+	v.without = nil
 	add := func(m todofield.Remark, without sieve) {
 		m.Name = i18n.Unisolated(locale.T().Get("calendar-sift-drop", i18n.Str("filter", m.Name)))
 		m.Drops = true
-		v.sieved.Append(todofield.NewLabel(c.cfg.Metrics, m, func(*widget.Button) { v.sift(without) }))
+		says, v.without = append(says, m), append(v.without, without)
 	}
 	for _, l := range by.Priorities {
 		to := by
@@ -231,7 +232,7 @@ func (v *todos) showSieve() {
 		to.Tags = toggled(by.Tags, tag)
 		add(todofield.TagRemark(tag), to)
 	}
-	v.sieved.SetVisible(!by.open())
+	v.sieved.Say(says)
 }
 
 // emptiness is why there are no todos to show.

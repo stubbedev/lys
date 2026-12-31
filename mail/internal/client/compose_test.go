@@ -1012,6 +1012,28 @@ func TestTypingSuggestsTheContactsByNameAndAddress(t *testing.T) {
 	}
 }
 
+func TestSuggestionsThatStayAreLeftAsTheyAre(t *testing.T) {
+	hs := newHarness(t, amongContacts(t))
+	hs.start()
+	hs.key(nil, 'n', app.ModCtrl)
+	m := hs.composing(t)
+	hs.do(func() { m.to.Input.SetText("gr") })
+	list := hs.popover().content.(*widget.ListBox)
+	was := slices.Clone(list.Rows())
+	hs.key(m.to.Input, xkb.KeyDown, 0)
+	hs.do(func() { m.to.Input.SetText("gre") })
+	hs.do(func() { m.to.Input.SetText("gr") })
+	if hs.popover().content != widget.Widget(list) || len(was) != 2 || list.RowAt(list.Len()-1) != was[1] {
+		t.Errorf("typing on makes the suggestions anew, now %q", hs.suggested())
+	}
+	hs.key(m.to.Input, xkb.KeyDown, 0)
+	at, rows := list.Selected(), slices.Clone(list.Rows())
+	hs.do(func() { m.to.Input.SetText("GR") })
+	if !slices.Equal(list.Rows(), rows) || list.Selected() != at {
+		t.Errorf("the same suggestions are made anew, with row %d chosen after it, want %d", list.Selected(), at)
+	}
+}
+
 func TestEscClosesTheSuggestionsAndNotTheMessage(t *testing.T) {
 	hs := newHarness(t, amongContacts(t))
 	hs.start()

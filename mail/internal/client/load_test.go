@@ -40,7 +40,7 @@ func TestTheLoadOfAWindowWithManyMessages(t *testing.T) {
 		},
 		windowtest.Step{
 			Name: "the next message", Do: func(i int) { c.messages.list.Select(i + 3) },
-			Within: windowtest.Load{Allocs: 10000, Bytes: 7100000, Painted: 920000, Asked: 3},
+			Within: windowtest.Load{Allocs: 10000, Bytes: 6800000, Painted: 620000, Asked: 3},
 		},
 		windowtest.Step{
 			Name: "a star", Do: func(int) { c.toggleFlag() },
@@ -52,7 +52,7 @@ func TestTheLoadOfAWindowWithManyMessages(t *testing.T) {
 		},
 		windowtest.Step{
 			Name: "new mail", Do: func(int) { c.messages.refresh(0) },
-			Within: windowtest.Load{Allocs: 200, Bytes: 3600000, Painted: 270000, Asked: 1},
+			Within: windowtest.Load{Allocs: 120, Bytes: 2800000, Asked: 1},
 		},
 		windowtest.Step{
 			Name: "a search", Do: func(i int) { c.search(windowtest.Typed("subject", i)) },

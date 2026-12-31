@@ -38,11 +38,11 @@ func TestTheLoadOfAWindowWithManyPeople(t *testing.T) {
 		},
 		windowtest.Step{
 			Name: "the next person", Do: func(i int) { c.list.list.Select(i + 3) },
-			Within: windowtest.Load{Allocs: 1500, Bytes: 230000, Painted: 670000, Asked: 5},
+			Within: windowtest.Load{Allocs: 1400, Bytes: 210000, Painted: 450000, Asked: 5},
 		},
 		windowtest.Step{
 			Name: "typing in the search", Do: func(i int) { c.list.search.OnSearchChanged(windowtest.Typed("person", i)) },
-			Within: windowtest.Load{Allocs: 2200, Bytes: 190000, Painted: 210000, Asked: 1},
+			Within: windowtest.Load{Allocs: 2000, Bytes: 150000, Asked: 1},
 		},
 		windowtest.Step{
 			Name: "another place", Do: func(i int) { c.show(Place{Kind: []PlaceKind{PlaceKind(0), PlaceDays}[i%2]}) },
@@ -50,7 +50,7 @@ func TestTheLoadOfAWindowWithManyPeople(t *testing.T) {
 		},
 		windowtest.Step{
 			Name: "a change elsewhere", Do: func(int) { c.Changed() },
-			Within: windowtest.Load{Allocs: 10000, Bytes: 700000, Painted: 210000, Asked: 2},
+			Within: windowtest.Load{Allocs: 9000, Bytes: 640000, Asked: 2},
 		},
 	)
 	var first *kind

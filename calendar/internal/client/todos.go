@@ -184,13 +184,15 @@ type todos struct {
 	// grouper opens what the todos can stand together by.
 	grouper *widget.Button
 	// sieved are labels of what the todos on show are chosen by.
-	sieved *widget.FlowBox
-	empty  *emptyView
-	scroll *widget.Box
-	filter todoFilter
-	tasks  []calendarapi.Task
-	done   []calendarapi.Task
-	rows   []todoRow
+	sieved *todofield.Remarks
+	// without are what the todos are chosen by once a label of sieved is dropped.
+	without []sieve
+	empty   *emptyView
+	scroll  *widget.Box
+	filter  todoFilter
+	tasks   []calendarapi.Task
+	done    []calendarapi.Task
+	rows    []todoRow
 	// drawn is what the rows on show were drawn by, besides themselves.
 	drawn surroundings
 	// narrow is whether the labels of a todo stand below its name.
@@ -241,7 +243,7 @@ func newTodos(c *Client) *todos {
 	v.grouper.SetTooltip(groupAction.Tooltip(t))
 	line.AppendAligned(v.grouper, false, widget.AlignCenter)
 	head.Append(line, false)
-	v.sieved = todofield.NewLabels(cfg.Metrics)
+	v.sieved = todofield.NewRemarks(cfg.Metrics, func(i int, _ *widget.Button) { v.sift(v.without[i]) })
 	sieved := widget.NewBox(widget.Column, 0, 0)
 	sieved.SetPadding(render.Insets{Left: cfg.Px(gutterW) + cfg.Space(tokens.SpaceSM)})
 	head.Append(sieved.Append(v.sieved, false), false)

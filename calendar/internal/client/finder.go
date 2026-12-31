@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
@@ -9,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/app"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -28,6 +30,7 @@ type finder struct {
 	c     *Client
 	input *widget.Entry
 	list  *widget.ListBox
+	rows  *widget.KeyedRows[foundRow, foundKey]
 	none  *widget.Label
 	// instead tells what was looked for where that is not what was typed.
 	instead *widgets.Instead
@@ -46,7 +49,7 @@ func (c *Client) find() {
 	f.input.SetPlaceholder(t.Get("calendar-find-what"))
 	f.input.SetAccessibleName(t.Get("calendar-find"))
 	f.input.OnChanged = f.look
-	f.list = widget.NewListBox()
+	f.rows, f.list = widget.NewKeyedListBox(widget.KeyedBy(func(r foundRow) foundKey { return r.foundKey }), f.row)
 	f.list.RemoveClass(css.BoxedList)
 	f.list.AddClass("calendar-found")
 	f.list.SetAccessibleName(t.Get("calendar-find-found"))
@@ -109,15 +112,29 @@ func (f *finder) look(text string) {
 	})
 }
 
+// foundKey is what a row leads to.
+type foundKey struct {
+	key  calendarapi.Key
+	todo bool
+}
+
+// foundRow is what a row says of an event or a todo.
+type foundRow struct {
+	foundKey
+	name, when string
+	color      render.Color
+	done       bool
+}
+
 func (f *finder) show(got calendarapi.Found) {
 	f.found = got
 	f.instead.Tell(got.Instead)
-	for f.list.Len() > 0 {
-		f.list.RemoveAt(0)
-	}
 	book := f.c.book
+	rows := make([]foundRow, 0, len(got.Events)+len(got.Todos))
 	for _, o := range got.Events {
-		f.list.Append(f.row(title(o.Summary), f.c.words.When(book.when(o.Start, o.End)), f.c.dot(book.color(o.Color))))
+		rows = append(rows, foundRow{
+			key: o.Key, name: title(o.Summary), when: f.c.words.When(book.when(o.Start, o.End)), color: book.color(o.Color),
+		})
 	}
 	for _, t := range got.Todos {
 		list, _ := f.c.calendar(t.List)
@@ -125,31 +142,42 @@ func (f *finder) show(got calendarapi.Found) {
 		if i, ok := book.task(t); ok {
 			at = f.c.words.When(i.event.When)
 		}
-		check := widget.NewCheckButton(t.Done != 0)
-		check.SetColor(book.color(list.Look.Color))
-		check.SetEnabled(false)
-		check.SetAccessibleName(title(t.Todo.Summary))
-		f.list.Append(f.row(title(t.Todo.Summary), at, check))
+		rows = append(rows, foundRow{
+			key: t.Key, todo: true, name: title(t.Todo.Summary), when: at, color: book.color(list.Look.Color), done: t.Done != 0,
+		})
 	}
-	if f.list.Len() > 0 {
+	if !slices.Equal(rows, f.rows.All()) {
+		f.rows.Become(rows)
 		f.list.Select(0)
 	}
-	f.none.SetVisible(f.list.Len() == 0 && f.asked != "")
+	f.none.SetVisible(len(rows) == 0 && f.asked != "")
 }
 
-func (f *finder) row(name, when string, mark widget.Widget) widget.Widget {
+func (f *finder) row(r foundRow) *widget.ListBoxRow {
 	cfg := f.c.cfg
 	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
 	line.AddClass("calendar-found-row")
-	line.AppendAligned(mark, false, widget.AlignCenter)
-	what := widget.NewLabel(cfg.Face(styling.Body), name, 0)
+	line.AppendAligned(f.mark(r), false, widget.AlignCenter)
+	what := widget.NewLabel(cfg.Face(styling.Body), r.name, 0)
 	what.SetEllipsize(widget.EllipsizeEnd)
 	line.AppendAligned(what, true, widget.AlignCenter)
-	at := widget.NewLabel(cfg.Face(styling.Caption), when, 0)
+	at := widget.NewLabel(cfg.Face(styling.Caption), r.when, 0)
 	at.AddClass(css.Caption, css.DimLabel, css.Numeric)
 	line.AppendAligned(at, false, widget.AlignCenter)
-	line.SetAccessibleName(name + ", " + when)
-	return line
+	line.SetAccessibleName(r.name + ", " + r.when)
+	return widget.NewListBoxRow(line)
+}
+
+// mark is the colour of an event, and of a todo whether it is done too.
+func (f *finder) mark(r foundRow) widget.Widget {
+	if !r.todo {
+		return f.c.dot(r.color)
+	}
+	check := widget.NewCheckButton(r.done)
+	check.SetColor(r.color)
+	check.SetEnabled(false)
+	check.SetAccessibleName(r.name)
+	return check
 }
 
 func (f *finder) open(i int) {

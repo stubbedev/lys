@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -66,18 +67,27 @@ type unshown struct {
 	snippet     string
 }
 
+// letterhead is what the header of a message says: its envelope with the names that
+// the contacts have, and the name of its account.
+type letterhead struct {
+	envelope mailapi.Envelope
+	account  string
+}
+
 type pane interface {
 	widget.Widget
 	SetVisible(bool)
 }
 
 type reader struct {
-	c        *Client
-	mem      memory.Shared
-	root     *widget.Box
-	header   *widget.Box
-	title    *widget.Label
-	about    *widget.Box
+	c      *Client
+	mem    memory.Shared
+	root   *widget.Box
+	header *widget.Box
+	title  *widget.Label
+	about  *widget.Box
+	// of is what the header says.
+	of       letterhead
 	files    *widget.Box
 	view     *htmlwidget.View
 	page     *htmlwidget.Page
@@ -250,12 +260,16 @@ func (r *reader) show(id int64, subj string) {
 	})
 }
 
+// land shows the message of at, open as o. One that is on show already stays
+// where it is.
 func (r *reader) land(at showing, o opened) {
-	r.reveal(r.page)
 	r.head(o.envelope)
-	r.draw(at.id, o.doc)
-	r.page.SetOffset(0, 0)
-	r.attach(at.id, o.attachments)
+	if !r.page.Visible() || r.view.Document() != o.doc {
+		r.reveal(r.page)
+		r.draw(at.id, o.doc)
+		r.page.SetOffset(0, 0)
+		r.attach(at.id, o.attachments)
+	}
 	r.c.markRead(at.id)
 	if len(o.form.Remote()) > 0 {
 		r.withRemote(at.id, o)
@@ -426,6 +440,12 @@ func (r *reader) named(list []mailapi.Address) []mailapi.Address {
 func (r *reader) head(env mailapi.Envelope) {
 	cfg, t := r.c.cfg, locale.T()
 	env.From, env.To, env.Cc = r.named([]mailapi.Address{env.From})[0], r.named(env.To), r.named(env.Cc)
+	r.header.SetVisible(true)
+	of := letterhead{envelope: env, account: r.accountName(env.Account)}
+	if reflect.DeepEqual(of, r.of) {
+		return
+	}
+	r.of = of
 	who := answer.DisplayName(env.From)
 	r.about.Clear()
 	avatar := widget.NewAvatar(cfg.Font, cfg.Px(avatarPx), who)
@@ -440,13 +460,12 @@ func (r *reader) head(env mailapi.Envelope) {
 	sender.SetEllipsize(widget.EllipsizeEnd)
 	lines.AppendAligned(r.people(sender, []mailapi.Address{env.From}), false, widget.AlignStart)
 	lines.AppendAligned(r.people(r.detail(t.Get("mail-envelope-to", i18n.Str("who", names(env.To)))), env.To), false, widget.AlignStart)
-	lines.Append(r.detail(t.Get("mail-header-when", i18n.Str("when", sentAt(env, cfg.Zone)), i18n.Str("account", r.accountName(env.Account)))), false)
+	lines.Append(r.detail(t.Get("mail-header-when", i18n.Str("when", sentAt(env, cfg.Zone)), i18n.Str("account", of.account))), false)
 	if len(env.Cc) > 0 {
 		lines.AppendAligned(r.people(r.detail(t.Get("mail-header-cc", i18n.Str("who", names(env.Cc)))), env.Cc), false, widget.AlignStart)
 	}
 	r.about.Append(lines, true)
 	r.header.SetAccessibleName(t.Get("mail-header-reading", i18n.Str("who", who), i18n.Str("subject", subject(env.Subject)), i18n.Str("when", sentAt(env, cfg.Zone))))
-	r.header.SetVisible(true)
 }
 
 func (r *reader) detail(text string) *widget.Label {

@@ -887,6 +887,7 @@
       "errors",
       "fmt",
       "image",
+      "iter",
       "log",
       "math",
       "math/big",
@@ -917,6 +918,7 @@
       "bytes",
       "image/color",
       "image/png",
+      "maps",
       "reflect",
       "testing"
     ]
@@ -3725,6 +3727,7 @@
     ],
     "external": [
       "maps",
+      "slices",
       "strings"
     ]
   },
@@ -10106,6 +10109,7 @@
       "lib/testhome"
     ],
     "testExternal": [
+      "strings",
       "testing"
     ]
   },
@@ -10402,6 +10406,7 @@
       "log",
       "math",
       "path/filepath",
+      "reflect",
       "slices",
       "strconv",
       "strings",
@@ -10424,7 +10429,6 @@
       "image/color",
       "image/png",
       "os",
-      "reflect",
       "testing"
     ]
   },
@@ -20060,6 +20064,7 @@
       "maps",
       "os",
       "path/filepath",
+      "reflect",
       "slices",
       "strings",
       "time",
@@ -20094,7 +20099,6 @@
       "math",
       "math/rand/v2",
       "net/mail",
-      "reflect",
       "runtime",
       "strconv",
       "sync",
@@ -20346,6 +20350,7 @@
       "cmp",
       "context",
       "log",
+      "reflect",
       "slices",
       "strings"
     ]

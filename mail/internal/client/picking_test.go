@@ -244,15 +244,22 @@ func TestAnEmptyListSaysWhyAndWhatToDo(t *testing.T) {
 			if tc.terms != "" {
 				hs.do(func() { hs.c.search(tc.terms) })
 			}
-			var says nothing
-			hs.run(func() { says = hs.c.messages.nothing() })
-			if i18n.Unisolated(says.title) != tc.title || i18n.Unisolated(says.detail) != tc.detail || says.offer != tc.offer {
-				t.Fatalf("it says %q, %q and offers %q", says.title, says.detail, says.offer)
+			want := []string{tc.title, tc.detail}
+			if tc.offer != "" {
+				want = append(want, tc.offer)
 			}
-			if says.do == nil {
+			var says []string
+			hs.run(func() { says = treetest.Labels(hs.c.messages.empty) })
+			for i := range says {
+				says[i] = i18n.Unisolated(says[i])
+			}
+			if !slices.Equal(says, want) {
+				t.Fatalf("it says %q, want %q", says, want)
+			}
+			if tc.offer == "" {
 				return
 			}
-			hs.do(says.do)
+			hs.do(treetest.Button(t, hs.c.messages.empty, tc.offer).OnClick)
 			synced, signs := []string{"Sync work"}, []settingspage.Setting(nil)
 			if tc.offer == "Open Settings" {
 				synced, signs = nil, []settingspage.Setting{{Path: settingspage.AccountsPath}}

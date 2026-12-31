@@ -32,6 +32,8 @@ type choice struct {
 	refs    []agentsapi.ModelRef
 	efforts []agentsapi.Effort
 	session agentsapi.Session
+	// thinks is the icon of the efforts where there is no room for their words.
+	thinks widget.DropdownIcon
 	// known is that the models were read, and telling that the dropdowns are
 	// told what is chosen rather than tell it.
 	known, telling bool
@@ -51,7 +53,7 @@ func (c *Client) choices(name string) *widget.Dropdown {
 
 func newChoice(w *composer) *choice {
 	t, cfg := locale.T(), w.c.cfg
-	h := &choice{w: w}
+	h := &choice{w: w, thinks: widget.NewDropdownIcon("effort", func() widget.Widget { return cfg.Icon(symbolic.Lightbulb) })}
 	h.approvals = w.c.choices("agents-approvals")
 	h.approvals.SetRows(approvalRows(cfg.Metrics), 0)
 	h.approvals.OnSelect = func(i int) {
@@ -195,7 +197,7 @@ func (h *choice) lay() {
 	for i, e := range h.efforts {
 		rows[i] = widget.DropdownRow{Label: t.Get(desk.EffortMessages[e]), Detail: t.Get(desk.EffortMessages[e] + "-detail")}
 		if h.bareEffort {
-			rows[i].Leading = widget.NewDropdownIcon("effort", func() widget.Widget { return h.w.c.cfg.Icon(symbolic.Lightbulb) })
+			rows[i].Leading = h.thinks
 		}
 	}
 	h.effort.SetFaceless(h.bareEffort)

@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/ui/app"
@@ -43,8 +44,9 @@ type problems struct {
 	all []calendarapi.Problem
 	// rows and close are of the popover that lists them, nil while it is
 	// closed.
-	rows  *widget.Box
-	close func()
+	rows   *widget.Box
+	listed *widgets.BoxRows[calendarapi.Problem, int64]
+	close  func()
 }
 
 func (p *problems) show(all []calendarapi.Problem) {
@@ -55,7 +57,7 @@ func (p *problems) show(all []calendarapi.Problem) {
 	case len(all) == 0:
 		p.close()
 	default:
-		p.fill()
+		p.listed.Become(all)
 	}
 }
 
@@ -79,7 +81,8 @@ func (p *problems) saidOf(k calendarapi.Key) string {
 func (p *problems) open() {
 	cfg := p.c.cfg
 	p.rows = widget.NewBox(widget.Column, cfg.Space(tokens.SpaceMD), 0)
-	p.fill()
+	p.listed = widgets.NewBoxRows(p.rows, func(o calendarapi.Problem) int64 { return o.ID }, p.row)
+	p.listed.Become(p.all)
 	scroll := widget.NewScroll(p.rows)
 	scroll.VerticalOnly, scroll.FillX, scroll.ShowBars, scroll.Overlay = true, true, true, true
 	scroll.SetMaxContentHeight(cfg.Px(problemsH))
@@ -88,21 +91,17 @@ func (p *problems) open() {
 	card.SetAccessibleName(locale.T().Get("calendar-problems", i18n.Int("count", int64(len(p.all)))))
 	p.close = p.c.popover(app.PopoverConfig{
 		Anchor: p.c.status.button, Gravity: app.GravityTop, Content: card, Focus: widget.FirstFocusable(p.rows),
-		OnClosed: func() { p.rows = nil },
+		OnClosed: func() { p.rows, p.listed = nil, nil },
 	})
 }
 
-func (p *problems) fill() {
-	cfg := p.c.cfg
-	p.rows.Clear()
-	for _, o := range p.all {
-		row := widget.NewBox(widget.Column, cfg.Space(tokens.Space2XS), 0)
-		row.AddClass("calendar-problem")
-		row.AppendAligned(p.name(o), false, widget.AlignStart)
-		row.Append(p.about(o, func() {}), false)
-		row.SetAccessibleName(title(o.Summary))
-		p.rows.Append(row, false)
-	}
+func (p *problems) row(o calendarapi.Problem) widget.Widget {
+	row := widget.NewBox(widget.Column, p.c.cfg.Space(tokens.Space2XS), 0)
+	row.AddClass("calendar-problem")
+	row.AppendAligned(p.name(o), false, widget.AlignStart)
+	row.Append(p.about(o, func() {}), false)
+	row.SetAccessibleName(title(o.Summary))
+	return row
 }
 
 // name is what the problem is of, which opens it where it is still there.

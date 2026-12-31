@@ -43,21 +43,21 @@ func TestTheLoadOfAWindowWithManyEvents(t *testing.T) {
 	steps(monthView, weekView,
 		windowtest.Load{Allocs: 450, Bytes: 30000, Painted: 800000},
 		windowtest.Load{Allocs: 250, Bytes: 20000, Painted: 990000},
-		windowtest.Load{Allocs: 30000, Bytes: 8900000, Painted: 960000, Asked: 7})
+		windowtest.Load{Allocs: 28000, Bytes: 8100000, Asked: 7})
 	steps(weekView, monthView,
 		windowtest.Load{Allocs: 450, Bytes: 30000, Painted: 800000},
 		windowtest.Load{Allocs: 9000, Bytes: 2000000, Painted: 990000},
-		windowtest.Load{Allocs: 35000, Bytes: 8200000, Painted: 960000, Asked: 5})
+		windowtest.Load{Allocs: 28000, Bytes: 7800000, Asked: 5})
 	steps(todosView, weekView,
 		windowtest.Load{Allocs: 4000, Bytes: 7800000, Painted: 1830000},
 		windowtest.Load{Allocs: 1800, Bytes: 650000, Painted: 990000},
-		windowtest.Load{Allocs: 30000, Bytes: 7800000, Painted: 960000, Asked: 5})
+		windowtest.Load{Allocs: 28000, Bytes: 7700000, Asked: 5})
 	hs.do(c.find)
 	find := hs.finder(t)
 	m.Frames = newFramesOf(t, hs, find, 420, 460).d
 	m.Hold(t, windowtest.Step{
 		Name: "typing in the search", Do: func(i int) { find.look(windowtest.Typed("meeting", i)) },
-		Within: windowtest.Load{Allocs: 5300, Bytes: 300000, Painted: 170000, Asked: 1},
+		Within: windowtest.Load{Allocs: 4800, Bytes: 150000, Painted: 170000, Asked: 1},
 	})
 	hs.do(c.composeHere)
 	content := hs.popover(t).Content

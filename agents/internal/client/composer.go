@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"math"
+	"slices"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/desk"
@@ -36,12 +37,15 @@ type composer struct {
 	c    *Client
 	root *widget.Box
 	// frame is the field with what belongs to the prompt.
-	frame   *widget.Box
-	field   *field
-	offers  *offers
-	files   *attached
-	choice  *choice
-	queue   *widget.Box
+	frame  *widget.Box
+	field  *field
+	offers *offers
+	files  *attached
+	choice *choice
+	queue  *widget.Box
+	// queued are the lines of the queue, and stuck that they wait for the user.
+	queued  []string
+	stuck   bool
 	problem *widget.Label
 	halt    *widget.Button
 	send    *widget.Button
@@ -220,22 +224,31 @@ func (w *composer) invite() {
 
 func (w *composer) showQueue() {
 	c, t, cfg := w.c, locale.T(), w.c.cfg
+	lines := make([]string, len(w.shown.Queue))
+	for i, q := range w.shown.Queue {
+		lines[i] = desk.QueuedLine(q)
+	}
+	stuck := len(lines) > 0 && w.shown.Turn == nil
+	if stuck == w.stuck && slices.Equal(lines, w.queued) {
+		return
+	}
+	w.queued, w.stuck = lines, stuck
 	w.queue.Clear()
-	w.queue.SetVisible(len(w.shown.Queue) > 0)
-	if len(w.shown.Queue) == 0 {
+	w.queue.SetVisible(len(lines) > 0)
+	if len(lines) == 0 {
 		return
 	}
 	head := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
 	message := "agents-queued"
-	if w.shown.Turn == nil {
+	if stuck {
 		message = "agents-queued-still"
 		head.AppendAligned(c.button(t.Get("agents-go-on"), w.goOn, css.Secondary, css.Small), false, widget.AlignCenter)
 	}
 	head.InsertAligned(0, c.paragraph(styling.Caption, t.Get(message), css.Caption, css.DimLabel), true, widget.AlignCenter)
 	head.AppendAligned(c.button(t.Get("agents-take-back"), w.takeBack, css.Ghost, css.Small), false, widget.AlignCenter)
 	w.queue.Append(head, false)
-	for _, q := range w.shown.Queue {
-		one := c.label(styling.Body, desk.QueuedLine(q))
+	for _, line := range lines {
+		one := c.label(styling.Body, line)
 		one.SetEllipsize(widget.EllipsizeEnd)
 		w.queue.Append(one, false)
 	}

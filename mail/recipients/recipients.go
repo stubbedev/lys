@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"context"
 	"log"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -93,6 +94,7 @@ type Field struct {
 	asked     string
 	found     []contactsapi.Recipient
 	list      *widget.ListBox
+	rows      *widget.KeyedRows[contactsapi.Recipient, suggestionKey]
 	dismiss   func()
 	ateEscape bool
 	// splitting guards the input against its own edit.
@@ -415,7 +417,7 @@ func (f *Field) show() {
 		return
 	}
 	if f.list == nil {
-		f.list = widget.NewListBox()
+		f.rows, f.list = widget.NewKeyedListBox(widget.KeyedBy(keyOf), f.suggestion)
 		f.list.RemoveClass(css.BoxedList)
 		f.list.AddClass("mail-recipient-suggestions")
 		f.list.SetAccessibleName(f.cfg.Words.Suggestions)
@@ -433,18 +435,30 @@ func (f *Field) show() {
 		}
 		f.dismiss = dismiss
 	}
-	for f.list.Len() > 0 {
-		f.list.RemoveAt(0)
+	if !reflect.DeepEqual(f.found, f.rows.All()) {
+		f.rows.Become(f.found)
+		f.list.Select(0)
 	}
-	for _, r := range f.found {
-		f.list.Append(f.suggestion(r))
+}
+
+// suggestionKey is whom a suggestion is of: a person is suggested once for each
+// of their addresses.
+type suggestionKey struct {
+	group contactsapi.GroupID
+	id    contactsapi.CardID
+	to    string
+}
+
+func keyOf(r contactsapi.Recipient) suggestionKey {
+	if r.Group != "" {
+		return suggestionKey{group: r.Group}
 	}
-	f.list.Select(0)
+	return suggestionKey{id: r.ID, to: r.To[0].Address}
 }
 
 // suggestion is one that was found: the name over the address, or the address
 // alone, and a group over whom it has.
-func (f *Field) suggestion(r contactsapi.Recipient) widget.Widget {
+func (f *Field) suggestion(r contactsapi.Recipient) *widget.ListBoxRow {
 	row := widget.NewBox(widget.Column, 0, f.cfg.Space(tokens.SpaceXS))
 	row.AddClass("mail-recipient-suggestion")
 	below := make([]string, len(r.To))
@@ -463,7 +477,7 @@ func (f *Field) suggestion(r contactsapi.Recipient) widget.Widget {
 		addr.AddClass(css.DimLabel)
 	}
 	row.Append(addr, false)
-	return row
+	return widget.NewListBoxRow(row)
 }
 
 func (f *Field) pick(i int) {

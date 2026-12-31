@@ -2019,6 +2019,12 @@ func (b *CalendarBuilder) WatchFirstWeekday(get func() time.Weekday) *CalendarBu
 	return b
 }
 
+// Marks calls (*widget.Calendar).SetMarks.
+func (b *CalendarBuilder) Marks(days ...widget.Date) *CalendarBuilder {
+	b.do(func(s *Scope, w *widget.Calendar) { w.SetMarks(days...) })
+	return b
+}
+
 // Mode calls (*widget.Calendar).SetMode.
 func (b *CalendarBuilder) Mode(m widget.CalendarMode) *CalendarBuilder {
 	b.do(func(s *Scope, w *widget.Calendar) { w.SetMode(m) })

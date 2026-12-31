@@ -6,6 +6,7 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
@@ -36,8 +37,7 @@ type sidebar struct {
 	root  *widget.Box
 	month *widget.Calendar
 	rows  *sideList
-	// scopes are the rows that open the todos, by what they show of them.
-	scopes map[todoFilter]scopeRow
+	lines *widgets.BoxRows[sideLine, sideKey]
 	// telling is set while the month is told the day rather than tells it.
 	telling bool
 }
@@ -48,11 +48,42 @@ type sideList struct{ *widget.Box }
 // Role implements widget.Roleer.
 func (*sideList) Role() widget.Role { return widget.RoleList }
 
+// lineKind is what a line of the sidebar is.
+type lineKind uint8
+
+const (
+	// headingLine is over the rows of an account, and over the todos.
+	headingLine lineKind = iota
+	calendarLine
+	todosLine
+)
+
+// sideKey is what a line is of, a heading the first row below it.
+type sideKey struct {
+	kind     lineKind
+	calendar calendarapi.CalendarID
+	todos    todoFilter
+}
+
+// sideLine is what a line shows, but for what its sideRow tells.
+type sideLine struct {
+	sideKey
+	name     string
+	icon     string
+	color    render.Color
+	state    calendarapi.State
+	readOnly bool
+}
+
 // sideRow is one of a sideList, around the control it is.
 type sideRow struct {
 	*widget.Box
 	position, of int
+	// tell has the control show whether it is on.
+	tell func()
 }
+
+func (r *sideRow) item() *sideRow { return r }
 
 // Role implements widget.Roleer.
 func (*sideRow) Role() widget.Role { return widget.RoleListItem }
@@ -62,12 +93,6 @@ func (r *sideRow) AccessibleItem() (position, of int) { return r.position, r.of 
 
 func newSideRow(control widget.Widget) *sideRow {
 	return &sideRow{Box: widget.NewBox(widget.Column, 0, 0).Append(control, false)}
-}
-
-// scopeRow is a row that opens todos, and its button.
-type scopeRow struct {
-	row    *sideRow
-	button *widget.Button
 }
 
 func newSidebar(c *Client) *sidebar {
@@ -81,6 +106,7 @@ func newSidebar(c *Client) *sidebar {
 	})
 	s.month.SetCompact(true)
 	s.rows = &sideList{widget.NewBox(widget.Column, 0, 0)}
+	s.lines = widgets.NewBoxRows(s.rows.Box, func(l sideLine) sideKey { return l.sideKey }, s.line)
 	s.rows.AddClass("calendar-lists")
 	s.rows.SetAccessibleName(locale.T().Get("calendar-calendars"))
 	pad := cfg.Space(tokens.SpaceSM)
@@ -132,50 +158,79 @@ func (s *sidebar) accountOf(k calendarapi.Calendar) string {
 	return k.Account
 }
 
-func (s *sidebar) refresh() {
-	s.rows.Clear()
-	var rows []*sideRow
-	add := func(control widget.Widget, readOnly bool, drop func(*sideRow) widget.Widget) *sideRow {
-		row := newSideRow(control)
-		rows = append(rows, row)
-		if readOnly {
-			s.rows.Append(row, false)
-		} else {
-			s.rows.Append(drop(row), false)
-		}
-		return row
+// listed are the calendars by their accounts, and then the todos.
+func (s *sidebar) listed() []sideLine {
+	var out []sideLine
+	heading := func(name string, over sideKey) {
+		over.kind = headingLine
+		out = append(out, sideLine{sideKey: over, name: name})
 	}
 	head := ""
 	for _, k := range s.c.calendars {
 		if !k.Holds.Events {
 			continue
 		}
+		key := sideKey{kind: calendarLine, calendar: k.ID}
 		if of := s.accountOf(k); of != head {
 			head = of
-			s.rows.Append(s.heading(of), false)
+			heading(of, key)
 		}
-		add(s.calendar(k), k.ReadOnly, func(row *sideRow) widget.Widget { return &calendarDrop{row, s.c, k.ID} })
+		out = append(out, sideLine{sideKey: key, name: k.Look.Name, color: s.c.book.color(k.Look.Color), state: k.State, readOnly: k.ReadOnly})
 	}
-	s.scopes = map[todoFilter]scopeRow{}
-	opens := func(f todoFilter, button *widget.Button, readOnly bool) {
-		row := add(button, readOnly, func(row *sideRow) widget.Widget { return &todoDrop{row, s.c, f.list} })
-		s.scopes[f] = scopeRow{row: row, button: button}
-	}
-	s.rows.Append(s.heading(locale.T().Get("calendar-view-todos")), false)
+	heading(locale.T().Get("calendar-view-todos"), sideKey{todos: todoFilter{scope: todosToday}})
 	for scope := todosToday; scope <= todosAll; scope++ {
-		f := todoFilter{scope: scope}
-		opens(f, s.opener(f, locale.T().Get(todoScopeNames[scope]), s.c.cfg.Icon(scopeIcons[scope])), false)
+		key := sideKey{kind: todosLine, todos: todoFilter{scope: scope}}
+		out = append(out, sideLine{sideKey: key, name: locale.T().Get(todoScopeNames[scope]), icon: scopeIcons[scope]})
 	}
 	for _, k := range s.c.calendars {
 		if k.Holds.Todos {
-			f := todoFilter{scope: todosOf, list: k.ID}
-			opens(f, s.opener(f, k.Look.Name, s.c.listIcon(k.ID, s.c.cfg.Px(iconPx))), k.ReadOnly)
+			key := sideKey{kind: todosLine, todos: todoFilter{scope: todosOf, list: k.ID}}
+			out = append(out, sideLine{sideKey: key, name: k.Look.Name, icon: symbolic.List, color: s.c.book.color(k.Look.Color), readOnly: k.ReadOnly})
 		}
 	}
+	return out
+}
+
+// line is l as a widget, which takes what is dropped on it unless it is only
+// read.
+func (s *sidebar) line(l sideLine) widget.Widget {
+	switch l.kind {
+	case calendarLine:
+		row := s.calendar(l)
+		if l.readOnly {
+			return row
+		}
+		return &calendarDrop{row, s.c, l.calendar}
+	case todosLine:
+		row := s.opener(l)
+		if l.readOnly {
+			return row
+		}
+		return &todoDrop{row, s.c, l.todos.list}
+	default:
+		return s.heading(l.name)
+	}
+}
+
+// refresh shows the calendars and the todos there are now.
+func (s *sidebar) refresh() {
+	s.lines.Become(s.listed())
+	rows := s.items()
 	for i, row := range rows {
 		row.position, row.of = i+1, len(rows)
 	}
 	s.mark()
+}
+
+// items are the rows between the headings.
+func (s *sidebar) items() []*sideRow {
+	var out []*sideRow
+	for _, w := range s.rows.Children() {
+		if row, ok := w.(interface{ item() *sideRow }); ok {
+			out = append(out, row.item())
+		}
+	}
+	return out
 }
 
 var scopeIcons = map[todoScope]string{todosToday: symbolic.CalendarClock, todosUpcoming: symbolic.Calendar, todosAll: symbolic.Layers}
@@ -186,29 +241,37 @@ func (s *sidebar) name(text string) *widget.Label {
 	return l
 }
 
-// opener opens the todos of f and is marked while they are on show: unlike the
-// calendars, a list of todos is not checked but gone to.
-func (s *sidebar) opener(f todoFilter, name string, icon *widget.Icon) *widget.Button {
+// opener opens todos and is marked while they are on show: unlike the calendars,
+// a list of todos is not checked but gone to.
+func (s *sidebar) opener(l sideLine) *sideRow {
+	icon := s.c.cfg.Icon(l.icon)
+	if l.color != 0 {
+		icon.SetTint(l.color)
+	}
 	line := widget.NewBox(widget.Row, s.c.cfg.Space(tokens.SpaceSM), 0)
 	line.AppendAligned(icon, false, widget.AlignCenter)
-	line.AppendAligned(s.name(name), true, widget.AlignCenter)
+	line.AppendAligned(s.name(l.name), true, widget.AlignCenter)
 	b := widget.NewButton(line, 0, 0)
 	b.AddClass(css.Ghost, "calendar-scope")
-	b.SetAccessibleName(name)
+	b.SetAccessibleName(l.name)
 	b.OnClick = func() {
-		s.c.showTodos(f)
+		s.c.showTodos(l.todos)
 		s.c.panes.close()
 	}
-	return b
+	row := newSideRow(b)
+	row.tell = func() {
+		v := s.c.views
+		on := v.kind == todosView && v.todos.filter == l.todos
+		row.SetState(widget.StateSelected, on)
+		b.SetState(widget.StateSelected, on)
+	}
+	return row
 }
 
-// mark shows which of the todos the view has.
+// mark shows which calendars are shown, and which of the todos the view has.
 func (s *sidebar) mark() {
-	v := s.c.views
-	for f, of := range s.scopes {
-		on := v.kind == todosView && v.todos.filter == f
-		of.row.SetState(widget.StateSelected, on)
-		of.button.SetState(widget.StateSelected, on)
+	for _, row := range s.items() {
+		row.tell()
 	}
 }
 
@@ -233,28 +296,34 @@ func (d *dayDrop) Drop(_ string, _ []byte, p widget.Point) {
 	}
 }
 
-func (s *sidebar) calendar(k calendarapi.Calendar) *widget.CheckButton {
+func (s *sidebar) calendar(l sideLine) *sideRow {
 	cfg := s.c.cfg
 	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
-	line.AppendAligned(s.name(k.Look.Name), true, widget.AlignCenter)
-	said := k.Look.Name
-	if mark, ok := stateMarks[k.State]; ok {
+	line.AppendAligned(s.name(l.name), true, widget.AlignCenter)
+	said := l.name
+	if mark, ok := stateMarks[l.state]; ok {
 		text := locale.T().Get(mark.message)
 		icon := cfg.Icon(mark.icon)
-		icon.AddClass("calendar-state", string(k.State))
+		icon.AddClass("calendar-state", string(l.state))
 		icon.SetTooltip(text)
 		line.AppendAligned(icon, false, widget.AlignCenter)
 		said += ", " + text
 	}
-	check := widget.NewCheckButton(k.Look.Shown)
+	check := widget.NewCheckButton(false)
 	check.AddClass("calendar-row")
-	check.SetColor(s.c.book.color(k.Look.Color))
+	check.SetColor(l.color)
 	check.SetChild(line)
 	check.SetAccessibleName(said)
-	check.OnChanged = func(on bool) {
-		s.c.look(k.ID, func(l *calendarapi.Look) { l.Shown = on })
+	row := newSideRow(check)
+	row.tell = func() {
+		k, _ := s.c.calendar(l.calendar)
+		check.OnChanged = nil
+		check.SetChecked(k.Look.Shown)
+		check.OnChanged = func(on bool) {
+			s.c.look(l.calendar, func(l *calendarapi.Look) { l.Shown = on })
+		}
 	}
-	return check
+	return row
 }
 
 // waiting is how many changes were not sent yet, and whether any calendar

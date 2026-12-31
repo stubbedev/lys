@@ -82,7 +82,7 @@ func TestTheLoadOfAWindowWithManyNotes(t *testing.T) {
 		},
 		windowtest.Step{
 			Name: "typing in the search", Do: func(i int) { c.list.search.OnSearchChanged(windowtest.Typed("note", i)) },
-			Within: windowtest.Load{Allocs: 8000, Bytes: 630000, Painted: 210000, Asked: 1},
+			Within: windowtest.Load{Allocs: 6000, Bytes: 430000, Asked: 1},
 		},
 		windowtest.Step{
 			Name: "another folder", Do: func(i int) { c.show(Place{Kind: PlaceFolder, Name: fmt.Sprintf("folder%d", i%2)}) },

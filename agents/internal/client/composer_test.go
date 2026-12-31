@@ -2,6 +2,7 @@ package client
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/agents/desk"
 	"github.com/stubbedev/lys/agents/internal/servicetest"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/lib/xkb"
@@ -145,6 +147,29 @@ func TestWhatWaitedAsTheServiceEndedGoesOn(t *testing.T) {
 	}
 }
 
+func TestTheQueueStaysAsTheAnswerGoesOn(t *testing.T) {
+	queue := agentsapi.QueueChanged{Queue: []agentsapi.Queued{{Text: "later"}}}
+	hs := writing(t, func(s *servicetest.Service) {
+		s.Happens("s1", servicetest.Prompted(1, agentsapi.Text{Text: "go"}), begins, servicetest.Answered(2), agentsapi.PartSet{Message: 2, Part: agentsapi.Text{Text: "Well"}}, queue)
+	})
+	rows := func() (out []widget.Widget) {
+		hs.Run(func() { out = slices.Clone(hs.composer().queue.Children()) })
+		return out
+	}
+	hs.until("the queue", func() bool { return hs.composer().queue.Visible() })
+	was := rows()
+	hs.service.Happens("s1", agentsapi.PartGrown{Message: 2, Offset: 4, Text: ", then"})
+	hs.until("the rest of the answer", func() bool {
+		parts := hs.c.page.talk.shown.Messages[1].Parts
+		return len(parts) == 1 && parts[0] == agentsapi.Part(agentsapi.Text{Text: "Well, then"})
+	})
+	if now := rows(); len(was) != 2 || !slices.Equal(now, was) {
+		t.Errorf("the %d rows of the queue are others after a word of the answer", len(was))
+	}
+	hs.service.Happens("s1", agentsapi.TurnEnded{})
+	hs.until("the way on", func() bool { return strings.Contains(shownWords(hs.composer().queue), "Continue") })
+}
+
 func TestACommandIsOfferedAndRun(t *testing.T) {
 	hs := writing(t, func(s *servicetest.Service) {
 		s.Known = []agentsapi.Command{
@@ -173,6 +198,35 @@ func TestACommandIsOfferedAndRun(t *testing.T) {
 	hs.key(xkb.KeyReturn, 0)
 	if got := sent(hs, "the prompt", prompted, 1); got[0].Text != "/etc/hosts is odd" {
 		t.Errorf("sent %+v", got)
+	}
+}
+
+func TestTheOffersThatStayAreLeftAsTheyAre(t *testing.T) {
+	hs := writing(t, func(s *servicetest.Service) {
+		s.Known = []agentsapi.Command{{ID: "user:deploy", Description: "Puts it live"}, {ID: "user:depend", Description: "Adds a package"}}
+	})
+	details := func() map[string]*widget.Label {
+		out := map[string]*widget.Label{}
+		hs.Run(func() {
+			for _, l := range treetest.All[*widget.Label](hs.composer().offers.root) {
+				out[l.Text()] = l
+			}
+		})
+		return out
+	}
+	hs.types("/")
+	was := details()
+	hs.types("de")
+	if now := details(); len(was) != 4 || !maps.Equal(now, was) {
+		t.Errorf("the same offers are made anew: %d of %d words", len(now), len(was))
+	}
+	hs.types("plo")
+	if now := details(); now["Puts it live"] != was["Puts it live"] || now["Adds a package"] != nil {
+		t.Errorf("one offer less leaves %d words", len(now))
+	}
+	hs.key(xkb.KeyReturn, 0)
+	if got := hs.written(); got != "/deploy " {
+		t.Errorf("it became %q", got)
 	}
 }
 

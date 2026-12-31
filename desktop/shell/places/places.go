@@ -112,7 +112,7 @@ type Places[K comparable] struct {
 	Root *widget.Box
 	List *widget.ListBox
 	cfg  Config[K]
-	rows []Row[K]
+	rows *widget.KeyedRows[Row[K], K]
 	// telling is set while the list is told what is chosen, rather than tells
 	// it.
 	telling bool
@@ -120,16 +120,17 @@ type Places[K comparable] struct {
 
 // New is a list of no places yet.
 func New[K comparable](cfg Config[K]) *Places[K] {
-	s := &Places[K]{cfg: cfg, List: widget.NewListBox(), Root: widget.NewBox(widget.Column, 0, 0)}
+	s := &Places[K]{cfg: cfg, Root: widget.NewBox(widget.Column, 0, 0)}
+	s.rows, s.List = widget.NewKeyedListBox(widget.KeyedBy(func(r Row[K]) K { return r.Key }), s.row)
 	s.List.RemoveClass(css.BoxedList)
 	s.List.SetSeparators(false)
 	s.List.AddClass("places")
 	s.List.SetAccessibleName(cfg.Name)
 	s.List.SetSelectionMode(widget.SelectionBrowse)
 	s.List.SetHeaderFunc(s.header)
-	s.List.OnSelectionChanged = func(rows []int) {
-		if !s.telling && len(rows) > 0 && rows[0] < len(s.rows) {
-			cfg.Show(s.rows[rows[0]].Key)
+	s.List.OnSelectionChanged = func([]int) {
+		if chosen, ok := s.rows.Selected(); ok && !s.telling {
+			cfg.Show(chosen.Key)
 		}
 	}
 	s.List.OnActivate = func(int) { cfg.Activate() }
@@ -147,7 +148,7 @@ func New[K comparable](cfg Config[K]) *Places[K] {
 
 // pick chooses the place at a point, so that the menu there is about it.
 func (s *Places[K]) pick(at widget.Point) {
-	for i := range s.rows {
+	for i := range s.Rows() {
 		if s.List.RowAt(i).Bounds().Contains(at.X, at.Y) && i != s.List.Selected() {
 			s.List.Select(i)
 			return
@@ -156,12 +157,9 @@ func (s *Places[K]) pick(at widget.Point) {
 }
 
 func (s *Places[K]) header(r *widget.ListBoxRow) widget.Widget {
-	i := r.Index()
-	if i < 0 || i >= len(s.rows) {
-		return nil
-	}
-	heading := s.rows[i].Heading
-	if i > 0 && s.rows[i-1].Heading == heading || i == 0 && heading == "" {
+	i, rows := r.Index(), s.Rows()
+	heading := rows[i].Heading
+	if i > 0 && rows[i-1].Heading == heading || i == 0 && heading == "" {
 		return nil
 	}
 	if heading == "" {
@@ -178,45 +176,25 @@ func (s *Places[K]) header(r *widget.ListBoxRow) widget.Widget {
 	if s.cfg.Head == nil {
 		return line
 	}
-	return s.cfg.Head(s.rows[i].Key, line)
+	return s.cfg.Head(rows[i].Key, line)
 }
 
-// Become has the list hold rows, and reports whether they are others. Places
-// that stay where they are keep their rows, but for those that say something
-// else.
+// Become has the list hold rows, its own from here on, and reports whether they
+// are others. A place that says what it said keeps its row wherever it goes, and
+// the one chosen stays chosen while it is there.
 func (s *Places[K]) Become(rows []Row[K]) bool {
-	if slices.Equal(rows, s.rows) {
+	if slices.Equal(rows, s.Rows()) {
 		return false
 	}
 	s.telling = true
 	defer func() { s.telling = false }()
-	if slices.EqualFunc(rows, s.rows, func(a, b Row[K]) bool { return a.Key == b.Key }) {
-		old, chosen := s.rows, s.List.Selected()
-		s.rows = rows
-		for i, r := range rows {
-			if r != old[i] {
-				s.List.RemoveAt(i)
-				s.List.Insert(i, s.row(r))
-			}
-		}
-		s.List.InvalidateHeaders()
-		s.List.Select(chosen)
-		return true
-	}
-	for i := range slices.Backward(s.rows) {
-		s.List.RemoveAt(i)
-	}
-	s.rows = rows
-	for _, r := range rows {
-		s.List.Append(s.row(r))
-	}
-	s.List.InvalidateHeaders()
+	s.rows.Become(rows)
 	return true
 }
 
 // Index is the row of the place of k, false for one without.
 func (s *Places[K]) Index(k K) (int, bool) {
-	at := slices.IndexFunc(s.rows, func(r Row[K]) bool { return r.Key == k })
+	at := slices.IndexFunc(s.Rows(), func(r Row[K]) bool { return r.Key == k })
 	return at, at >= 0
 }
 
@@ -241,7 +219,7 @@ func (s *Places[K]) Unmark() {
 }
 
 // Rows are the places as they are listed.
-func (s *Places[K]) Rows() []Row[K] { return s.rows }
+func (s *Places[K]) Rows() []Row[K] { return s.rows.All() }
 
 // Chosen is where the place that is chosen shows, false for none.
 func (s *Places[K]) Chosen() (widget.Boundser, bool) {
@@ -249,7 +227,7 @@ func (s *Places[K]) Chosen() (widget.Boundser, bool) {
 	return at, at != nil
 }
 
-func (s *Places[K]) row(r Row[K]) widget.Widget {
+func (s *Places[K]) row(r Row[K]) *widget.ListBoxRow {
 	cfg := s.cfg
 	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
 	line.AddClass("place")
@@ -261,7 +239,7 @@ func (s *Places[K]) row(r Row[K]) widget.Widget {
 	line.SetPadding(render.Insets{Top: pad, Bottom: pad, Left: left, Right: cfg.Space(tokens.SpaceSM)})
 	if r.Edits {
 		line.AppendAligned(cfg.Edit(r.Key), true, widget.AlignCenter)
-		return line
+		return widget.NewListBoxRow(line)
 	}
 	if r.Icon != "" {
 		line.AppendAligned(cfg.Icon(r.Icon), false, widget.AlignCenter)
@@ -300,7 +278,7 @@ func (s *Places[K]) row(r Row[K]) widget.Widget {
 		line.AppendAligned(end, false, widget.AlignCenter)
 	}
 	line.SetAccessibleName(said)
-	return &placeDrop[K]{Box: line, cfg: &s.cfg, key: r.Key}
+	return widget.NewListBoxRow(&placeDrop[K]{Box: line, cfg: &s.cfg, key: r.Key})
 }
 
 // acting is the end of the row of k with the button for its menu, one of which

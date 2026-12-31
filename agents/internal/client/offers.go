@@ -37,6 +37,8 @@ type offers struct {
 	w    *composer
 	root *widget.Box
 	list *widget.Command
+	// details are the labels of what the offers on show do.
+	details map[desk.Offer]*widget.Label
 	// at is the word they are for, and left one that they were closed at.
 	at, left desk.Word
 	shows    bool
@@ -119,16 +121,20 @@ func (o *offers) show(some []desk.Offer) {
 	if !o.shows {
 		return
 	}
-	items := make([]widget.CommandItem, len(some))
+	items, details := make([]widget.CommandItem, len(some)), map[desk.Offer]*widget.Label{}
 	for i, one := range some {
 		items[i] = widget.CommandItem{Label: one.Label, Disabled: one.Problem, OnSelect: func() { o.become(one) }}
 		if one.Detail != "" {
-			detail := o.w.c.label(styling.Caption, one.Detail, css.Caption, css.DimLabel)
-			detail.SetEllipsize(widget.EllipsizeEnd)
-			detail.SetMaxWidthChars(detailChars)
-			items[i].Trailing = detail
+			detail := o.details[one]
+			if detail == nil {
+				detail = o.w.c.label(styling.Caption, one.Detail, css.Caption, css.DimLabel)
+				detail.SetEllipsize(widget.EllipsizeEnd)
+				detail.SetMaxWidthChars(detailChars)
+			}
+			items[i].Trailing, details[one] = detail, detail
 		}
 	}
+	o.details = details
 	o.list.SetGroups(widget.CommandGroup{Items: items})
 }
 

@@ -46,7 +46,7 @@ type messageList struct {
 	root   *widget.Box
 	list   *widget.List
 	scroll *widget.Overlay
-	empty  *widget.Box
+	empty  *widgets.EmptyPage[step]
 	// bar is the bar over the list, and picks the one in its place while several
 	// messages are picked.
 	bar, picks *widget.Box
@@ -62,12 +62,10 @@ type messageList struct {
 	question
 	asked *question
 	// place is the folder that is listed or that a search was begun in.
-	place Source
-	view  View
-	rows  *listrows.Rows[Source, msgRow, rowKey]
-	state listState
-	// says is what stands in the place of the messages.
-	says    nothing
+	place   Source
+	view    View
+	rows    *listrows.Rows[Source, msgRow, rowKey]
+	state   listState
 	loading bool
 	gen     int
 	want    int64
@@ -117,7 +115,7 @@ func newMessageList(c *Client, view View, filter listFilter) *messageList {
 		}
 	})
 	m.scroll = widgets.ScrolledList(m.list, widget.NewContextMenuFunc(cfg.Font, m.list, m.menu))
-	m.empty = widget.NewBox(widget.Column, 0, 0)
+	m.empty = widgets.NewEmptyPage(cfg.Face(styling.Body), m.stepButton)
 
 	m.sidebarToggle = keymap.Button(cfg.Metrics, t, c, sidebarAction)
 	m.title = widget.NewLabel(cfg.Face(styling.Title), "", 0)
@@ -173,68 +171,74 @@ func (m *messageList) settle() {
 	m.scroll.SetVisible(shows)
 	m.empty.SetVisible(!shows)
 	m.instead.Tell(m.cur.next.Instead)
-	if shows {
-		return
+	if !shows {
+		m.empty.Say(m.nothing())
 	}
-	says := m.nothing()
-	if says.same(m.says) {
-		return
-	}
-	m.says = says
-	m.empty.Clear()
-	page := widgets.EmptyState(m.c.cfg.Face(styling.Body), symbolic.Mail, says.title, says.detail)
-	if says.do != nil {
-		b := widgets.WordedButton(m.c.cfg.Face(styling.Body), says.icon, says.offer, says.do)
-		b.AddClass(css.Outline, css.Small)
-		page.SetChild(b)
-	}
-	m.empty.Append(page, true)
 }
 
-// nothing is what stands where the messages would: what is so, what to do about
-// it, and the button that does it, nil for none.
-type nothing struct {
-	title, detail string
-	icon, offer   string
-	do            func()
+// step is what there is to do where no message is listed.
+type step uint8
+
+const (
+	noStep step = iota
+	loadAgain
+	startAgain
+	syncAgain
+	openAccounts
+	listAll
+)
+
+// stepButton is the button that takes a step.
+func (m *messageList) stepButton(next step) widget.Widget {
+	icon, words, do := syncIcon, locale.T().Get("mail-try-again"), m.c.sync
+	switch next {
+	case loadAgain:
+		do = m.reload
+	case startAgain:
+		do = m.c.Start
+	case openAccounts:
+		icon, words, do = settingsIcon, locale.T().Get("mail-open-settings"), m.c.openAccounts
+	case listAll:
+		icon, words, do = clearAction.Icon, clearAction.Title(locale.T()), func() { m.narrow.set(listFilter{}) }
+	case noStep, syncAgain:
+	}
+	b := widgets.WordedButton(m.c.cfg.Face(styling.Body), icon, words, do)
+	b.AddClass(css.Outline, css.Small)
+	return b
 }
 
-// same reports whether n reads as o does, which then does the same.
-func (n nothing) same(o nothing) bool {
-	return n.title == o.title && n.detail == o.detail && n.icon == o.icon && n.offer == o.offer
-}
-
-func (m *messageList) nothing() nothing {
+// nothing is what stands where the messages would: what is so, and what to do
+// about it.
+func (m *messageList) nothing() widgets.Emptiness[step] {
 	t := locale.T()
-	again := func(title, detail string, do func()) nothing {
-		return nothing{t.Get(title), t.Get(detail), syncIcon, t.Get("mail-try-again"), do}
+	says := func(title, detail string, next step) widgets.Emptiness[step] {
+		return widgets.Emptiness[step]{Icon: symbolic.Mail, Title: title, Detail: detail, Next: next}
 	}
 	terms, searched := m.cur.source.Terms()
 	switch {
 	case m.state == listLoading:
-		return nothing{title: t.Get("mail-loading")}
+		return says(t.Get("mail-loading"), "", noStep)
 	case m.state == listSyncing:
-		return nothing{title: t.Get("mail-folder-syncing"), detail: t.Get("mail-folder-syncing-detail")}
+		return says(t.Get("mail-folder-syncing"), t.Get("mail-folder-syncing-detail"), noStep)
 	case m.state == listFailed:
-		return again("mail-load-failed", "mail-load-failed-detail", m.reload)
+		return says(t.Get("mail-load-failed"), t.Get("mail-load-failed-detail"), loadAgain)
 	case m.state == listUnavailable:
-		return again("mail-unavailable", "mail-unavailable-detail", m.c.Start)
+		return says(t.Get("mail-unavailable"), t.Get("mail-unavailable-detail"), startAgain)
 	case len(m.c.accounts) == 0:
-		return nothing{t.Get("mail-no-accounts"), t.Get("mail-no-accounts-detail"), settingsIcon, t.Get("mail-open-settings"), m.c.openAccounts}
+		return says(t.Get("mail-no-accounts"), t.Get("mail-no-accounts-detail"), openAccounts)
 	case m.cur.only != mailapi.Filter{}:
-		return nothing{t.Get("mail-filter-empty"), t.Get("mail-filter-empty-detail"), clearAction.Icon, clearAction.Title(t), func() { m.narrow.set(listFilter{}) }}
+		return says(t.Get("mail-filter-empty"), t.Get("mail-filter-empty-detail"), listAll)
 	case searched:
-		return nothing{title: t.Get("mail-search-empty", i18n.Str("terms", terms)), detail: t.Get("mail-search-empty-detail")}
+		return says(t.Get("mail-search-empty", i18n.Str("terms", terms)), t.Get("mail-search-empty-detail"), noStep)
 	}
 	if a, ok := m.unreached(); ok {
-		state := accountStates[a.State]
-		says := nothing{t.Get("mail-empty-folder"), t.Get(state.empty, i18n.Str("account", accountName(a))), syncIcon, t.Get("mail-try-again"), m.c.sync}
+		state, next := accountStates[a.State], syncAgain
 		if state.signs {
-			says.icon, says.offer, says.do = settingsIcon, t.Get("mail-open-settings"), m.c.openAccounts
+			next = openAccounts
 		}
-		return says
+		return says(t.Get("mail-empty-folder"), t.Get(state.empty, i18n.Str("account", accountName(a))), next)
 	}
-	return nothing{title: t.Get("mail-empty-folder"), detail: t.Get("mail-empty-folder-detail")}
+	return says(t.Get("mail-empty-folder"), t.Get("mail-empty-folder-detail"), noStep)
 }
 
 // unreached is the first account whose mail is listed that gets no new mail.

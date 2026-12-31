@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -45,6 +46,36 @@ func TestCalendarMarksAndDetail(t *testing.T) {
 	c.ClearMarks()
 	if c.DayMarked(day(3)) {
 		t.Error("ClearMarks kept a mark")
+	}
+}
+
+// SetMarks repaints for other days and not for the same, however they come.
+func TestTheSameMarksAgainRepaintNothing(t *testing.T) {
+	day := func(d int) Date { return Date{2026, time.September, d} }
+	c := NewCalendar(TextFace{Font: chromeFace(t), Px: 13}, Date{}, day(14))
+	SizeWithin(c, Size{W: 400, H: 400})
+	c.Arrange(render.Rect{W: 400, H: 400})
+	CollectDamage(c)
+	for _, step := range []struct {
+		name     string
+		days     []Date
+		repaints bool
+	}{
+		{"none", nil, false},
+		{"two", []Date{day(3), day(20)}, true},
+		{"the same in another order, one twice", []Date{day(20), day(3), day(3)}, false},
+		{"one of them", []Date{day(3)}, true},
+		{"none again", nil, true},
+	} {
+		c.SetMarks(step.days...)
+		if _, damaged := CollectDamage(c); damaged != step.repaints {
+			t.Errorf("%s: repaints %v, want %v", step.name, damaged, step.repaints)
+		}
+		for d := 1; d <= 30; d++ {
+			if got, want := c.DayMarked(day(d)), slices.Contains(step.days, day(d)); got != want {
+				t.Errorf("%s: day %d is marked: %v, want %v", step.name, d, got, want)
+			}
+		}
 	}
 }
 

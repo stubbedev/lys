@@ -1,6 +1,8 @@
 package todofield
 
 import (
+	"slices"
+
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
@@ -91,6 +93,44 @@ func NewLabel(cfg widgets.Metrics, m Remark, do func(at *widget.Button)) *widget
 	b.SetFocusOnClick(false)
 	b.OnClick = func() { do(b) }
 	return b
+}
+
+// Remarks are the labels of remarks, each of which does something at a click. One
+// that says what it did stays as another is said.
+type Remarks struct {
+	*widget.FlowBox
+	cfg  widgets.Metrics
+	do   func(i int, at *widget.Button)
+	says []Remark
+}
+
+// NewRemarks says nothing yet; do hears of a click on the label of remark i.
+func NewRemarks(cfg widgets.Metrics, do func(i int, at *widget.Button)) *Remarks {
+	r := &Remarks{FlowBox: NewLabels(cfg), cfg: cfg, do: do}
+	r.SetVisible(false)
+	return r
+}
+
+// Say has the labels say now, and reports whether that is anything else.
+func (r *Remarks) Say(now []Remark) bool {
+	if slices.Equal(now, r.says) {
+		return false
+	}
+	for i, m := range now {
+		if i < len(r.says) {
+			if r.says[i] == m {
+				continue
+			}
+			r.RemoveAt(i)
+		}
+		r.Insert(i, NewLabel(r.cfg, m, func(at *widget.Button) { r.do(i, at) }))
+	}
+	for r.Len() > len(now) {
+		r.RemoveAt(r.Len() - 1)
+	}
+	r.says = now
+	r.SetVisible(len(now) > 0)
+	return true
 }
 
 // NewLabels is a box for labels, which go on below where the line ends.

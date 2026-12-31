@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/mail/internal/client/locale"
 	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/ui/app"
@@ -98,12 +99,12 @@ func TestFiltersNarrowTheListOneChoiceOfAKindAtATimeAndClearingShowsEverything(t
 	if got := hs.messageSubjects(); len(got) != 0 {
 		t.Fatalf("read and flagged lists %q", got)
 	}
-	var says nothing
-	hs.run(func() { says = hs.c.messages.nothing() })
-	if says.title != locale.T().Get("mail-filter-empty") || says.offer != clearAction.Title(locale.T()) {
-		t.Fatalf("an empty filtered list says %q and offers %q", says.title, says.offer)
+	var says []string
+	hs.run(func() { says = treetest.Labels(hs.c.messages.empty) })
+	if !slices.Contains(says, locale.T().Get("mail-filter-empty")) {
+		t.Fatalf("an empty filtered list says %q", says)
 	}
-	hs.do(says.do)
+	hs.do(treetest.Button(t, hs.c.messages.empty, clearAction.Title(locale.T())).OnClick)
 	if words, clears := hs.told(); len(hs.messageSubjects()) != 4 || words != "Messages one by one" || clears {
 		t.Fatalf("after clearing the filters: listing %q, saying %q, clearing offered %t", hs.messageSubjects(), words, clears)
 	}

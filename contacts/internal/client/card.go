@@ -1,6 +1,7 @@
 package client
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/shell/keymap"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/ui/widget"
@@ -26,6 +28,12 @@ type card struct {
 	// one, and more what the other programs know of them.
 	head, list, below *widget.Box
 	more              *around
+	// kept is where the cards are as the fields say it, and stale that a field was
+	// typed in since they were built.
+	kept  shelving
+	stale bool
+	// can are the names of the actions that does has.
+	can []string
 	// next is what the person became while something was typed, nil for nothing.
 	next *contactsapi.Person
 	// keyboard is that the keyboard is in the card, and at the field it is in, the
@@ -36,9 +44,24 @@ type card struct {
 	portrait *portrait
 	// does has the buttons of what one does with the person.
 	does *widget.FlowBox
-	// waiting have the changes and the people that may be the same, which come
+	// notices have the changes and the people that may be the same, which come
 	// apart from the person.
 	notices *widget.Box
+	settles *widgets.BoxRows[notice, noticeKey]
+}
+
+// shelving is what the fields of a person show of the address books and groups.
+type shelving struct {
+	books   []string
+	grouped bool
+}
+
+func (d *card) shelving(person contactsapi.Person) shelving {
+	s := shelving{books: make([]string, len(person.Cards)), grouped: len(d.c.shelves.groups) > 0}
+	for i, k := range person.Cards {
+		s.books[i] = d.c.title(bookPlace(k.Book))
+	}
+	return s
 }
 
 func newCard(c *Client, person contactsapi.Person) *card {
@@ -48,6 +71,7 @@ func newCard(c *Client, person contactsapi.Person) *card {
 	d.head = widget.NewBox(widget.Column, 0, 0)
 	d.does = widget.NewWrapBox(c.cfg.Space(tokens.SpaceSM), c.cfg.Space(tokens.SpaceSM), widget.JustifyStart)
 	d.notices = widget.NewBox(widget.Column, c.cfg.Space(tokens.SpaceSM), 0)
+	d.settles = widgets.NewBoxRows(d.notices, notice.key, d.notice)
 	d.list = widget.NewBox(widget.Column, c.cfg.Space(tokens.Space2XS), 0)
 	d.below = widget.NewBox(widget.Column, 0, 0)
 	for _, part := range []widget.Widget{d.head, d.does, d.notices, d.list, d.below, d.more.Box} {
@@ -66,12 +90,17 @@ func (d *card) refused() bool {
 	return slices.ContainsFunc(d.fields, func(f *field) bool { return f.in != nil && !f.saving })
 }
 
-// become shows the person as they are now. A field that is typed in stays as it
-// is until that is settled.
+// become shows the person as they are now, and leaves the fields be where that is
+// how they are. A field that is typed in stays as it is until that is settled.
 func (d *card) become(person contactsapi.Person) {
 	d.next = nil
 	if d.typing() {
 		d.next = &person
+	}
+	if !d.stale && reflect.DeepEqual(person, d.person) && reflect.DeepEqual(d.shelving(person), d.kept) {
+		d.offer()
+		d.shelved()
+		return
 	}
 	addresses := mailboxes(person)
 	asks := !slices.Equal(addresses, mailboxes(d.person))
@@ -109,7 +138,7 @@ func (d *card) commit() {
 func (d *card) build(person contactsapi.Person) {
 	typed := slices.DeleteFunc(slices.Clone(d.fields), func(f *field) bool { return !f.typing() })
 	name := slices.IndexFunc(typed, func(f *field) bool { return f.kind == nameKind })
-	d.person, d.fields = person, nil
+	d.person, d.fields, d.kept, d.stale = person, nil, d.shelving(person), false
 	if name < 0 {
 		d.head.Clear()
 		d.head.Append(d.header(), false)
@@ -264,11 +293,18 @@ func typedName(parts []string, called string) []string {
 // offer has the buttons of what one does with the person, once they are on the
 // page.
 func (d *card) offer() {
+	var can []string
+	apply := slices.DeleteFunc([]action{d.c.actions.write, d.c.actions.call, d.c.actions.video, d.c.actions.invite}, func(a action) bool { return !a.AppliesTo(d.c, nil) })
+	for _, a := range apply {
+		can = append(can, a.Name)
+	}
+	if slices.Equal(can, d.can) {
+		return
+	}
+	d.can = can
 	d.does.Clear()
-	for _, a := range []action{d.c.actions.write, d.c.actions.call, d.c.actions.video, d.c.actions.invite} {
-		if a.AppliesTo(d.c, nil) {
-			d.does.Append(d.c.labelled(a, css.Outline))
-		}
+	for _, a := range apply {
+		d.does.Append(d.c.labelled(a, css.Outline))
 	}
 	d.does.SetVisible(d.does.Len() > 0)
 }
@@ -375,17 +411,30 @@ func (d *card) cardItems(k contactsapi.Card) []widget.MenuItem {
 	return append(items, widget.MenuItem{Label: t.Get("contacts-show-book"), OnClick: func() { d.c.show(bookPlace(k.Book)) }})
 }
 
-// shelved shows what is to be settled about the person: changes that did not go
-// through, and who may be the same.
+// notice is something to be settled about the person: a change that did not go
+// through, or that they and another may be the same.
+type notice struct {
+	text    string
+	problem int64
+	pair    contactsapi.Pair
+}
+
+type noticeKey struct {
+	problem int64
+	a, b    contactsapi.CardID
+}
+
+func (n notice) key() noticeKey { return noticeKey{n.problem, n.pair.A.ID, n.pair.B.ID} }
+
+// shelved shows what is to be settled about the person.
 func (d *card) shelved() {
-	d.notices.Clear()
-	t := locale.T()
+	var all []notice
 	has := func(id contactsapi.CardID) bool {
 		return id != "" && slices.ContainsFunc(d.person.Cards, func(c contactsapi.Card) bool { return c.ID == id })
 	}
 	for _, p := range d.c.shelves.problems {
 		if has(p.Card) || has(p.Copy) {
-			d.notices.Append(d.notice(css.Warning, problemText(p, d.c.title(bookPlace(p.Book))), d.c.quietButton(t.Get("contacts-settle"), func() { d.c.settle(p.ID) })), false)
+			all = append(all, notice{text: problemText(p, d.c.title(bookPlace(p.Book))), problem: p.ID})
 		}
 	}
 	for _, p := range d.c.shelves.pairs {
@@ -395,19 +444,21 @@ func (d *card) shelved() {
 		} else if !has(p.A.ID) {
 			continue
 		}
-		d.notices.Append(d.notice("", t.Get("contacts-maybe-same", i18n.Str("name", personEntry(other).title)),
-			d.c.quietButton(t.Get("contacts-compare"), func() { d.c.page.showEntries([]entry{pairEntry(p)}) })), false)
+		all = append(all, notice{text: locale.T().Get("contacts-maybe-same", i18n.Str("name", personEntry(other).title)), pair: p})
 	}
-	d.notices.SetVisible(len(d.notices.Children()) > 0)
+	d.settles.Become(all)
+	d.notices.SetVisible(len(all) > 0)
 }
 
-func (d *card) notice(class, text string, do *widget.Button) widget.Widget {
+func (d *card) notice(n notice) widget.Widget {
 	line := widget.NewBox(widget.Row, d.cfg.Space(tokens.SpaceSM), 0)
 	line.AddClass("contacts-notice")
-	if class != "" {
-		line.AddClass(class)
+	do := d.c.quietButton(locale.T().Get("contacts-compare"), func() { d.c.page.showEntries([]entry{pairEntry(n.pair)}) })
+	if n.problem != 0 {
+		line.AddClass(css.Warning)
+		do = d.c.quietButton(locale.T().Get("contacts-settle"), func() { d.c.settle(n.problem) })
 	}
-	label := widget.NewLabel(d.cfg.Face(styling.Body), text, 0)
+	label := widget.NewLabel(d.cfg.Face(styling.Body), n.text, 0)
 	label.SetWrap(true)
 	line.AppendAligned(label, true, widget.AlignCenter)
 	line.AppendAligned(do, false, widget.AlignCenter)

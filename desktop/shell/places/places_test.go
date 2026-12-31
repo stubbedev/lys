@@ -2,6 +2,7 @@ package places
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -105,6 +106,52 @@ func TestAPlaceThatSaysSomethingElseLeavesTheOthersBe(t *testing.T) {
 	}
 	if at := s.List.Selected(); at != 1 {
 		t.Errorf("row %d is chosen after it, want that of work", at)
+	}
+}
+
+func TestPlacesKeepTheirRowsWhereverTheyGo(t *testing.T) {
+	a, b, c, d := Row[string]{Key: "a", Title: "A"}, Row[string]{Key: "b", Title: "B"}, Row[string]{Key: "c", Title: "C"}, Row[string]{Key: "d", Title: "D"}
+	said := b
+	said.Count = "1"
+	for name, tt := range map[string]struct {
+		now  []Row[string]
+		kept string
+		left bool
+	}{
+		"one joins":                  {now: []Row[string]{d, a, b, c}, kept: "abc"},
+		"one leaves":                 {now: []Row[string]{b, c}, kept: "bc"},
+		"one moves":                  {now: []Row[string]{c, a, b}, kept: "abc"},
+		"one joins, one says more":   {now: []Row[string]{a, said, c, d}, kept: "ac"},
+		"the one that is shown goes": {now: []Row[string]{a, c}, kept: "ac", left: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := New(Config[string]{
+				Font: treetest.Font(t), Scale: 1, Name: "Places",
+				Show: func(k string) { t.Errorf("%s is shown", k) }, Activate: func() {},
+				Menu:  func(widget.Widget) []widget.MenuItem { return nil },
+				Takes: func(string, []string) string { return "" },
+			})
+			s.Become([]Row[string]{a, b, c})
+			s.Mark("b")
+			was := map[string]*widget.ListBoxRow{}
+			for i, r := range s.Rows() {
+				was[r.Key] = s.List.RowAt(i)
+			}
+			s.Become(tt.now)
+			var kept []string
+			for _, r := range []Row[string]{a, b, c} {
+				if at, there := s.Index(r.Key); there && s.List.RowAt(at) == was[r.Key] {
+					kept = append(kept, r.Key)
+				}
+			}
+			if got := strings.Join(kept, ""); got != tt.kept {
+				t.Errorf("the rows of %q are kept, want those of %q", got, tt.kept)
+			}
+			at, there := s.Index("b")
+			if _, chosen := s.Chosen(); chosen == tt.left || there && s.List.Selected() != at {
+				t.Errorf("row %d is chosen, want that of b at %d", s.List.Selected(), at)
+			}
+		})
 	}
 }
 

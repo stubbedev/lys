@@ -174,6 +174,27 @@ func TestEventsAndTodosAreFoundByTheirWords(t *testing.T) {
 	}
 }
 
+func TestWhatIsFoundAgainStaysAsItIs(t *testing.T) {
+	hs := newHarness(t, busy(aWeek(t))).start()
+	hs.do(hs.c.find)
+	v := hs.finder(t)
+	hs.do(func() { v.input.SetText("re") })
+	hs.run(func() { v.InterceptKey(v.input, widget.KeyDown, 0) })
+	at, rows, was := v.list.Selected(), v.list.Rows(), widget.DamageGeneration()
+	hs.run(func() { v.show(v.found) })
+	if widget.DamageGeneration() != was || v.list.Selected() != at {
+		t.Errorf("the same answer again costs something, with row %d chosen after it, want %d", v.list.Selected(), at)
+	}
+	hs.do(func() { v.input.SetText("RE") })
+	if len(rows) == 0 || !slices.Equal(v.list.Rows(), rows) {
+		t.Errorf("what is found still has other rows, of %d", len(rows))
+	}
+	hs.do(func() { v.input.SetText("demo") })
+	if slices.Equal(v.list.Rows(), rows) || v.list.Selected() != 0 {
+		t.Errorf("of another search row %d of %d is chosen", v.list.Selected(), v.list.Len())
+	}
+}
+
 func TestASearchThatFindsNothingOrFailsSaysSo(t *testing.T) {
 	f := aWeek(t)
 	hs := newHarness(t, f).start()
@@ -229,6 +250,16 @@ func TestTheYearMarksItsDaysAndOpensThem(t *testing.T) {
 		}
 		if y.told(october(21)) == "" || y.told(widget.Date{Year: 2026, Month: 2, Day: 3}) != "" {
 			t.Errorf("the 21st has %q", y.told(october(21)))
+		}
+	})
+	hs.run(func() {
+		if !y.months[9].DayMarked(october(21)) || y.months[1].DayMarked(widget.Date{Year: 2026, Month: 2, Day: 3}) {
+			t.Error("the marks are not the days that have something")
+		}
+		was := widget.DamageGeneration()
+		y.refresh()
+		if widget.DamageGeneration() != was {
+			t.Error("the same events again repaint the year")
 		}
 	})
 	hs.do(func() { y.months[9].OnSelect(october(30)) })

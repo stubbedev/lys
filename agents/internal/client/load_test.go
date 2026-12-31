@@ -91,5 +91,5 @@ func TestTheLoadOfAWindowWithALongSession(t *testing.T) {
 	m.Hold(t, windowtest.Step{Name: "an answer that goes on", Do: func(int) {
 		hs.service.Happens(session, agentsapi.PartGrown{Message: answer, Offset: len(text), Text: " word"})
 		text += " word"
-	}, Within: windowtest.Load{Allocs: 350, Bytes: 650000, Painted: 54000}})
+	}, Within: windowtest.Load{Allocs: 300, Bytes: 650000, Painted: 54000}})
 }

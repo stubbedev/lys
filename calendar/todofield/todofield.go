@@ -37,7 +37,7 @@ type Config struct {
 // whoever has it.
 type Field struct {
 	*widget.Entry
-	Labels *widget.FlowBox
+	Labels *Remarks
 	// Unlisted is whether the words name no list, for what is added to another
 	// todo.
 	Unlisted bool
@@ -49,6 +49,8 @@ type Field struct {
 	// chosen instead of words.
 	literal []string
 	chosen  choices
+	// says are the sayings of the Labels.
+	says []saying
 }
 
 // Reading is what is understood of the words in a field.
@@ -71,7 +73,8 @@ type choices struct {
 // New is a field called name. Enter hands add what is written, and Escape
 // empties the field or does leave where nothing is, nil for what the window does.
 func New(cfg Config, name string, add func(), leave func() bool) *Field {
-	f := &Field{Entry: widget.NewEntry(cfg.Face(styling.Body), 0), Labels: NewLabels(cfg.Metrics), cfg: cfg}
+	f := &Field{Entry: widget.NewEntry(cfg.Face(styling.Body), 0), cfg: cfg}
+	f.Labels = NewRemarks(cfg.Metrics, func(i int, at *widget.Button) { cfg.Menu(at, f.says[i].menu(at)) })
 	f.AddClass("calendar-todo-add")
 	f.SetPlaceholder(locale.T().Get("calendar-todo-add"))
 	f.SetAccessibleName(name)
@@ -84,7 +87,6 @@ func New(cfg Config, name string, add func(), leave func() bool) *Field {
 		}
 		return leave != nil && leave()
 	}
-	f.Labels.SetVisible(false)
 	return f
 }
 
@@ -133,12 +135,12 @@ func (f *Field) show(text string) {
 	if text == "" {
 		f.literal, f.chosen = nil, choices{}
 	}
-	f.Labels.Clear()
-	for _, s := range f.sayings(f.Read()) {
-		f.Labels.Append(NewLabel(f.cfg.Metrics, s.Remark, func(at *widget.Button) { f.cfg.Menu(at, s.menu(at)) }))
+	f.says = f.sayings(f.Read())
+	remarks := make([]Remark, len(f.says))
+	for i, s := range f.says {
+		remarks[i] = s.Remark
 	}
-	f.Labels.SetVisible(f.Labels.Len() > 0)
-	if f.OnRead != nil {
+	if f.Labels.Say(remarks) && f.OnRead != nil {
 		f.OnRead()
 	}
 }

@@ -290,7 +290,7 @@ func (f *field) leave() {
 
 // settled is done with typing. A new detail that came to nothing is gone.
 func (f *field) settled(now detail) {
-	f.in, f.saving = nil, false
+	f.in, f.saving, f.card.stale = nil, false, true
 	if !now.empty() {
 		f.said.detail = now
 		f.card.at = f.key()

@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"maps"
 	"strconv"
 	"time"
 
@@ -402,6 +403,19 @@ func (c *Calendar) UnmarkDay(d Date) {
 		return
 	}
 	delete(c.marks, d)
+	c.Invalidate()
+}
+
+// SetMarks marks days and no others.
+func (c *Calendar) SetMarks(days ...Date) {
+	marks := make(map[Date]bool, len(days))
+	for _, d := range days {
+		marks[d] = true
+	}
+	if maps.Equal(marks, c.marks) {
+		return
+	}
+	c.marks = marks
 	c.Invalidate()
 }
 

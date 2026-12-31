@@ -2,6 +2,7 @@ package client
 
 import (
 	"cmp"
+	"slices"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
@@ -119,11 +120,12 @@ func (a *adder) joined() (calendarapi.CalendarID, calendarapi.Todo) {
 func (a *adder) lay() {
 	count := a.Labels.Len()
 	beside := !a.v.narrow && !a.inColumn() && a.page == nil && count <= labelsBeside
-	a.line.Remove(a.Labels)
-	a.below.Remove(a.Labels)
-	if beside {
+	switch {
+	case beside && !slices.Contains(a.line.Children(), widget.Widget(a.Labels)):
+		a.below.Remove(a.Labels)
 		a.line.AppendAligned(a.Labels, false, widget.AlignCenter)
-	} else {
+	case !beside && !slices.Contains(a.below.Children(), widget.Widget(a.Labels)):
+		a.line.Remove(a.Labels)
 		a.below.Append(a.Labels, false)
 	}
 	gap := a.v.c.cfg.Space(tokens.SpaceSM)

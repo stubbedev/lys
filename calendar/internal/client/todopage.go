@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/desktop/tokens"
 	"github.com/stubbedev/lys/lib/render"
@@ -41,6 +42,8 @@ type todoPage struct {
 	parts []calendarapi.Task
 	check *widget.CheckButton
 	lines *widget.Box
+	// rows are the parts in lines.
+	rows *widgets.BoxRows[partRow, calendarapi.Key]
 	// settle disarms the wait before what was written is kept, nil while there
 	// is none.
 	settle func()
@@ -120,6 +123,7 @@ func (p *todoPage) lay(t calendarapi.Task) {
 	}), false, widget.AlignCenter)
 	p.head.AppendAligned(v.quiet(symbolic.Close, words.Get("calendar-close"), func(*widget.Button) { p.close() }), false, widget.AlignCenter)
 	p.lines = widget.NewBox(widget.Column, 0, 0)
+	p.rows = widgets.NewBoxRows(p.lines, func(r partRow) calendarapi.Key { return r.task.Key }, p.part)
 	p.lines.SetAccessibleName(words.Get("calendar-todo-parts-title"))
 	name := widget.NewLabel(cfg.Face(styling.Body), words.Get("calendar-todo-parts-title"), 0)
 	name.AddClass(css.Heading)
@@ -144,10 +148,18 @@ func (p *todoPage) show() {
 	p.check.OnChanged = nil
 	p.check.SetChecked(p.task.Done != 0)
 	p.check.OnChanged = func(on bool) { c.setDone(p.task, on) }
-	p.lines.Clear()
-	for _, t := range p.parts {
-		p.lines.Append(p.part(t), false)
+	rows := make([]partRow, len(p.parts))
+	for i, t := range p.parts {
+		of, _ := c.calendar(t.List)
+		rows[i] = partRow{task: t, color: c.book.color(of.Look.Color)}
 	}
+	p.rows.Become(rows)
+}
+
+// partRow is a part of the todo, in the color of its list.
+type partRow struct {
+	task  calendarapi.Task
+	color render.Color
 }
 
 // pageContent is what the page of a todo shows of it.
@@ -230,8 +242,8 @@ func (p *todoPage) checked(t calendarapi.Task) {
 }
 
 // part is a line with a part of the todo, whose name opens it.
-func (p *todoPage) part(t calendarapi.Task) widget.Widget {
-	c := p.v.c
+func (p *todoPage) part(r partRow) widget.Widget {
+	c, t := p.v.c, r.task
 	check := c.circle(t)
 	check.OnChanged = func(on bool) { c.setDone(t, on) }
 	open := widget.NewButton(c.todoName(t), 0, 0)

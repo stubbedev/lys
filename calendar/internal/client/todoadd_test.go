@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/calendar/internal/client/locale"
 	"github.com/stubbedev/lys/calendar/todofield"
 	"github.com/stubbedev/lys/ui/menutest"
 	"github.com/stubbedev/lys/ui/widget"
@@ -37,6 +38,43 @@ func (hs *harness) menuOf(a *adder, name string) (items []widget.MenuItem) {
 		}
 	})
 	return items
+}
+
+// A key that changes nothing of what is understood costs what the field does,
+// and one that changes one label leaves the others.
+func TestTheLabelsStayWhileTheySayTheSame(t *testing.T) {
+	hs := newHarness(t, aWeek(t)).start()
+	v := hs.todoView(todoFilter{scope: todosAll})
+	labels := func(text string) (out []widget.Widget) {
+		hs.do(func() { v.add.SetText(text) })
+		hs.run(func() {
+			for i := range v.add.Labels.Len() {
+				out = append(out, v.add.Labels.ChildAt(i).Child())
+			}
+		})
+		return out
+	}
+	read := 0
+	hs.run(func() {
+		lay := v.add.OnRead
+		v.add.OnRead = func() { read++; lay() }
+	})
+	was := labels("Call !high tomorrow")
+	if now := labels("Call Ana !high tomorrow"); len(was) != 2 || !slices.Equal(now, was) || read != 1 {
+		t.Errorf("the %d labels are others after a word that says nothing new, and were told of %d times", len(was), read)
+	}
+	if now := labels("Call Ana !high friday"); len(now) != 2 || now[0] != was[0] || now[1] == was[1] {
+		t.Error("another day changes more than its label")
+	}
+	if now := labels("Call Ana !high"); len(now) != 1 || now[0] != was[0] {
+		t.Errorf("without a day there are %d labels", len(now))
+	}
+	labels("Phone Bo !high")
+	items := hs.menuOf(v.add, "High priority")
+	hs.do(func() { menutest.Choose(t, items, locale.T().Get("calendar-todo-literal")) })
+	if got := understood(v.add); got != "" || v.add.Text() != "Phone Bo !high" {
+		t.Errorf("a label that stayed leaves %q understood of %q", got, v.add.Text())
+	}
 }
 
 func TestTheFieldShowsWhatItUnderstood(t *testing.T) {

@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"fmt"
 	"image"
 	"path/filepath"
 	"slices"
@@ -68,7 +69,7 @@ type noteList struct {
 	list   *widget.List
 	rows   *listrows.Rows[Place, listed, notesapi.ID]
 	scroll *widget.Overlay
-	empty  *widget.Box
+	empty  *widgets.EmptyPage[string]
 	title  *widget.Label
 	search *widget.SearchEntry
 	// searchKeys is around search.
@@ -89,8 +90,6 @@ type noteList struct {
 	// reading is that the notes are being read, and again that they changed
 	// meanwhile.
 	reading, again bool
-	// says is what stands in the place of an empty list.
-	says emptiness
 	// left is where the note was that is being deleted, for the one after it to
 	// be shown, and -1 for none.
 	left int
@@ -142,7 +141,10 @@ func newNoteList(c *Client) *noteList {
 	l.list.DragContent = l.drag
 	l.scroll = widgets.ScrolledList(l.list, widget.NewContextMenu(cfg.Font, l.list, keymap.IconItems(cfg.Metrics, t, c, l.list,
 		[]action{pinAction, smallAction}, []action{moveAction}, []action{deleteAction})...))
-	l.empty = widget.NewBox(widget.Column, 0, 0)
+	l.empty = widgets.NewEmptyPage(cfg.Face(styling.Body), func(name string) widget.Widget {
+		next := stepOf(name)
+		return widgets.WordedButton(cfg.Face(styling.Body), next.icon, t.Get(name), func() { next.do(c) })
+	})
 
 	l.side = c.iconButton(sidebarAction)
 	l.title = widget.NewLabel(cfg.Face(styling.Title), "", 0)
@@ -376,23 +378,9 @@ func (l *noteList) settle() {
 	shows := len(l.rows.All()) > 0
 	l.scroll.SetVisible(shows)
 	l.empty.SetVisible(!shows)
-	if shows {
-		return
+	if !shows {
+		l.empty.Say(l.nothing())
 	}
-	says := l.nothing()
-	if says == l.says {
-		return
-	}
-	l.says = says
-	l.empty.Clear()
-	if says == (emptiness{}) {
-		return
-	}
-	state := widgets.EmptyState(l.c.cfg.Face(styling.Body), says.icon, says.title, says.detail)
-	if next, offered := stepOf(says.next); offered {
-		state.SetChild(widgets.WordedButton(l.c.cfg.Face(styling.Body), next.icon, locale.T().Get(says.next), func() { next.do(l.c) }))
-	}
-	l.empty.Append(state, true)
 }
 
 // step is what there is to do about an empty list.
@@ -401,26 +389,26 @@ type step struct {
 	do   func(*Client)
 }
 
-// stepOf is the step of a name, false for none.
-func stepOf(name string) (step, bool) {
+// stepOf is the step of a name.
+func stepOf(name string) step {
 	switch name {
 	case newName:
-		return step{icon: symbolic.SquarePen, do: func(c *Client) { c.Write("") }}, true
+		return step{icon: symbolic.SquarePen, do: func(c *Client) { c.Write("") }}
 	case readAgainName:
-		return step{icon: symbolic.RefreshCw, do: (*Client).Changed}, true
+		return step{icon: symbolic.RefreshCw, do: (*Client).Changed}
 	default:
-		return step{}, false
+		panic(fmt.Sprintf("notes: no step %q about an empty list", name))
 	}
 }
 
 // emptiness is what an empty list says, and the name of the step to take about
 // it, "" for none.
-type emptiness struct{ icon, title, detail, next string }
+type emptiness = widgets.Emptiness[string]
 
 func (l *noteList) nothing() emptiness {
 	t, icon := locale.T(), placeLooks[l.at.Place.Kind].icon
 	says := func(title, next string, args ...i18n.Arg) emptiness {
-		return emptiness{icon: icon, title: t.Get(title), detail: t.Get(title+"-detail", args...), next: next}
+		return emptiness{Icon: icon, Title: t.Get(title), Detail: t.Get(title+"-detail", args...), Next: next}
 	}
 	switch {
 	case l.unread != nil:

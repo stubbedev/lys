@@ -1,6 +1,7 @@
 package client
 
 import (
+	"iter"
 	"slices"
 	"strings"
 
@@ -72,17 +73,39 @@ type changedFile struct {
 	edits          []agentsapi.Detail
 }
 
+// edits are what m changed in files.
+func edits(m agentsapi.Message) iter.Seq[agentsapi.Detail] {
+	return func(yield func(agentsapi.Detail) bool) {
+		for _, p := range m.Parts {
+			if r, ok := p.(agentsapi.Result); ok && r.Status == agentsapi.StatusOK && r.Detail.Diff != "" && !yield(r.Detail) {
+				return
+			}
+		}
+	}
+}
+
+// changeTheSame reports whether the messages now changed what those of was did:
+// it looks at none that stands as it was.
+func changeTheSame(now, was []agentsapi.Message) bool {
+	from := 0
+	for from < min(len(now), len(was)) && now[from].Stands(was[from]) {
+		from++
+	}
+	edited := func(m agentsapi.Message) bool {
+		for range edits(m) {
+			return true
+		}
+		return false
+	}
+	return !slices.ContainsFunc(now[from:], edited) && !slices.ContainsFunc(was[from:], edited)
+}
+
 // changes are the files that the messages changed, in the order in which they
 // first did.
 func changes(messages []agentsapi.Message) []changedFile {
 	var out []changedFile
 	for _, m := range messages {
-		for _, p := range m.Parts {
-			r, ok := p.(agentsapi.Result)
-			if !ok || r.Status != agentsapi.StatusOK || r.Detail.Diff == "" {
-				continue
-			}
-			d := r.Detail
+		for d := range edits(m) {
 			i := slices.IndexFunc(out, func(f changedFile) bool { return f.path == d.Path })
 			if i < 0 {
 				i = len(out)

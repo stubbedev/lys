@@ -59,11 +59,9 @@ var stateLooks = map[agentsapi.State]struct {
 
 type sidebar struct {
 	*places.Places[rowKey]
-	c     *Client
-	root  *widget.Box
-	empty *widget.Box
-	// says is what empty does.
-	says   says
+	c      *Client
+	root   *widget.Box
+	empty  *widgets.EmptyPage[struct{}]
 	search *widget.SearchEntry
 	// instead tells what was searched for where that is not what was typed.
 	instead *widgets.Instead
@@ -107,7 +105,7 @@ func newSidebar(c *Client) *sidebar {
 		Takes:    func(rowKey, []string) string { return "" },
 	})
 	s.List.SetSelectionMode(widget.SelectionSingle)
-	s.empty = widget.NewBox(widget.Column, 0, 0)
+	s.empty = widgets.NewEmptyPage[struct{}](c.cfg.Face(styling.Body), nil)
 
 	s.search = widget.NewSearchEntry(cfg.Face(styling.Body), t.Get("agents-search"))
 	s.search.SetAccessibleName(t.Get("agents-search"))
@@ -432,42 +430,23 @@ func (s *sidebar) clearSearch() {
 }
 
 // says is what stands where no session is listed.
-type says uint8
-
-const (
-	saysNothing says = iota
-	saysNothingFound
-	saysLost
-)
-
-func (s *sidebar) state() says {
+// nothing is what stands where the rows would.
+func (s *sidebar) nothing() widgets.Emptiness[struct{}] {
+	t := locale.T()
 	switch {
-	case len(s.Rows()) > 0:
-	case s.words != "":
-		if s.found != nil {
-			return saysNothingFound
-		}
-	case !s.c.read && s.c.lost != nil:
-		return saysLost
+	case s.words != "" && s.found != nil:
+		return widgets.Emptiness[struct{}]{Icon: symbolic.Search, Title: t.Get("agents-nothing-found"), Detail: t.Get("agents-nothing-found-detail")}
+	case s.words == "" && !s.c.read && s.c.lost != nil:
+		return widgets.Emptiness[struct{}]{Icon: symbolic.Folder, Title: t.Get("agents-read-failed"), Detail: t.Get("agents-lost")}
 	}
-	return saysNothing
+	return widgets.Emptiness[struct{}]{}
 }
 
 func (s *sidebar) settle() {
-	s.Root.SetVisible(len(s.Rows()) > 0)
-	s.empty.SetVisible(len(s.Rows()) == 0)
-	now := s.state()
-	if now == s.says {
-		return
-	}
-	s.says = now
-	s.empty.Clear()
-	t, face := locale.T(), s.c.cfg.Face(styling.Body)
-	switch now {
-	case saysNothing:
-	case saysNothingFound:
-		s.empty.Append(widgets.EmptyState(face, symbolic.Search, t.Get("agents-nothing-found"), t.Get("agents-nothing-found-detail")), true)
-	case saysLost:
-		s.empty.Append(widgets.EmptyState(face, symbolic.Folder, t.Get("agents-read-failed"), t.Get("agents-lost")), true)
+	shows := len(s.Rows()) > 0
+	s.Root.SetVisible(shows)
+	s.empty.SetVisible(!shows)
+	if !shows {
+		s.empty.Say(s.nothing())
 	}
 }

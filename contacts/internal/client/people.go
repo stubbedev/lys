@@ -194,7 +194,7 @@ type people struct {
 	rows    *listrows.Rows[Place, entry, string]
 	shows   *widget.Box
 	letters *letters
-	empty   *widget.Box
+	empty   *widgets.EmptyPage[remedy]
 	title   *widget.Label
 	search  *widget.SearchEntry
 	instead *widgets.Instead
@@ -212,8 +212,6 @@ type people struct {
 	// reading is that the people are being read, and again that they changed
 	// meanwhile.
 	reading, again bool
-	// says is what stands in the place of an empty list.
-	says emptiness
 	// left is where the row was that is being taken away, for the one after it to
 	// be shown, and -1 for none.
 	left int
@@ -260,7 +258,7 @@ func newPeople(c *Client) *people {
 	l.shows = widget.NewBox(widget.Row, 0, 0)
 	l.shows.Append(scroll, true)
 	l.shows.Append(l.letters.root, false)
-	l.empty = widget.NewBox(widget.Column, 0, 0)
+	l.empty = widgets.NewEmptyPage(cfg.Face(styling.Body), func(next remedy) widget.Widget { return c.offers(next.actions(c)) })
 
 	l.side = c.iconButton(c.actions.sidebar)
 	l.title = widget.NewLabel(cfg.Face(styling.Title), "", 0)
@@ -535,30 +533,13 @@ func (l *people) settle() {
 	shows := len(l.rows.All()) > 0
 	l.shows.SetVisible(shows)
 	l.empty.SetVisible(!shows)
-	if shows {
-		return
+	if !shows {
+		l.empty.Say(l.nothing())
 	}
-	says := l.nothing()
-	if says == l.says {
-		return
-	}
-	l.says = says
-	l.empty.Clear()
-	if says == (emptiness{}) {
-		return
-	}
-	state := widgets.EmptyState(l.c.cfg.Face(styling.Body), says.icon, says.title, says.detail)
-	if next := says.next.actions(l.c); len(next) > 0 {
-		state.SetChild(l.c.offers(next))
-	}
-	l.empty.Append(state, true)
 }
 
 // emptiness is what an empty list says, and what there is to do about it.
-type emptiness struct {
-	icon, title, detail string
-	next                remedy
-}
+type emptiness = widgets.Emptiness[remedy]
 
 // remedy is what there is to do about an empty list.
 type remedy uint8
@@ -575,15 +556,15 @@ func (r remedy) actions(c *Client) []action {
 		return []action{c.actions.sync}
 	case addPeople:
 		return []action{c.actions.begin, c.actions.importFiles}
-	default:
-		return nil
+	case noRemedy:
 	}
+	return nil
 }
 
 func (l *people) nothing() emptiness {
 	t, icon := locale.T(), placeLooks[l.at.Place.Kind].icon
 	says := func(title string, next remedy) emptiness {
-		return emptiness{icon: icon, title: t.Get(title), detail: t.Get(title + "-detail"), next: next}
+		return emptiness{Icon: icon, Title: t.Get(title), Detail: t.Get(title + "-detail"), Next: next}
 	}
 	switch {
 	case l.unread != nil:

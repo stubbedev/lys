@@ -25,8 +25,11 @@ type changed struct {
 	panel       *widget.Box
 	list        *widget.Box
 	close       *widget.Button
+	rows        *widgets.BoxRows[difference, string]
 	files       []changedFile
-	open        bool
+	// read are the messages that files are those of.
+	read []agentsapi.Message
+	open bool
 	// beside is what the panel stands beside, and alone that it takes the place
 	// of that instead.
 	beside *widget.Box
@@ -55,6 +58,7 @@ func newChanged(c *Client) *changed {
 	d.close.OnClick = func() { d.show(false) }
 	head.AppendAligned(d.close, false, widget.AlignCenter)
 	d.list = widget.NewBox(widget.Column, cfg.Space(tokens.SpaceLG), 0)
+	d.rows = widgets.NewBoxRows(d.list, func(r difference) string { return r.path }, func(r difference) widget.Widget { return c.difference(r.name, r.edits...) })
 	side := cfg.Space(tokens.SpaceMD)
 	d.list.SetPadding(render.Insets{Left: side, Right: side, Bottom: side})
 	scroll := widget.NewScroll(d.list)
@@ -69,37 +73,40 @@ func newChanged(c *Client) *changed {
 	return d
 }
 
+// difference is what a file is shown with, by its name in the project.
+type difference struct {
+	path, name string
+	edits      []agentsapi.Detail
+}
+
 // become takes what the session changed as it stands in now, nil for none.
 func (d *changed) become(now *agentsapi.View) {
-	var files []changedFile
+	var messages []agentsapi.Message
 	if now != nil {
-		files = changes(now.Messages)
+		messages = now.Messages
 	}
-	was := edits(d.files)
-	d.files = files
+	same := changeTheSame(messages, d.read)
+	d.read = messages
+	if same {
+		return
+	}
+	d.files = changes(messages)
 	added, removed := 0, 0
-	for _, f := range files {
+	for _, f := range d.files {
 		added, removed = added+f.added, removed+f.removed
 	}
 	plus, minus := widgets.ChangedLines(added, removed)
 	d.plus.SetText(plus)
 	d.minus.SetText(minus)
-	d.button.SetVisible(len(files) > 0)
+	d.button.SetVisible(len(d.files) > 0)
 	said := locale.T().Get("agents-changes") + ": " + plus + " " + minus
 	d.button.SetAccessibleName(said)
 	d.button.SetTooltip(said)
-	if len(files) == 0 {
+	if len(d.files) == 0 {
 		d.show(false)
-	} else if d.open && was != edits(files) {
+	} else if d.open {
 		d.lay()
 	}
-}
-
-func edits(files []changedFile) (n int) {
-	for _, f := range files {
-		n += len(f.edits)
-	}
-	return n
 }
 
 func (d *changed) show(on bool) {
@@ -112,7 +119,7 @@ func (d *changed) show(on bool) {
 	if on {
 		d.lay()
 	} else {
-		d.list.Clear()
+		d.rows.Become(nil)
 	}
 }
 
@@ -123,12 +130,11 @@ func (d *changed) place() {
 
 func (d *changed) lay() {
 	c := d.c
-	d.list.Clear()
-	s, ok := c.page.session()
-	if !ok {
-		return
+	var rows []difference
+	if s, ok := c.page.session(); ok {
+		for _, f := range d.files {
+			rows = append(rows, difference{path: f.path, name: c.projects.Short(s, f.path, c.cfg.Home), edits: f.edits})
+		}
 	}
-	for _, f := range d.files {
-		d.list.Append(c.difference(c.projects.Short(s, f.path, c.cfg.Home), f.edits...), false)
-	}
+	d.rows.Become(rows)
 }

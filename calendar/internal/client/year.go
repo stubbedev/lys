@@ -124,17 +124,18 @@ func (y *year) refresh() {
 	y.marked = y.c.day.Year
 	first := widget.Date{Year: y.marked, Month: time.January, Day: 1}
 	last := first.AddMonths(yearLong).AddDays(-1)
-	for _, m := range y.months {
-		m.ClearMarks()
-	}
+	var marked [yearLong][]widget.Date
 	for _, e := range y.c.book.Events(first, last) {
 		from, to := wording.DaysOf(e.When)
 		if from.Before(first) {
 			from = first
 		}
 		for day := from; !to.Before(day) && !last.Before(day); day = day.AddDays(1) {
-			y.months[day.Month-1].MarkDay(day)
+			marked[day.Month-1] = append(marked[day.Month-1], day)
 		}
+	}
+	for i, m := range y.months {
+		m.SetMarks(marked[i]...)
 	}
 }
 
