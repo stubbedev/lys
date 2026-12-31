@@ -221,6 +221,10 @@ func (v *ColumnView[T]) SetModel(m ColumnModel[T]) {
 	v.recompute()
 }
 
+// Refresh shows the model anew after its rows changed, sorted and filtered
+// as it was.
+func (v *ColumnView[T]) Refresh() { v.recompute() }
+
 // SortOrder is the direction rows sort in.
 type SortOrder uint8
 

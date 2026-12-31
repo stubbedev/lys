@@ -179,7 +179,7 @@ func buildTree(tf *render.Typeface, theme *widget.Theme) widget.Widget {
 		},
 	}
 	v := widget.NewColumnView(widget.TextFace{Font: tf, Px: 13}, tree, cols)
-	tree.SetRefresh(v.List().Reset)
+	tree.SetRefresh(v.Refresh)
 	return v
 }
 

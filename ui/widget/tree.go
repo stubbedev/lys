@@ -112,9 +112,8 @@ func (f *FlatTree[T]) Row(i int) FlatRow[T] {
 }
 
 // Toggle flips visible row i's expansion (leaves stay). The caller
-// refreshes the view (its List's Reset, or the view's own recompute
-// through whatever owns it) - the tree never reaches into a view it
-// does not own.
+// refreshes the view (ColumnView.Refresh) - the tree never reaches into
+// a view it does not own.
 func (f *FlatTree[T]) Toggle(i int) {
 	if i < 0 || i >= len(f.rows) || f.rows[i].row.Leaf {
 		return
@@ -154,8 +153,7 @@ const (
 // TreeCell builds the expander column's Cell: indent guides for every
 // ancestor level, the expander toggle (a leaf paints a dot-sized gap
 // instead), then the value's own cell. Activating the toggle calls
-// tree.Toggle(i) and then refresh - the default refresh re-lists the
-// owning List; pass your own when the tree feeds something else.
+// tree.Toggle(i) and then the hook SetRefresh installed.
 func TreeCell[T any](tree *FlatTree[T], sizePx float64, cell func(T) Widget) func(FlatRow[T]) Widget {
 	return func(row FlatRow[T]) Widget {
 		th := Current()
@@ -184,8 +182,7 @@ func TreeCell[T any](tree *FlatTree[T], sizePx float64, cell func(T) Widget) fun
 }
 
 // SetRefresh installs the hook TreeCell's toggle runs after a
-// collapse or expand (a ColumnView's owner wires it to the view's
-// List().Reset).
+// collapse or expand: the Refresh of the ColumnView the tree is in.
 func (f *FlatTree[T]) SetRefresh(fn func()) { f.notify = fn }
 
 // Notify runs the installed refresh hook.

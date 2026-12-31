@@ -285,6 +285,36 @@ func TestFlatTreeNotify(t *testing.T) {
 	}
 }
 
+// A toggle in a ColumnView shows and hides the children, and its arrow turns.
+func TestAToggledTreeShowsItsRowsAnew(t *testing.T) {
+	face := viewFace(t)
+	tree := NewFlatTree([]TreeRow[string]{{Value: "home", Children: []TreeRow[string]{{Value: "docs"}}}, {Value: "etc"}})
+	var shown []string
+	v := NewColumnView(TextFace{Font: face, Px: 14}, tree, []TableColumn[FlatRow[string]]{{
+		Title: "Name", Expand: true,
+		Cell: TreeCell(tree, 14, func(s string) Widget {
+			shown = append(shown, s)
+			return NewLabel(TextFace{Font: face, Px: 14}, s, 0)
+		}),
+	}})
+	tree.SetRefresh(v.Refresh)
+	paint := func() []string {
+		shown = nil
+		SizeWithin(v, Size{W: 300, H: 200})
+		v.Arrange(render.Rect{W: 300, H: 200})
+		v.Paint(render.New(make([]byte, render.Stride(300)*200), render.Stride(300), 300, 200))
+		return shown
+	}
+	paint()
+	for _, want := range [][]string{{"home", "etc"}, {"home", "docs", "etc"}} {
+		tree.Toggle(0)
+		tree.Notify()
+		if got := paint(); !slices.Equal(got, want) {
+			t.Errorf("the toggled tree shows %q, want %q", got, want)
+		}
+	}
+}
+
 // TestGoldenColumnView pins the table's painted look: header with the
 // sort arrow, aligned columns, and the tree column's indent guides.
 func TestGoldenColumnView(t *testing.T) {
