@@ -61,6 +61,8 @@ type messageList struct {
 	// once that is answered, nil for nothing.
 	question
 	asked *question
+	// unask ends the reading of the answer to asked.
+	unask context.CancelFunc
 	// place is the folder that is listed or that a search was begun in.
 	place   Source
 	view    View
@@ -93,11 +95,29 @@ type question struct {
 	of  listrows.Query[Source]
 }
 
+// covering is how many messages the answer to q takes in at once for the list
+// to stay in place: as many as are listed where one search becomes another, for
+// each may be in both, and a page elsewhere, which starts at its top.
+func (q question) covering(listed question) int {
+	if q.of.Place != listed.of.Place || q.of.Words == "" || listed.of.Words == "" {
+		return 0
+	}
+	return len(listed.cur.items)
+}
+
+// cutShort is a client whose work ends with ctx.
+type cutShort struct {
+	*Client
+	ctx context.Context
+}
+
+func (c cutShort) life() context.Context { return c.ctx }
+
 const notAgain = -1
 
 func newMessageList(c *Client, view View, filter listFilter) *messageList {
 	cfg, t := c.cfg, locale.T()
-	m := &messageList{c: c, cur: newListing(Unified(), mailapi.Filter{}), view: view, again: notAgain, can: everyOffer()}
+	m := &messageList{c: c, cur: newListing(Unified(), mailapi.Filter{}), view: view, again: notAgain, can: everyOffer(), unask: func() {}}
 	m.listRows()
 	m.list.AddClass("mail-messages")
 	m.list.SetAccessibleName(t.Get("mail-messages"))
@@ -266,13 +286,49 @@ func (m *messageList) load(s Source) {
 		m.place = s
 	}
 	m.asked = &question{cur: newListing(s, m.only()), of: listrows.Query[Source]{Place: m.place, Words: terms}}
-	m.loading, m.refreshing, m.again = false, false, notAgain
+	m.refreshing, m.again = false, notAgain
 	m.title.SetText(m.c.titleOf(s))
 	if m.state != listReady {
 		m.state = listLoading
 		m.settle()
 	}
-	m.more()
+	m.ask()
+}
+
+// ask reads what the list is to show next, and reads no more of what was asked
+// for before.
+func (m *messageList) ask() {
+	m.unask()
+	ctx, cancel := context.WithCancel(m.c.life())
+	m.unask = cancel
+	m.loading = true
+	gen, l, covering := m.gen, m.asked.cur, m.asked.covering(m.question)
+	off(cutShort{m.c, ctx}, func(ctx context.Context) (struct{}, error) { return struct{}{}, m.fill(ctx, l, covering, nil) },
+		func(_ struct{}, err error) {
+			if gen == m.gen {
+				m.read(l, err)
+			}
+		})
+}
+
+// read ends the reading of l, which err cut short.
+func (m *messageList) read(l *listing, err error) {
+	m.loading = false
+	switch {
+	case err == nil:
+		m.answered(listReady)
+		return
+	case len(l.items) > 0:
+		if m.asked != nil {
+			m.answered(listReady)
+		}
+	case errors.Is(err, mailapi.ErrNotSynced):
+		m.answered(listSyncing)
+		return
+	default:
+		m.answered(listFailed)
+	}
+	m.c.fail(locale.T().Get("mail-load-failed"), err)
 }
 
 // answered has the list show what was asked for last, which came to s.
@@ -392,7 +448,7 @@ func (m *messageList) fetch(ctx context.Context, l *listing) (page mailapi.Found
 }
 
 func (m *messageList) more() {
-	l := m.latest()
+	l := m.cur
 	if m.loading || l.done {
 		return
 	}
@@ -403,20 +459,10 @@ func (m *messageList) more() {
 			if gen != m.gen {
 				return
 			}
-			m.loading = false
-			if errors.Is(err, mailapi.ErrNotSynced) && len(l.items) == 0 {
-				m.answered(listSyncing)
-				return
+			if err == nil {
+				l.add(page)
 			}
-			if err != nil {
-				if len(l.items) == 0 {
-					m.answered(listFailed)
-				}
-				m.c.fail(locale.T().Get("mail-load-failed"), err)
-				return
-			}
-			l.add(page)
-			m.answered(listReady)
+			m.read(l, err)
 		})
 }
 

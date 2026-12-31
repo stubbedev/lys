@@ -687,10 +687,14 @@ func (f *fakeMail) eachID(ids []int64, fn func(src Source, at int)) error {
 	return nil
 }
 
-func (f *fakeMail) Find(_ context.Context, terms string, only mailapi.Filter, at mailapi.Place, limit uint32) (mailapi.Found, error) {
+func (f *fakeMail) Find(ctx context.Context, terms string, only mailapi.Filter, at mailapi.Place, limit uint32) (mailapi.Found, error) {
+	if err := ctx.Err(); err != nil {
+		return mailapi.Found{}, err
+	}
 	if err := f.record("Find %s %d%s", terms, at.Before, filtered(only)); err != nil {
 		return mailapi.Found{}, err
 	}
+	f.held()
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	next := mailapi.Place{Instead: f.meant[terms]}
