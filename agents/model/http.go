@@ -2,6 +2,7 @@ package model
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/model/catalogue"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/authchallenge"
 	"github.com/stubbedev/lys/lib/endpoint"
@@ -35,8 +37,10 @@ const (
 
 // Options are what New needs beside the provider's config.
 type Options struct {
-	// Key reads the API key, for each request. It may be nil for a provider
-	// that needs none.
+	// Credential is what each request is authorized with. It may be nil for a
+	// provider that needs none.
+	Credential CredentialSource
+	// Key reads an API key, for a caller that has no Credential.
 	Key func(context.Context) (string, error)
 	// Silence is how long the provider may send nothing before a request
 	// fails, 0 for DefaultSilence.
@@ -44,6 +48,19 @@ type Options struct {
 	// Transport carries the requests, nil for one of the client's own.
 	Transport http.RoundTripper
 }
+
+// Credential is what a request is authorized with.
+type Credential struct {
+	// Key is an API key or a token.
+	Key string
+	// Headers go with it.
+	Headers map[string]string
+}
+
+// CredentialSource reads the credential for a request. Refused is the key that
+// the provider has just refused, "" for none: a source that can renew it does.
+// Its error is ErrKeyMissing when there is none.
+type CredentialSource func(ctx context.Context, refused string) (Credential, error)
 
 // wire is a format of requests and of the streams that answer them.
 type wire interface {
@@ -83,7 +100,12 @@ type HTTP struct {
 	listed     config.LauncherAIModel
 	http       *http.Client
 	silence    time.Duration
-	key        func(context.Context) (string, error)
+	credential CredentialSource
+	keyUse     config.KeyUse
+	vendor     vendor
+	model      string
+	// tells is nil for a model that none of its own is asked about.
+	tells teller
 }
 
 var _ Client = (*HTTP)(nil)
@@ -113,6 +135,12 @@ func New(cfg config.LauncherAIProvider, model string, o Options) (*HTTP, error) 
 
 // open is the client of a provider, whose model may be "" to ask for no answer.
 func open(cfg config.LauncherAIProvider, model string, o Options) (*HTTP, error) {
+	if o.Credential == nil && o.Key != nil {
+		o.Credential = func(ctx context.Context, _ string) (Credential, error) {
+			key, err := o.Key(ctx)
+			return Credential{Key: key}, err
+		}
+	}
 	kind := cfg.Protocol()
 	if !slices.Contains(config.LauncherProviderTypes(), kind) {
 		return nil, fmt.Errorf("unknown provider type %q", cfg.Type)
@@ -121,7 +149,7 @@ func open(cfg config.LauncherAIProvider, model string, o Options) (*HTTP, error)
 	if address == "" {
 		return nil, fmt.Errorf("%s needs a base URL", kind)
 	}
-	if kind.NeedsKey() && o.Key == nil {
+	if use := cfg.KeyUse(); (use == config.KeyRequired || use == config.KeyAmbient) && o.Credential == nil {
 		return nil, fmt.Errorf("%w: no Secret Service to read it from", ErrKeyMissing)
 	}
 	base, err := endpoint.Parse(address)
@@ -136,23 +164,25 @@ func open(cfg config.LauncherAIProvider, model string, o Options) (*HTTP, error)
 	}
 	listed, _ := cfg.ModelByID(model)
 	h := &HTTP{
-		kind: kind, base: strings.TrimRight(base.String(), "/"), configured: cfg.RequestHeaders, known: Known(cfg, model), listed: listed,
-		http: &http.Client{Transport: o.Transport}, silence: o.Silence, key: o.Key,
+		kind: kind, model: model, base: strings.TrimRight(base.String(), "/"), configured: cfg.RequestHeaders, known: Known(cfg, model), listed: listed,
+		http: &http.Client{Transport: o.Transport}, silence: o.Silence,
+		credential: o.Credential, keyUse: cfg.KeyUse(), vendor: vendorAt(base.Hostname()),
 	}
 	h.lists = h.base
 	origin := string(kind) + " " + base.Host
 	own := h.base == kind.DefaultBaseURL()
 	switch kind {
 	case config.ProviderAnthropic:
-		h.wire = anthropic{model: model, origin: origin, own: own}
+		h.wire = anthropic{model: model, origin: origin, own: own, bearer: h.vendor.bearer}
 	case config.ProviderOllama:
 		h.wire = ollama{model: model, origin: origin + " " + model, window: int(listed.ContextLimit)}
-	case config.ProviderOpenAI, config.ProviderOpenAICompat:
-		if own {
-			h.wire = responses{model: model, origin: origin + " " + model}
-		} else {
-			h.wire = chat{model: model, origin: origin + " " + model, vendor: vendorAt(base.Hostname())}
-		}
+	case config.ProviderAzure:
+		h.wire, h.base = newAzure(h.base, cfg, model, origin+" "+model)
+		h.lists = h.base
+	case config.ProviderVertex:
+		h.base += "/v1/projects/" + url.PathEscape(cfg.Project) + "/locations/" + url.PathEscape(cfg.Location)
+		h.lists = h.base
+		h.wire = newVertex(model, origin)
 	case config.ProviderGemini:
 		h.wire = gemini{model: model, origin: origin}
 	case config.ProviderBedrock:
@@ -160,8 +190,37 @@ func open(cfg config.LauncherAIProvider, model string, o Options) (*HTTP, error)
 			h.lists = cfg.Region.ControlURL()
 		}
 		h.wire = bedrock{model: model, origin: origin + " " + model, region: cfg.Region, family: familyOf(model), now: time.Now}
+	default:
+		if own && kind == config.ProviderOpenAI {
+			h.wire = responses{model: model, origin: origin + " " + model}
+		} else {
+			h.wire = chat{model: model, origin: origin + " " + model, vendor: h.vendor}
+		}
+	}
+	if route := catalogue.RouteOf(cfg, model); route.Wire != "" && kind != config.ProviderAzure {
+		h.base = cmp.Or(route.Base, h.base)
+		h.wire = h.routed(route.Wire, model, origin+" "+string(route.Wire)+" "+model)
+		return h, nil
+	}
+	h.tells, _ = h.wire.(teller)
+	if h.vendor.lists != nil {
+		h.lists = h.vendor.lists(h.lists)
 	}
 	return h, nil
+}
+
+// routed is the format that a model is asked in otherwise than the rest of its
+// provider's.
+func (h *HTTP) routed(to catalogue.Wire, model, origin string) wire {
+	switch to {
+	case catalogue.WireResponses:
+		return responses{model: model, origin: origin}
+	case catalogue.WireMessages:
+		return anthropic{model: model, origin: origin, bearer: h.vendor.bearer}
+	case catalogue.WireGenerate:
+		return generate{model: model, origin: origin}
+	}
+	return chat{model: model, origin: origin, vendor: h.vendor}
 }
 
 // Stream implements Client.
@@ -174,7 +233,11 @@ func (h *HTTP) Stream(ctx context.Context, req Request, sink Sink) (Reply, error
 	if err != nil {
 		return Reply{}, err
 	}
-	resp, err := h.do(ctx, http.MethodPost, h.base+h.wire.path(), data, req.Session)
+	var turn map[string]string
+	if h.vendor.turn != nil {
+		turn = h.vendor.turn(req)
+	}
+	resp, err := h.do(ctx, call{method: http.MethodPost, address: h.base + h.wire.path(), body: data, session: req.Session, headers: turn})
 	if err != nil {
 		return Reply{}, err
 	}
@@ -193,20 +256,20 @@ func (h *HTTP) Stream(ctx context.Context, req Request, sink Sink) (Reply, error
 // Info implements Client. A provider that tells nothing of the model leaves what
 // is known of it.
 func (h *HTTP) Info(ctx context.Context) (Info, error) {
-	t, ok := h.wire.(teller)
-	if !ok {
-		return h.known, nil
-	}
 	ctx, cancel := context.WithTimeout(ctx, infoTimeout)
 	defer cancel()
-	body, err := h.get(ctx, h.base+t.infoPath(), maxInfoBody)
+	if h.tells == nil {
+		told, err := h.details(ctx, []string{h.model})
+		return h.known.detailed(told[h.model]).configured(h.listed), err
+	}
+	body, err := h.get(ctx, h.base+h.tells.infoPath(), maxInfoBody)
 	if refused, ok := errors.AsType[*Error](err); ok && refused.Status == http.StatusNotFound {
 		return h.known, nil
 	}
 	if err != nil {
 		return Info{}, err
 	}
-	told, err := t.readInfo(body)
+	told, err := h.tells.readInfo(body)
 	if err != nil {
 		return Info{}, fmt.Errorf("read what %s tells of its model: %w", h.kind, err)
 	}
@@ -219,6 +282,10 @@ func Models(ctx context.Context, cfg config.LauncherAIProvider, o Options) ([]st
 	if err != nil {
 		return nil, err
 	}
+	return h.ids(ctx)
+}
+
+func (h *HTTP) ids(ctx context.Context) ([]string, error) {
 	ids, err := h.wire.models(func(path string) ([]byte, error) { return h.get(ctx, h.lists+path, maxListBody) })
 	if err != nil {
 		return nil, fmt.Errorf("list the models of %s: %w", h.kind, err)
@@ -233,7 +300,12 @@ func Models(ctx context.Context, cfg config.LauncherAIProvider, o Options) ([]st
 }
 
 func (h *HTTP) get(ctx context.Context, address string, most int64) ([]byte, error) {
-	resp, err := h.do(ctx, http.MethodGet, address, nil, "")
+	return h.fetch(ctx, call{method: http.MethodGet, address: address}, most)
+}
+
+// fetch is the whole answer to c, of most bytes at most.
+func (h *HTTP) fetch(ctx context.Context, c call, most int64) ([]byte, error) {
+	resp, err := h.do(ctx, c)
 	if err != nil {
 		return nil, err
 	}
@@ -293,31 +365,58 @@ func eachPage(path, token string, get getter, read func(body []byte) (next strin
 	return fmt.Errorf("the list has more than %d pages", maxPages)
 }
 
-func (h *HTTP) do(ctx context.Context, method, address string, body []byte, session string) (*http.Response, error) {
-	key, err := h.apiKey(ctx)
+// call is a request to a provider before it is authorized.
+type call struct {
+	method, address string
+	body            []byte
+	session         string
+	headers         map[string]string
+}
+
+// do sends c, and once more when its credential was refused and there is
+// another.
+func (h *HTTP) do(ctx context.Context, c call) (*http.Response, error) {
+	with, err := h.authorization(ctx, "")
 	if err != nil {
 		return nil, err
 	}
+	resp, err := h.send(ctx, c, with)
+	if refused, ok := errors.AsType[*Error](err); !ok || refused.Status != http.StatusUnauthorized || with.Key == "" {
+		return resp, err
+	}
+	renewed, failed := h.authorization(ctx, with.Key)
+	if failed != nil {
+		return nil, errors.Join(err, failed)
+	}
+	if renewed.Key == with.Key {
+		return nil, err
+	}
+	return h.send(ctx, c, renewed)
+}
+
+func (h *HTTP) send(ctx context.Context, c call, with Credential) (*http.Response, error) {
 	configured, err := h.configured()
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, method, address, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, c.method, c.address, bytes.NewReader(c.body))
 	if err != nil {
 		return nil, err
 	}
-	if body != nil {
+	if c.body != nil {
 		req.Header.Set("Content-Type", mediatype.JSON)
 	}
-	if session != "" {
+	if c.session != "" {
 		for _, name := range sessionHeaders {
-			req.Header.Set(name, sessionKey(session))
+			req.Header.Set(name, sessionKey(c.session))
 		}
 	}
-	for k, v := range configured {
-		req.Header.Set(k, v)
+	for _, headers := range []map[string]string{h.vendor.headers, c.headers, with.Headers, configured} {
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
 	}
-	if err := h.wire.authorize(req, body, key); err != nil {
+	if err := h.wire.authorize(req, c.body, with.Key); err != nil {
 		return nil, err
 	}
 	resp, err := doHeard(h.http, req, h.silence)
@@ -341,22 +440,30 @@ func sessionKey(session string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-func (h *HTTP) apiKey(ctx context.Context) (string, error) {
-	if !h.kind.NeedsKey() {
-		return "", nil
+// authorization is the credential of a request, empty for a provider that does
+// without.
+func (h *HTTP) authorization(ctx context.Context, refused string) (Credential, error) {
+	if h.keyUse == config.KeyNone || h.credential == nil {
+		return Credential{}, nil
 	}
-	key, err := h.key(ctx)
+	with, err := h.credential(ctx, refused)
+	if h.keyUse == config.KeyOptional && errors.Is(err, ErrKeyMissing) {
+		return Credential{}, nil
+	}
 	if err != nil {
-		return "", err
+		return Credential{}, err
 	}
-	if key == "" {
-		return "", fmt.Errorf("%w: no key in the Secret Service", ErrKeyMissing)
+	if with.Key == "" && h.keyUse != config.KeyOptional {
+		return Credential{}, fmt.Errorf("%w: no key in the Secret Service", ErrKeyMissing)
 	}
-	return key, nil
+	return with, nil
 }
 
+// bearer authorizes r with key, if there is one.
 func bearer(r *http.Request, key string) error {
-	addHeader(r, authchallenge.Answer, "Bearer "+key)
+	if key != "" {
+		addHeader(r, authchallenge.Answer, authchallenge.Bearer+key)
+	}
 	return nil
 }
 

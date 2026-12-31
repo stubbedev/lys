@@ -87,6 +87,16 @@ type chatRequest struct {
 	Reasoning      *chatReasoning `json:"reasoning,omitempty"`
 	Thinking       *chatThinking  `json:"thinking,omitempty"`
 	EnableThinking *bool          `json:"enable_thinking,omitempty"`
+	Template       *chatTemplate  `json:"chat_template_args,omitempty"`
+	// Split has what was thought come apart from the answer.
+	Split bool `json:"reasoning_split,omitempty"`
+	// ToolStream streams the arguments of calls as they are written.
+	ToolStream bool `json:"tool_stream,omitempty"`
+}
+
+// chatTemplate is what the template of a model's prompts is filled with.
+type chatTemplate struct {
+	EnableThinking bool `json:"enable_thinking"`
 }
 
 type chatReasoning struct {

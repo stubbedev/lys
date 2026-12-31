@@ -49,7 +49,7 @@ func TestOpen(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer server.Close()
-	cfg := config.LauncherAIConfig{Providers: config.AIProviderList{{Name: "a", Type: config.ProviderOpenAICompat, BaseURL: server.URL}}}
+	cfg := config.LauncherAIConfig{Providers: config.AIProviderList{{Name: "a", Type: config.ProviderOpenAI, BaseURL: server.URL}}}
 	ref := agentsapi.ModelRef{Provider: "a", Model: "m"}
 	bus := errors.New("no bus")
 	for name, tc := range map[string]struct {

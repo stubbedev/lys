@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/model/catalogue"
+	"github.com/stubbedev/lys/lib/authchallenge"
 )
 
 const (
@@ -33,6 +35,8 @@ type anthropic struct {
 	model, origin string
 	// own is Anthropic's own service, not a gateway to it.
 	own bool
+	// bearer is that the key goes as a bearer token.
+	bearer bool
 }
 
 type anthropicMessage struct {
@@ -89,7 +93,9 @@ type anthropicOutput struct {
 }
 
 type anthropicRequest struct {
-	Model     string             `json:"model"`
+	// Version is that of the API where no header has it.
+	Version   string             `json:"anthropic_version,omitempty"`
+	Model     string             `json:"model,omitempty"`
 	MaxTokens int                `json:"max_tokens"`
 	Stream    bool               `json:"stream"`
 	System    []anthropicBlock   `json:"system,omitempty"`
@@ -102,9 +108,12 @@ type anthropicRequest struct {
 
 func (anthropic) path() string { return "/v1/messages" }
 
-func (anthropic) authorize(r *http.Request, _ []byte, key string) error {
-	addHeader(r, "x-api-key", key)
+func (w anthropic) authorize(r *http.Request, _ []byte, key string) error {
 	addHeader(r, "anthropic-version", anthropicVersion)
+	if token, ok := strings.CutPrefix(key, authchallenge.Bearer); ok || w.bearer {
+		return bearer(r, token)
+	}
+	addHeader(r, "x-api-key", key)
 	return nil
 }
 
@@ -155,7 +164,9 @@ func (anthropic) readInfo(body []byte) (Info, error) {
 	return info, nil
 }
 
-func (w anthropic) request(req Request) (any, error) {
+func (w anthropic) request(req Request) (any, error) { return w.asked(req), nil }
+
+func (w anthropic) asked(req Request) anthropicRequest {
 	referred := map[string]bool{}
 	if w.refersToTools() {
 		referred = referredTools(req)
@@ -183,7 +194,7 @@ func (w anthropic) request(req Request) (any, error) {
 	if req.Effort != agentsapi.EffortDefault {
 		out.Output = &anthropicOutput{Effort: req.Effort}
 	}
-	return out, nil
+	return out
 }
 
 // anthropicThinks is how a model of Anthropic is told to think within an answer
@@ -200,9 +211,21 @@ func anthropicThinks(how Thinking, maxTokens int) *anthropicThinking {
 	return nil
 }
 
+// claudeThinking is how the model m of Anthropic is told to think. Those that
+// decide for themselves how much are those that take the most effort.
+func claudeThinking(m catalogue.Model) Thinking {
+	switch {
+	case !strings.HasPrefix(m.ID, agentsapi.ClaudeModels) || !m.Thinks:
+		return ThinkingDefault
+	case slices.Contains(m.Efforts, agentsapi.EffortMax):
+		return ThinkingAdaptive
+	}
+	return ThinkingBudget
+}
+
 // refersToTools reports a model that is shown a tool by a reference in a
 // result. Others that speak the protocol may know of none.
-func (w anthropic) refersToTools() bool { return strings.HasPrefix(w.model, "claude-") }
+func (w anthropic) refersToTools() bool { return strings.HasPrefix(w.model, agentsapi.ClaudeModels) }
 
 // referredTools is those of the tools that a result shows the model.
 func referredTools(req Request) map[string]bool {

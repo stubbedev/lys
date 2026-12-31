@@ -1,7 +1,8 @@
 // Package model asks language models for answers: one streaming interface
 // over Anthropic's Messages, OpenAI's Responses and Chat Completions, Google's
-// Interactions, the Converse of Amazon Bedrock, and Ollama. It knows nothing of sessions, tools or approvals, only of what a
-// request holds and of what comes back.
+// Interactions and generateContent, the Converse of Amazon Bedrock, and Ollama.
+// It knows nothing of sessions, tools or approvals, only of what a request holds
+// and of what comes back.
 package model
 
 import (
@@ -9,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/model/catalogue"
@@ -122,25 +124,47 @@ type Reply struct {
 // Known is what is known of a model of the provider cfg without asking it: what
 // the config says, else the catalogue.
 func Known(cfg config.LauncherAIProvider, id string) Info {
-	var info Info
-	thinks := false
-	if m, ok := catalogue.Find(cfg.BaseURLOrDefault(), id); ok {
-		info = Info{Window: m.Window, MaxOutput: m.MaxOutput, Efforts: m.Efforts, Blind: !m.Sees, Price: m.Price}
-		thinks = m.Thinks
+	m, ok := catalogue.Find(catalogue.AddressOf(cfg), id)
+	if !ok {
+		m = catalogue.Model{ID: id, Sees: true}
+	}
+	m.Route = catalogue.RouteOf(cfg, id)
+	return KnownAs(cfg, m)
+}
+
+// KnownAs is Known of a model that the catalogue has as m at the provider.
+func KnownAs(cfg config.LauncherAIProvider, m catalogue.Model) Info {
+	id := m.ID
+	info := Info{Window: m.Window, MaxOutput: m.MaxOutput, Efforts: m.Efforts, Blind: !m.Sees, Price: m.Price}
+	asGemini := func() {
+		info.Efforts = among(info.Efforts, geminiEfforts)
+		if m.Thinks {
+			info.Thinking = ThinkingAdaptive
+		}
 	}
 	switch cfg.Protocol() {
-	case config.ProviderOllama:
+	case config.ProviderOllama, config.ProviderLMStudio, config.ProviderLlamaCpp, config.ProviderOMLX:
 		if info.Price == nil {
 			info.Price = &agentsapi.Price{}
 		}
 	case config.ProviderGemini:
-		info.Efforts = among(info.Efforts, geminiEfforts)
-		if thinks {
-			info.Thinking = ThinkingAdaptive
+		asGemini()
+	case config.ProviderVertex:
+		if strings.HasPrefix(id, agentsapi.ClaudeModels) {
+			info.Thinking = claudeThinking(m)
+		} else {
+			asGemini()
 		}
 	case config.ProviderBedrock:
 		of := familyOf(id)
 		info.Efforts, info.Thinking = among(info.Efforts, of.efforts), of.thinking
+	default:
+		switch m.Route.Wire {
+		case catalogue.WireMessages:
+			info.Thinking = claudeThinking(m)
+		case catalogue.WireGenerate:
+			asGemini()
+		}
 	}
 	listed, _ := cfg.ModelByID(id)
 	return info.configured(listed)
@@ -163,14 +187,18 @@ func (info Info) configured(listed config.LauncherAIModel) Info {
 	if len(listed.Capabilities) > 0 {
 		info.Blind = listed.Lacks(config.CapabilityVision)
 	}
-	if p := listed.Price; p != nil {
-		read, write := p.Cached()
-		info.Price = &agentsapi.Price{
-			Input: agentsapi.Dollars(p.Input), Output: agentsapi.Dollars(p.Output),
-			CacheRead: agentsapi.Dollars(read), CacheWrite: agentsapi.Dollars(write),
-		}
+	if listed.Price != nil {
+		info.Price = priceOf(*listed.Price)
 	}
 	return info
+}
+
+func priceOf(p config.LauncherAIModelPrice) *agentsapi.Price {
+	read, write := p.Cached()
+	return &agentsapi.Price{
+		Input: agentsapi.Dollars(p.Input), Output: agentsapi.Dollars(p.Output),
+		CacheRead: agentsapi.Dollars(read), CacheWrite: agentsapi.Dollars(write),
+	}
 }
 
 // told is info with what the provider told of the model itself.

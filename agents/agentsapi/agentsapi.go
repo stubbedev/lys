@@ -52,13 +52,14 @@ type ModelRef struct {
 // String is the reference as the config spells it, "" for none.
 func (r ModelRef) String() string { return config.AIModelRef(r.Provider, r.Model) }
 
-// claudeModels begins the names of the models that Name writes out.
-const claudeModels = "claude-"
+// ClaudeModels begins the names of the models of Anthropic, which Name writes
+// out.
+const ClaudeModels = "claude-"
 
 // Name is what the model is called: "Opus 5.6" for claude-opus-5-6, and any
 // other by its own name.
 func (r ModelRef) Name() string {
-	rest, ok := strings.CutPrefix(r.Model, claudeModels)
+	rest, ok := strings.CutPrefix(r.Model, ClaudeModels)
 	if !ok {
 		return r.Model
 	}

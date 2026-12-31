@@ -162,7 +162,7 @@ func TestEachKeyIsSentItsOwnWay(t *testing.T) {
 			if _, ok := h.wire.(bedrock); ok {
 				signAt(h, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
 			}
-			h.key = keyOf(tc.key)
+			h.credential = keyOf(tc.key)
 			if _, err := h.Stream(t.Context(), Request{}, Discard{}); err == nil {
 				t.Fatal("a refusal is an answer")
 			}
@@ -181,7 +181,7 @@ func TestEachKeyIsSentItsOwnWay(t *testing.T) {
 		t.Error("asked with a signature for no region")
 		return nil, errors.New("no")
 	})
-	h.key = keyOf(id + ":secret")
+	h.credential = keyOf(id + ":secret")
 	if _, err := h.Stream(t.Context(), Request{}, Discard{}); err == nil {
 		t.Error("an access key without a region is taken")
 	}
@@ -267,6 +267,14 @@ func TestEachVendorIsAskedForAnEffortItsOwnWay(t *testing.T) {
 		"Alibaba":                         {"https://dashscope-intl.aliyuncs.com/compatible-mode/v1", agentsapi.EffortLow, false, `"reasoning_effort":"low","enable_thinking":true`},
 		"Alibaba, by default":             {"https://dashscope-intl.aliyuncs.com/compatible-mode/v1", agentsapi.EffortDefault, false, ``},
 		"Alibaba, not at all":             {"https://dashscope-intl.aliyuncs.com/compatible-mode/v1", agentsapi.EffortNone, false, `"enable_thinking":false`},
+		"Vercel":                          {"https://ai-gateway.vercel.sh/v1", agentsapi.EffortLow, false, `"reasoning":{"effort":"low"}`},
+		"io.net":                          {"https://api.intelligence.io.solutions/api/v1", agentsapi.EffortNone, false, `"reasoning":{"effort":"none"}`},
+		"Fireworks":                       {"https://api.fireworks.ai/inference/v1", agentsapi.EffortLow, false, `"reasoning_effort":"low"`},
+		"Kimi for coding":                 {"https://api.kimi.ai/coding/v1", agentsapi.EffortLow, false, `"reasoning_effort":"low"`},
+		"Baseten":                         {"https://inference.baseten.co/v1", agentsapi.EffortLow, false, `"reasoning_effort":"low","chat_template_args":{"enable_thinking":true}`},
+		"Baseten, not at all":             {"https://inference.baseten.co/v1", agentsapi.EffortNone, false, `"reasoning_effort":"none","chat_template_args":{"enable_thinking":false}`},
+		"Baseten, by default":             {"https://inference.baseten.co/v1", agentsapi.EffortDefault, false, ``},
+		"OpenCode":                        {"https://opencode.ai/inference/openai/v1", agentsapi.EffortLow, false, `"reasoning_effort":"low"`},
 		"one whose name ends as a vendor": {"https://notz.ai/v1", agentsapi.EffortNone, false, `"reasoning_effort":"none"`},
 	} {
 		h := provider(t, config.LauncherAIProvider{Type: config.ProviderOpenAICompat, BaseURL: tc.base}, "m", nil)
@@ -282,6 +290,26 @@ func TestEachVendorIsAskedForAnEffortItsOwnWay(t *testing.T) {
 		if got := bodyOf(t, h, req); got != want+"}" {
 			t.Errorf("%s is sent %s, want %s}", name, got, want)
 		}
+	}
+}
+
+func TestMiniMaxAtOpenCodeDecidesHowMuchItThinks(t *testing.T) {
+	for effort, want := range map[agentsapi.Effort]string{
+		agentsapi.EffortDefault: `"messages":null}`,
+		agentsapi.EffortLow:     `"messages":null,"thinking":{"type":"adaptive"},"reasoning_split":true}`,
+		agentsapi.EffortNone:    `"messages":null,"thinking":{"type":"disabled"}}`,
+	} {
+		h := provider(t, compatible("https://opencode.ai/inference/openai/v1"), "minimax-m4", nil)
+		if got := bodyOf(t, h, Request{Effort: effort}); !strings.HasSuffix(got, want) {
+			t.Errorf("with effort %q it is sent %s, want %s", effort, got, want)
+		}
+	}
+}
+
+func TestZaiStreamsTheArgumentsOfCalls(t *testing.T) {
+	h := provider(t, compatible("https://api.z.ai/api/paas/v4"), "m", nil)
+	if got := bodyOf(t, h, Request{Tools: []Tool{{Name: "read"}}}); !strings.Contains(got, `"tool_stream":true`) {
+		t.Errorf("sent %s", got)
 	}
 }
 
@@ -319,7 +347,7 @@ func TestTheModelsOfAProviderAreListed(t *testing.T) {
 				`{"inferenceProfileId":"eu.pictures","status":"ACTIVE","models":[{"modelArn":"arn:aws:bedrock:eu-central-1::foundation-model/pictures"}]}]}`,
 		}, []string{"a", "eu.x"}},
 	} {
-		got, err := Models(t.Context(), tc.cfg, Options{Key: testKey, Transport: carrier(func(r *http.Request) (*http.Response, error) {
+		got, err := Models(t.Context(), tc.cfg, Options{Credential: keyOf("k"), Transport: carrier(func(r *http.Request) (*http.Response, error) {
 			body, ok := tc.answers[r.URL.String()]
 			if !ok || r.Method != http.MethodGet {
 				t.Errorf("%s: asked %s %s", name, r.Method, r.URL)
@@ -344,7 +372,7 @@ func TestAListThatCannotBeReadIsAnError(t *testing.T) {
 			return resp
 		},
 	} {
-		if got, err := Models(t.Context(), cfg, Options{Key: testKey, Transport: carrier(func(*http.Request) (*http.Response, error) { return resp(), nil })}); err == nil {
+		if got, err := Models(t.Context(), cfg, Options{Credential: keyOf("k"), Transport: carrier(func(*http.Request) (*http.Response, error) { return resp(), nil })}); err == nil {
 			t.Errorf("%s: listed %q", name, got)
 		}
 	}
@@ -392,7 +420,7 @@ func TestTheHeadersOfTheConfigAreSigned(t *testing.T) {
 		}
 		return says(500, ""), nil
 	})
-	h.key = keyOf(key)
+	h.credential = keyOf(key)
 	signAt(h, at)
 	if _, err := h.Stream(t.Context(), Request{}, Discard{}); err == nil {
 		t.Error("a refusal is an answer")
@@ -416,7 +444,7 @@ func TestAConfigThatAuthorizesItselfIsLeftAlone(t *testing.T) {
 			}
 			return says(500, ""), nil
 		})
-		h.key = keyOf("AKIDEXAMPLEEXAMPLE:secret")
+		h.credential = keyOf("AKIDEXAMPLEEXAMPLE:secret")
 		if _, err := h.Stream(t.Context(), Request{}, Discard{}); err == nil {
 			t.Errorf("%s: a refusal is an answer", name)
 		}

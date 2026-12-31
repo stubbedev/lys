@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/lib/retryafter"
 )
 
@@ -222,4 +223,26 @@ func TooLarge(err error) bool {
 		return tooLarge.MatchString(e.Kind) || tooLarge.MatchString(e.Said) || e.Said == "" && tooLarge.MatchString(e.Body)
 	}
 	return false
+}
+
+// Coded is err with the code that says what the user can do about it.
+func Coded(err error) *agentsapi.Error {
+	code := agentsapi.CodeInternal
+	if refused, ok := errors.AsType[*Error](err); ok {
+		if code = agentsapi.CodeModel; refused.Status == http.StatusUnauthorized || refused.Status == http.StatusForbidden {
+			code = agentsapi.CodeSignIn
+		}
+	}
+	switch _, again := Retryable(err); {
+	case errors.Is(err, ErrKeyMissing):
+		code = agentsapi.CodeSignIn
+	case TooLarge(err):
+		code = agentsapi.CodeTooLarge
+	case again:
+		code = agentsapi.CodeModel
+	}
+	if known, ok := errors.AsType[*agentsapi.Error](err); ok {
+		code = known.Code
+	}
+	return agentsapi.Errorf(code, "%v", err)
 }

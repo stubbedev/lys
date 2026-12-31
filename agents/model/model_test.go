@@ -28,11 +28,13 @@ func says(status int, body string) *http.Response {
 	return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}
 }
 
-func testKey(context.Context) (string, error) { return "k", nil }
+func keyOf(key string) CredentialSource {
+	return func(context.Context, string) (Credential, error) { return Credential{Key: key}, nil }
+}
 
 func provider(t *testing.T, cfg config.LauncherAIProvider, model string, answer carrier) *HTTP {
 	t.Helper()
-	h, err := New(cfg, model, Options{Key: testKey, Transport: answer})
+	h, err := New(cfg, model, Options{Credential: keyOf("k"), Transport: answer})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +51,7 @@ func TestTheProtocolIsTheOneOfTheConfig(t *testing.T) {
 	server.StartTLS()
 	defer server.Close()
 	for want, only := range map[string]bool{"HTTP/1.1": true, "HTTP/2.0": false} {
-		h, err := New(config.LauncherAIProvider{Type: config.ProviderOpenAICompat, BaseURL: server.URL, HTTP1Only: only}, "m", Options{Key: testKey})
+		h, err := New(config.LauncherAIProvider{Type: config.ProviderOpenAICompat, BaseURL: server.URL, HTTP1Only: only}, "m", Options{Credential: keyOf("k")})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,6 +85,7 @@ var wires = map[string]struct {
 	"ollama":    {config.LauncherAIProvider{Type: config.ProviderOllama, Models: []config.LauncherAIModel{{ID: "m", ContextLimit: 9000}}}, "m", "/api/chat", "", nil},
 	"gemini":    {config.LauncherAIProvider{Type: config.ProviderGemini}, "gemini-test", "/v1/interactions", "", nil},
 	"bedrock":   {config.LauncherAIProvider{Type: config.ProviderBedrock, Region: "eu-north-1"}, "eu.anthropic.claude-test", "/model/eu.anthropic.claude-test/converse-stream", "messageStop", converseEvents},
+	"generate":  {config.LauncherAIProvider{Type: config.ProviderVertex, Project: "p", Location: "global"}, "gemini-test", "/v1/projects/p/locations/global/publishers/google/models/gemini-test:streamGenerateContent", "finishReason", nil},
 }
 
 // converseEvents are the events of lines, each its kind and its payload.
@@ -589,6 +592,52 @@ messageStop {"stopReason":"max_tokens"}
 			want: Reply{Parts: agentsapi.Parts{agentsapi.Text{Text: "Once"}}, Stop: agentsapi.StopLength},
 		},
 	},
+	"generate": {
+		{
+			name: "thought, text and two calls",
+			stream: `data: {"candidates":[{"content":{"role":"model","parts":[{"text":"H","thought":true}]}}]}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":"m.","thought":true}]}}]}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":"Look"}]}}],"usageMetadata":{"promptTokenCount":100}}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":"ing"}]}}]}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"c1","name":"read","args":{"path":"a"}},"thoughtSignature":"sig"},{"functionCall":{"name":"list"}}]}}]}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":"","thoughtSignature":"end"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":100,"cachedContentTokenCount":80,"candidatesTokenCount":20,"thoughtsTokenCount":6}}
+`,
+			want: Reply{
+				Parts: agentsapi.Parts{
+					agentsapi.Reasoning{Text: "Hm."},
+					agentsapi.Text{Text: "Looking"},
+					agentsapi.Call{ID: "c1", Tool: "read", Args: `{"path":"a"}`},
+					agentsapi.Call{ID: "made-up", Tool: "list", Args: `{}`},
+				},
+				Stop:  agentsapi.StopTools,
+				Usage: agentsapi.Usage{Input: 20, CacheRead: 80, Output: 26, Reasoning: 6},
+			},
+			sent: `[{"text":"Looking"},{"thoughtSignature":"sig","functionCall":{"id":"c1","name":"read","args":{"path":"a"}}},{"functionCall":{"name":"list"}},{"thoughtSignature":"end","text":""}]`,
+		},
+		{
+			name: "too long",
+			stream: `data: {"candidates":[{"content":{"parts":[{"text":"On"}]},"finishReason":"MAX_TOKENS"}]}
+`,
+			want: Reply{Parts: agentsapi.Parts{agentsapi.Text{Text: "On"}}, Stop: agentsapi.StopLength},
+		},
+		{
+			name: "declined",
+			stream: `data: {"candidates":[{"finishReason":"SAFETY"}]}
+`,
+			want: Reply{Stop: agentsapi.StopDeclined},
+		},
+		{
+			name: "a question declined",
+			stream: `data: {"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}}
+`,
+			want: Reply{Stop: agentsapi.StopDeclined},
+		},
+	},
 }
 
 func TestRecordedStreamsAreRead(t *testing.T) {
@@ -654,12 +703,12 @@ func TestAStreamCutOffAnywhereIsAnErrorToRetry(t *testing.T) {
 // conversation is what every format is asked to carry: a picture, an answer
 // of its own, one without what was sent, results with pictures and a failed
 // one, and a call whose arguments never were JSON.
-func conversation(origin string) []Message {
+func conversation(origin, kept string) []Message {
 	picture := agentsapi.File{Name: "p.png", MIME: mediatype.PNG, Data: []byte("PNG")}
 	return []Message{
 		{Role: RoleUser, Parts: agentsapi.Parts{picture, agentsapi.File{Name: "n.txt", MIME: mediatype.Text, Data: []byte("note")}, agentsapi.Text{Text: "look"}}},
 		{Role: RoleAssistant, Parts: agentsapi.Parts{agentsapi.Text{Text: "gone"}}, Sent: &Sent{Origin: "another", Content: json.RawMessage(`"never"`)}},
-		{Role: RoleAssistant, Parts: agentsapi.Parts{agentsapi.Text{Text: "kept"}}, Sent: &Sent{Origin: origin, Content: json.RawMessage(`[{"kept":true}]`)}},
+		{Role: RoleAssistant, Parts: agentsapi.Parts{agentsapi.Text{Text: "kept"}}, Sent: &Sent{Origin: origin, Content: json.RawMessage(kept)}},
 		{Role: RoleAssistant, Parts: agentsapi.Parts{
 			agentsapi.Reasoning{Text: "secret"}, agentsapi.Call{ID: "c1", Tool: "read", Args: `{"path":"a"}`}, agentsapi.Call{ID: "c2", Tool: "write", Args: `{"pa`},
 		}},
@@ -713,6 +762,14 @@ func TestEveryFormatCarriesAConversation(t *testing.T) {
 			`{"type":"user_input","content":[{"type":"text","text":"and?"}]}],` +
 			`"tools":[{"type":"function","name":"read","description":"Reads.","parameters":{"type":"object"}}],` +
 			`"generation_config":{"thinking_level":"high","thinking_summaries":"auto"}}`,
+		"generate": `{"systemInstruction":{"parts":[{"text":"one\n\ntwo"}]},"contents":[` +
+			`{"role":"user","parts":[{"inlineData":{"mimeType":"image/png","data":"UE5H"}},{"text":"File n.txt:\n\nnote\n\nlook"}]},` +
+			`{"role":"model","parts":[{"text":"gone"}]},{"role":"model","parts":[{"text":"kept","thoughtSignature":"sig"}]},` +
+			`{"role":"model","parts":[{"functionCall":{"name":"read","args":{"path":"a"}}},{"functionCall":{"name":"write","args":{}}}]},` +
+			`{"role":"user","parts":[{"functionResponse":{"name":"read","response":{"output":"a picture\n(the pictures of this result are in the next message)"}}},{"functionResponse":{"name":"write","response":{"error":"bad arguments"}}}]},` +
+			`{"role":"user","parts":[{"inlineData":{"mimeType":"image/png","data":"UE5H"}},{"text":"and?"}]}],` +
+			`"tools":[{"functionDeclarations":[{"name":"read","description":"Reads.","parametersJsonSchema":{"type":"object"}}]}],` +
+			`"generationConfig":{"thinkingConfig":{"includeThoughts":true,"thinkingLevel":"HIGH"}}}`,
 		"bedrock": `{"system":[{"text":"one"},{"text":"two"},{"cachePoint":{"type":"default"}}],"messages":[` +
 			`{"role":"user","content":[{"image":{"format":"png","source":{"bytes":"UE5H"}}},{"text":"File n.txt:\n\nnote\n\nlook"}]},` +
 			`{"role":"assistant","content":[{"text":"gone"},{"kept":true},{"toolUse":{"toolUseId":"c1","name":"read","input":{"path":"a"}}},{"toolUse":{"toolUseId":"c2","name":"write","input":{}}}]},` +
@@ -729,10 +786,14 @@ func TestEveryFormatCarriesAConversation(t *testing.T) {
 		}
 		origin := map[string]string{
 			"anthropic": "anthropic api.anthropic.com", "responses": "openai api.openai.com gpt-9", "chat": "openai-compat 127.0.0.1:1 m", "ollama": "ollama 127.0.0.1:11434 m",
-			"gemini": "gemini generativelanguage.googleapis.com", "bedrock": "bedrock bedrock-runtime.eu-north-1.amazonaws.com eu.anthropic.claude-test",
+			"gemini": "gemini generativelanguage.googleapis.com", "generate": "vertex aiplatform.googleapis.com google", "bedrock": "bedrock bedrock-runtime.eu-north-1.amazonaws.com eu.anthropic.claude-test",
 		}[name]
+		kept := `[{"kept":true}]`
+		if name == "generate" {
+			kept = `[{"text":"kept","thoughtSignature":"sig"}]`
+		}
 		body, err := h.wire.request(Request{
-			System: []string{"one", "two"}, Messages: conversation(origin), Tools: tools, Effort: agentsapi.EffortHigh, Thinking: ThinkingAdaptive, Session: "s",
+			System: []string{"one", "two"}, Messages: conversation(origin, kept), Tools: tools, Effort: agentsapi.EffortHigh, Thinking: ThinkingAdaptive, Session: "s",
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -810,7 +871,7 @@ func TestAnthropicTellsOfItsModel(t *testing.T) {
 			t.Errorf("a model that is told of with %d has %+v, %v", status, got, err)
 		}
 	}
-	h := provider(t, config.LauncherAIProvider{Type: config.ProviderOllama, Models: []config.LauncherAIModel{{ID: "m", ContextLimit: 5}}}, "m", func(*http.Request) (*http.Response, error) {
+	h := provider(t, config.LauncherAIProvider{Type: config.ProviderOpenAICompat, BaseURL: "https://llm.example/v1", Models: []config.LauncherAIModel{{ID: "m", ContextLimit: 5}}}, "m", func(*http.Request) (*http.Response, error) {
 		t.Error("asked a provider that tells nothing")
 		return nil, errors.New("no")
 	})
@@ -862,7 +923,7 @@ func TestAProviderThatCannotBeAskedIsRefused(t *testing.T) {
 		"no region":           {Type: config.ProviderBedrock},
 		"an address in clear": {Type: config.ProviderAnthropic, BaseURL: "http://models.example"},
 	} {
-		if _, err := New(cfg, "m", Options{Key: testKey}); err == nil {
+		if _, err := New(cfg, "m", Options{Credential: keyOf("k")}); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
 	}
@@ -872,8 +933,7 @@ func TestAProviderThatCannotBeAskedIsRefused(t *testing.T) {
 	if _, err := New(config.LauncherAIProvider{Type: config.ProviderOpenAI}, "m", Options{}); !errors.Is(err, ErrKeyMissing) {
 		t.Errorf("no key: %v", err)
 	}
-	empty := func(context.Context) (string, error) { return "", nil }
-	h, err := New(config.LauncherAIProvider{Type: config.ProviderOpenAI}, "m", Options{Key: empty, Transport: carrier(func(*http.Request) (*http.Response, error) {
+	h, err := New(config.LauncherAIProvider{Type: config.ProviderOpenAI}, "m", Options{Credential: keyOf(""), Transport: carrier(func(*http.Request) (*http.Response, error) {
 		t.Error("asked without a key")
 		return nil, errors.New("no")
 	})})
@@ -964,7 +1024,7 @@ func TestTheClientSpeaksOverANetwork(t *testing.T) {
 		_, _ = io.WriteString(w, streams["chat"][0].stream)
 	}))
 	defer srv.Close()
-	h, err := New(config.LauncherAIProvider{Type: config.ProviderOpenAICompat, BaseURL: srv.URL + "/v1/"}, "m", Options{Key: testKey})
+	h, err := New(config.LauncherAIProvider{Type: config.ProviderOpenAICompat, BaseURL: srv.URL + "/v1/"}, "m", Options{Credential: keyOf("k")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -984,7 +1044,7 @@ func FuzzStream(f *testing.F) {
 		if !ok {
 			return
 		}
-		h, err := New(w.cfg, w.model, Options{Key: testKey, Transport: carrier(func(*http.Request) (*http.Response, error) { return says(200, carriedBy(name, stream)), nil })})
+		h, err := New(w.cfg, w.model, Options{Credential: keyOf("k"), Transport: carrier(func(*http.Request) (*http.Response, error) { return says(200, carriedBy(name, stream)), nil })})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1007,10 +1067,6 @@ func FuzzStream(f *testing.F) {
 func conversationOf(h *HTTP, reply Reply) any {
 	body, _ := h.wire.request(Request{Messages: []Message{{Role: RoleAssistant, Parts: reply.Parts, Sent: reply.Sent}}})
 	return body
-}
-
-func keyOf(key string) func(context.Context) (string, error) {
-	return func(context.Context) (string, error) { return key, nil }
 }
 
 // blanks is white space without an end.

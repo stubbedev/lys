@@ -14,8 +14,6 @@ import (
 // it, after the scheme of a header that has one.
 var secretText = regexp.MustCompile(`^([A-Za-z]+ )?\$\{([A-Za-z_][A-Za-z0-9_]*)\}$`)
 
-const bearer = "Bearer "
-
 func variableText(scheme, name string) string { return scheme + "${" + name + "}" }
 
 // variables are the names of the variables of the session, never what they hold.
@@ -106,7 +104,7 @@ var addressHeaders = secretPairs{
 	names: func(*kit) []string { return []string{authchallenge.Answer, "X-API-Key"} }, valid: regexp.MustCompile("^[A-Za-z0-9_-]+$").MatchString,
 	scheme: func(name string) string {
 		if strings.EqualFold(name, authchallenge.Answer) {
-			return bearer
+			return authchallenge.Bearer
 		}
 		return ""
 	},

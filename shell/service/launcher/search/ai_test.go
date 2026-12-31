@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/agents/model/catalogue"
 	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -379,7 +380,7 @@ func TestAIProviderHTTPFakes(t *testing.T) {
 			_, _ = io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n\ndata: [DONE]\n")
 		}))
 		defer srv.Close()
-		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "gpt", Type: config.ProviderOpenAI, BaseURL: srv.URL + "/v1", DefaultModel: "gpt-test"}}}
+		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "gpt", Type: config.ProviderOpenAI, BaseURL: srv.URL + catalogue.V1, DefaultModel: "gpt-test"}}}
 		ai := NewAI(cfg, AIDeps{Secrets: keys, Chats: NewAIChatStore("", aiNow), Now: aiNow})
 		push := ai.Ask("hello").(Push)
 		updates := turnShown(chatOf(push.Level))
@@ -393,6 +394,10 @@ func TestAIProviderHTTPFakes(t *testing.T) {
 
 	t.Run("ollama streams locally without a key", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/ps" {
+				http.NotFound(w, r)
+				return
+			}
 			if r.URL.Path != "/api/chat" || r.Header.Get("Authorization") != "" {
 				t.Errorf("request path %q headers %v", r.URL.Path, r.Header)
 			}

@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/agents/toolname"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
+	"github.com/stubbedev/lys/lib/authchallenge"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -265,8 +266,8 @@ func TestASecretIsTheNameOfAVariable(t *testing.T) {
 		name, held, scheme, pick, want string
 	}{
 		{"of a program", "", "", "TRACKER", "${TRACKER}"},
-		{"of a new header", "", bearer, "WIKI", "Bearer ${WIKI}"},
-		{"with its own scheme", "Token ${TRACKER}", bearer, "WIKI", "Token ${WIKI}"},
+		{"of a new header", "", authchallenge.Bearer, "WIKI", "Bearer ${WIKI}"},
+		{"with its own scheme", "Token ${TRACKER}", authchallenge.Bearer, "WIKI", "Token ${WIKI}"},
 		{"in place of plain text", plainSecret, "", "WIKI", "${WIKI}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

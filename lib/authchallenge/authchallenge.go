@@ -9,6 +9,9 @@ const Header = "WWW-Authenticate"
 // Answer is the header in which a client answers one of them.
 const Answer = "Authorization"
 
+// Bearer begins an answer that is a token.
+const Bearer = "Bearer "
+
 // Challenge is one way to sign in that a server offers.
 type Challenge struct {
 	Scheme string

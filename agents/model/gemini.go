@@ -15,13 +15,13 @@ import (
 )
 
 const (
-	stepAsked    = "user_input"
-	stepSaid     = "model_output"
-	stepThought  = "thought"
-	stepCall     = "function_call"
-	stepResult   = "function_result"
-	geminiText   = "text"
-	geminiPrefix = "models/"
+	stepAsked   = "user_input"
+	stepSaid    = "model_output"
+	stepThought = "thought"
+	stepCall    = "function_call"
+	stepResult  = "function_result"
+	geminiText  = "text"
+	modelsPath  = "models/"
 	// geminiAnswers is the method of the models that answer, among those that
 	// embed text or make pictures.
 	geminiAnswers = "generateContent"
@@ -89,7 +89,7 @@ type geminiModel struct {
 	Thinking bool     `json:"thinking"`
 }
 
-func (w gemini) infoPath() string { return "/" + geminiPrefix + url.PathEscape(w.model) }
+func (w gemini) infoPath() string { return "/" + modelsPath + url.PathEscape(w.model) }
 
 func (gemini) readInfo(body []byte) (Info, error) {
 	var told geminiModel
@@ -115,7 +115,7 @@ func (gemini) models(get getter) ([]string, error) {
 		}
 		for _, m := range page.Models {
 			if slices.Contains(m.Methods, geminiAnswers) {
-				out = append(out, strings.TrimPrefix(m.Name, geminiPrefix))
+				out = append(out, strings.TrimPrefix(m.Name, modelsPath))
 			}
 		}
 		return page.Next, nil
