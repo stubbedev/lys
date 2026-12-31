@@ -1,7 +1,5 @@
 package text
 
-import "github.com/rivo/uniseg"
-
 // ellipsis is what Ellipsize ends a shortened text with: one character.
 const ellipsis = "…"
 
@@ -15,15 +13,16 @@ func Ellipsize(s string, maxChars int) string {
 	if maxChars < 1 {
 		return ""
 	}
-	rest, state, keep := s, -1, 0
-	for n := 0; rest != ""; n++ {
+	keep, end, n := 0, 0, 0
+	for cluster := range Clusters(s) {
 		if n == maxChars {
 			return s[:keep] + ellipsis
 		}
 		if n == maxChars-1 {
-			keep = len(s) - len(rest)
+			keep = end
 		}
-		_, rest, _, state = uniseg.FirstGraphemeClusterInString(rest, state)
+		end += len(cluster)
+		n++
 	}
 	return s
 }

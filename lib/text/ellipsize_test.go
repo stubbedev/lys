@@ -3,8 +3,6 @@ package text
 import (
 	"strings"
 	"testing"
-
-	"github.com/rivo/uniseg"
 )
 
 func TestATextThatFitsIsShownWhole(t *testing.T) {
@@ -39,12 +37,13 @@ func TestALongTextIsCutToItsCharactersAndEndsInAnEllipsis(t *testing.T) {
 		{"👨‍👩‍👧👨‍👩‍👧👨‍👩‍👧", 2, "👨‍👩‍👧…"},
 		{"🇩🇰🇩🇪🇫🇷", 2, "🇩🇰…"},
 		{"日本語のテキスト", 4, "日本語…"},
+		{"a " + conjunct + conjunct, 3, "a …"},
 	} {
 		got := Ellipsize(tt.in, tt.maxChars)
 		if got != tt.want {
 			t.Errorf("Ellipsize(%q, %d) = %q, want %q", tt.in, tt.maxChars, got, tt.want)
 		}
-		if n := uniseg.GraphemeClusterCount(got); n > tt.maxChars {
+		if n := len(stepClusters(got)); n > tt.maxChars {
 			t.Errorf("Ellipsize(%q, %d) = %q is %d characters, past the limit", tt.in, tt.maxChars, got, n)
 		}
 	}

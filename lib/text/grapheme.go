@@ -27,10 +27,10 @@ import (
 
 // ClusterStarts returns the rune indexes where the grapheme clusters of
 // rs begin: element 0 is 0, the last element is len(rs), so c clusters
-// come back as c+1 boundaries. Segmenter state chains across the whole
-// slice, which regional-indicator pairs and ZWJ joins need. It is one
-// pass: a caller stepping over every cluster (wrapping a long word)
-// takes these boundaries once, where NextCluster segments rs per call.
+// come back as c+1 boundaries. The slice is segmented from its start,
+// which regional-indicator pairs and ZWJ joins need. It is one pass: a
+// caller stepping over every cluster (wrapping a long word) takes these
+// boundaries once, where NextCluster segments rs per call.
 func ClusterStarts(rs []rune) []int {
 	starts := make([]int, 1, len(rs)+1)
 	i := 0
@@ -41,13 +41,21 @@ func ClusterStarts(rs []rune) []int {
 	return starts
 }
 
+// unchained is the state every cluster is segmented from, that of a
+// segmenter that has read nothing. A cluster depends on nothing before
+// its start, so no state has to pass from one cluster to the next, and
+// the one uniseg hands back must not: it holds the next rune's property
+// over the bit that says a conjunct linker was read, which joins an
+// Indic consonant to the printable ASCII rune, emoji or regional
+// indicator before it.
+const unchained = -1
+
 // Clusters are the grapheme clusters of s, in one pass and none copied.
 func Clusters(s string) iter.Seq[string] {
 	return func(yield func(string) bool) {
-		state := -1
 		for rest := s; len(rest) > 0; {
 			var cluster string
-			cluster, rest, _, state = uniseg.FirstGraphemeClusterInString(rest, state)
+			cluster, rest, _, _ = uniseg.FirstGraphemeClusterInString(rest, unchained)
 			if !yield(cluster) {
 				return
 			}
@@ -82,13 +90,13 @@ func clusterRun(rs []rune, at int) (start, end, scanned int) {
 	from := safeBoundary(rs, at)
 	start = from
 	var arr [clusterBuf]byte
-	buf, next, state := arr[:0], start, -1
+	buf, next := arr[:0], start
 	for {
 		for next < len(rs) && len(buf)+utf8.UTFMax <= cap(buf) {
 			buf = utf8.AppendRune(buf, rs[next])
 			next++
 		}
-		cluster, rest, _, st := uniseg.FirstGraphemeCluster(buf, state)
+		cluster, rest, _, _ := uniseg.FirstGraphemeCluster(buf, unchained)
 		if len(rest) == 0 && next < len(rs) {
 			buf = utf8.AppendRune(buf, rs[next])
 			next++
@@ -99,7 +107,7 @@ func clusterRun(rs []rune, at int) (start, end, scanned int) {
 			return start, end, next - from
 		}
 		buf = buf[:copy(buf, rest)]
-		start, state = end, st
+		start = end
 	}
 }
 
@@ -129,34 +137,43 @@ func Parts(a, b rune) bool {
 // no rule joins it to a neighbour that is Other too: a letter, number,
 // punctuation, symbol or space outside Hangul and joinNeighbours. A
 // boundary between two standalone runes holds whatever surrounds them:
-// neither is Prepend, Extend, ZWJ, SpacingMark, a Hangul jamo or a
-// regional indicator, and the rules that reach further back (emoji ZWJ
-// sequences, Indic conjuncts, regional-indicator pairs) need one of
-// those directly before the later rune. CJK and unpointed Hebrew or
-// Arabic prose is standalone throughout.
+// neither is Prepend, Extend, ZWJ, SpacingMark, a conjunct linker, a
+// jamo or a regional indicator, and the rules that reach further back
+// (emoji ZWJ sequences, Indic conjuncts, regional-indicator pairs) need
+// one of those directly before the later rune. An Indic consonant is
+// standalone: only a linker before it joins it. CJK and unpointed
+// Hebrew or Arabic prose is standalone throughout.
 func standalone(r rune) bool {
 	return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S, unicode.Zs) &&
 		!unicode.In(r, unicode.Hangul, joinNeighbours)
 }
 
 // joinNeighbours holds the letters, numbers, punctuation and symbols
-// whose Grapheme_Cluster_Break is not Other: Prepend letters, SpacingMark
-// letters, Extend letters, regional indicators and emoji modifiers.
+// outside Hangul whose Grapheme_Cluster_Break is neither Other nor
+// Extended_Pictographic, or whose Indic_Conjunct_Break is Linker or
+// Extend, in the Unicode data of uniseg: Prepend letters, SpacingMark
+// letters, Extend letters, conjunct linker letters, the Kirat Rai
+// vowels, whose class is a jamo's V, regional indicators and emoji
+// modifiers.
 var joinNeighbours = &unicode.RangeTable{
 	R16: []unicode.Range16{
 		{Lo: 0x0d4e, Hi: 0x0d4e, Stride: 1},
 		{Lo: 0x0e33, Hi: 0x0e33, Stride: 1},
 		{Lo: 0x0eb3, Hi: 0x0eb3, Stride: 1},
+		{Lo: 0x1cf5, Hi: 0x1cf6, Stride: 1},
 		{Lo: 0xff9e, Hi: 0xff9f, Stride: 1},
 	},
 	R32: []unicode.Range32{
 		{Lo: 0x111c2, Hi: 0x111c3, Stride: 1},
+		{Lo: 0x113d1, Hi: 0x113d1, Stride: 1},
 		{Lo: 0x1193f, Hi: 0x1193f, Stride: 1},
 		{Lo: 0x11941, Hi: 0x11941, Stride: 1},
 		{Lo: 0x11a3a, Hi: 0x11a3a, Stride: 1},
 		{Lo: 0x11a84, Hi: 0x11a89, Stride: 1},
 		{Lo: 0x11d46, Hi: 0x11d46, Stride: 1},
 		{Lo: 0x11f02, Hi: 0x11f02, Stride: 1},
+		{Lo: 0x16d63, Hi: 0x16d63, Stride: 1},
+		{Lo: 0x16d67, Hi: 0x16d6a, Stride: 1},
 		{Lo: 0x1f1e6, Hi: 0x1f1ff, Stride: 1},
 		{Lo: 0x1f3fb, Hi: 0x1f3ff, Stride: 1},
 	},

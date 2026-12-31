@@ -14,10 +14,11 @@ import (
 )
 
 const (
-	familyEmoji = "👨‍👩‍👧"   // 5 runes, 1 cluster
-	flagEmoji   = "🇩🇪"      // 2 runes, 1 cluster
-	tonedEmoji  = "👍🏽"      // 2 runes, 1 cluster
-	accentedE   = "e\u0301" // 2 runes, 1 cluster
+	familyEmoji = "👨‍👩‍👧"              // 5 runes, 1 cluster
+	flagEmoji   = "🇩🇪"                 // 2 runes, 1 cluster
+	tonedEmoji  = "👍🏽"                 // 2 runes, 1 cluster
+	accentedE   = "e\u0301"            // 2 runes, 1 cluster
+	conjunct    = "\u0915\u094D\u0937" // 3 runes, 1 cluster
 )
 
 func TestClusterStarts(t *testing.T) {
@@ -33,6 +34,13 @@ func TestClusterStarts(t *testing.T) {
 		{"flag is one cluster", "x" + flagEmoji, []int{0, 1, 3}},
 		{"skin tone joins its base", tonedEmoji + "!", []int{0, 2, 3}},
 		{"combining mark joins its base", "caf" + accentedE + "x", []int{0, 1, 2, 3, 5, 6}},
+		{"a linker joins the consonants of a conjunct", conjunct + "\u0915", []int{0, 3, 4}},
+		{"an ascii rune stays out of the conjunct after it", "a " + conjunct, []int{0, 1, 2, 5}},
+		{"an emoji stays out of the consonant after it", "\U0001F600\u0915", []int{0, 1, 2}},
+		{"a lone regional indicator stays out of the consonant after it", flagEmoji + "\U0001F1FA\u0915", []int{0, 2, 3, 4}},
+		{"a prepending letter joins what follows", "a\U000113D1bc", []int{0, 1, 3, 4}},
+		{"a linker letter joins the consonant after it", "a\u1CF5\u0915b", []int{0, 1, 3, 4}},
+		{"vowels of the jamo class join", "a\U00016D63\U00016D67b", []int{0, 1, 3, 4}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -40,18 +48,61 @@ func TestClusterStarts(t *testing.T) {
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("ClusterStarts(%q) = %v, want %v", tt.in, got, tt.want)
 			}
-			if n := uniseg.GraphemeClusterCount(tt.in); n != len(tt.want)-1 {
+			if n := len(stepClusters(tt.in)); n != len(tt.want)-1 {
 				t.Errorf("sanity: uniseg sees %d clusters in %q, want %d", n, tt.in, len(tt.want)-1)
 			}
 		})
 	}
 }
 
+// stepClusters are the grapheme clusters of s as uniseg's Step reads
+// them, its state passed from each cluster to the next.
+func stepClusters(s string) []string {
+	var clusters []string
+	for state := -1; len(s) > 0; {
+		var cluster string
+		cluster, s, _, state = uniseg.StepString(s, state)
+		clusters = append(clusters, cluster)
+	}
+	return clusters
+}
+
+// Segmenting each cluster from no state yields the clusters uniseg reads
+// with its state passed along, over every text of up to four runes of an
+// alphabet holding each class the cluster rules tell apart. A linker
+// that is a letter is left out: Step joins it to the consonant after it
+// except behind a control, where Clusters still does.
+func TestClustersAreThoseOfTheWholeText(t *testing.T) {
+	alphabet := []rune{
+		'a', ' ', '\r', '\n', '\u0001', '\u0301', '\u200D', '\u0903', '\u0600', '\U000113D1',
+		'\u1100', '\u1161', '\u11A8', '\uAC00', '\uAC01', '\U00016D63', '\U0001F1E6', '\U0001F600',
+		'\u4E2D', '\u0915', '\u094D',
+	}
+	const longest = 4
+	rs := make([]rune, 0, longest)
+	var texts func()
+	texts = func() {
+		if s := string(rs); !slices.Equal(slices.Collect(Clusters(s)), stepClusters(s)) {
+			t.Errorf("Clusters(%q) = %q, want %q", s, slices.Collect(Clusters(s)), stepClusters(s))
+		}
+		if len(rs) == longest {
+			return
+		}
+		for _, r := range alphabet {
+			rs = append(rs, r)
+			texts()
+			rs = rs[:len(rs)-1]
+		}
+	}
+	texts()
+}
+
 // ClusterRun segments only around at, and finds at every position the
 // cluster the whole-line table holds: across ZWJ joins, regional
 // indicator runs of either parity, combining marks, CR LF, Indic
-// conjuncts, Hangul syllables, prepended marks, and a cluster longer
-// than the scan's buffer.
+// conjuncts after ASCII, an emoji and a regional indicator, Hangul
+// syllables, prepended marks, the letters that join their neighbours,
+// and a cluster longer than the scan's buffer.
 func TestClusterRunMatchesTheWholeLine(t *testing.T) {
 	zalgo := "a" + strings.Repeat("\u0301", 100)
 	lines := []string{
@@ -64,7 +115,9 @@ func TestClusterRunMatchesTheWholeLine(t *testing.T) {
 		"ab🇩🇪c🇫🇷🇺d",
 		"caf" + accentedE + "s" + tonedEmoji + "!",
 		"line\r\nnext\r\r\n\n",
-		"\u0915\u094D\u0937a\u0915\u094D\u200D\u0937",
+		conjunct + "a\u0915\u094D\u200D\u0937",
+		"a " + conjunct + "\U0001F600" + conjunct + flagEmoji + "\U0001F1FA" + conjunct + "\r" + conjunct,
+		"ab\U000113D1cd\U00016D63\U00016D67ef\u1CF5\u0915gh\U00011A3A\u0915ij",
 		"\u1100\u1161\u11A8a\uAC00\u11A8",
 		"a\u0600\u0661b\u0600a",
 		"ab" + zalgo + "cd" + zalgo,
@@ -241,12 +294,13 @@ func joins(a, b rune) bool {
 }
 
 // Every standalone rune is one uniseg never joins to a standalone rune
-// on either side, nor to a Hangul jamo, a regional indicator, an emoji
-// or a line feed after it: no Prepend, Extend, ZWJ, SpacingMark, Hangul
-// or regional indicator hides in the class, so a boundary between two
-// of them is safe whatever surrounds it.
+// on either side, nor to a Hangul jamo, a regional indicator, an emoji,
+// an Indic consonant or a line feed after it: no Prepend, Extend, ZWJ,
+// SpacingMark, conjunct linker, jamo or regional indicator hides in the
+// class, so a boundary between two of them is safe whatever surrounds
+// it.
 func TestStandaloneRunesNeverJoin(t *testing.T) {
-	after := []rune{'x', 'א', '中', 'ᄀ', 'ᅡ', 'ᆨ', '가', '각', '🇦', '😀', '\n'}
+	after := []rune{'x', 'א', '中', 'ᄀ', 'ᅡ', 'ᆨ', '가', '각', '🇦', '😀', 'क', '\n'}
 	for r := rune(0); r <= unicode.MaxRune; r++ {
 		if !standalone(r) {
 			continue
@@ -264,25 +318,52 @@ func TestStandaloneRunesNeverJoin(t *testing.T) {
 
 // A rune with a joining Grapheme_Cluster_Break is never standalone.
 func TestJoiningRunesAreNotStandalone(t *testing.T) {
-	for _, r := range []rune{'́', 'ִ', '‍', 'ः', 'ำ', '؀', 'ൎ', 'ᄀ', '가', '🇦', '\U0001f3fb', 'ﾞ', '\r', '\n'} {
+	for _, r := range []rune{
+		'́', 'ִ', '‍', 'ः', 'ำ', '؀', 'ൎ', 'ᄀ', '가', '🇦', '\U0001f3fb', 'ﾞ', '\r', '\n',
+		'\u094D', '\u1CF5', '\U000113D1', '\U00011A3A', '\U00016D63', '\U00016D6A',
+	} {
 		if standalone(r) {
 			t.Errorf("%U is standalone", r)
 		}
 	}
 }
 
-// A caret step on a long line of CJK or unpointed Hebrew, which holds
-// no ASCII pair, segments a bounded number of runes, and lands where
-// the whole-line segmentation does.
+// Every rune of joinNeighbours joins a neighbour, so none is kept from
+// the standalone runes for nothing.
+func TestJoinNeighboursJoin(t *testing.T) {
+	before, after := []rune{'x', 'ᄀ', '🇦'}, []rune{'x', 'क', '🇦'}
+	check := func(r rune) {
+		if !slices.ContainsFunc(before, func(a rune) bool { return joins(a, r) }) &&
+			!slices.ContainsFunc(after, func(b rune) bool { return joins(r, b) }) {
+			t.Errorf("%U joins no neighbour", r)
+		}
+	}
+	for _, rng := range joinNeighbours.R16 {
+		for r := rune(rng.Lo); r <= rune(rng.Hi); r += rune(rng.Stride) {
+			check(r)
+		}
+	}
+	for _, rng := range joinNeighbours.R32 {
+		for r := rune(rng.Lo); r <= rune(rng.Hi); r += rune(rng.Stride) {
+			check(r)
+		}
+	}
+}
+
+// A caret step on a long line of CJK, unpointed Hebrew or Devanagari,
+// which holds no ASCII pair, segments a bounded number of runes, and
+// lands where the whole-line segmentation does.
 func TestClusterRunIsLocalOnNonASCIIProse(t *testing.T) {
-	for _, unit := range []string{"中文字", "שלום עולם ", "日本語のテキスト。"} {
-		rs := []rune(strings.Repeat(unit, 500000/utf8.RuneCountInString(unit)))
+	for _, unit := range []string{"中文字", "שלום עולם ", "日本語のテキスト。", "क्षत्रिय देवनागरी "} {
+		n := utf8.RuneCountInString(unit)
+		rs := []rune(strings.Repeat(unit, 500000/n))
 		at := len(rs) / 2
 		if _, _, scanned := clusterRun(rs, at); scanned > clusterBuf {
 			t.Errorf("a step in %q prose segmented %d runes, want at most %d", unit, scanned, clusterBuf)
 		}
-		starts := ClusterStarts(rs[:1000])
-		for i := range 1000 {
+		head := rs[:1000/n*n]
+		starts := ClusterStarts(head)
+		for i := range head {
 			k := clusterIndex(starts, i)
 			if start, end := ClusterRun(rs, i); start != starts[k] || end != starts[k+1] {
 				t.Errorf("ClusterRun(%q prose, %d) = [%d, %d), want [%d, %d)", unit, i, start, end, starts[k], starts[k+1])

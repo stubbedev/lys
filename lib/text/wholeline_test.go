@@ -100,7 +100,8 @@ func wholeVisualOrder(rs []rune, runs []Run) []int {
 }
 
 func wholeOrderAt(rs []rune, order []int, at int) int {
-	return slices.Index(order, SnapCluster(rs, min(max(at, 0), len(rs))))
+	starts := ClusterStarts(rs)
+	return slices.Index(order, starts[clusterIndex(starts, min(max(at, 0), len(rs)))])
 }
 
 func wholeVisualStep(rs []rune, runs []Run, at, delta int) (int, bool) {
@@ -156,6 +157,7 @@ func mixedLines() []string {
 		"中文" + familyEmoji + "字" + flagEmoji + "🇺🇸🇫中\u200d文" + tonedEmoji + "語",
 		"שָׁלוֹם עוֹלָם、ก้ำไทยกำ\u06dd١٢\u0600٣क्षत्रिय한국어각각",
 		"\r\n中\r文\n\r\r\n字",
+		"ab\U000113D1cd \U00016D63\U00016D67 ef\u1CF5\u0915 " + flagEmoji + "\u0915\u094D\u0937 \U0001F600\u0915",
 	}
 }
 
