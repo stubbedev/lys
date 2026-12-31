@@ -185,6 +185,7 @@ archive version arch=arch() dist="dist":
         resources/dev.stubbe.lys.vpn-sso-callback.desktop \
         resources/dev.stubbe.lys.launcher-link.desktop \
         resources/dev.stubbe.lys.link.desktop \
+        resources/dev.stubbe.lys.markup.desktop \
         resources/lys-shell.portal \
         resources/lys-shell-lys-wm.portal \
         resources/org.freedesktop.impl.portal.desktop.lys.service \

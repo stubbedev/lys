@@ -68,6 +68,8 @@ in
       # Handler for lys: links from programs that ask for one by the scheme
       # alone: each goes on to the app of its kind.
       install -Dm0644 shell/resources/dev.stubbe.lys.link.desktop -t $out/share/applications
+      # Gives the window that draws on a screenshot its name and icon.
+      install -Dm0644 shell/resources/dev.stubbe.lys.markup.desktop -t $out/share/applications
       go tool install-icons $out/share/icons/hicolor/scalable/actions
       # Reference copy of the systemd user unit; the modules define their own.
       install -Dm0644 shell/resources/lys-shell.service shell/resources/session-component.conf -t $out/share/lys-shell

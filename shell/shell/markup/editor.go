@@ -19,7 +19,7 @@ var sizes = []int{2, 4, 8}
 const (
 	editorW     = 1000
 	editorH     = 700
-	editorAppID = "lys-shell-markup"
+	editorAppID = "dev.stubbe.lys.markup"
 	swatchPx    = 18
 	canvasPad   = 16
 	ghostAlpha  = 0.5

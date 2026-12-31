@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Markup
+Comment=Draws on a screenshot
+Exec=lysctl capture screen
+Icon=applets-screenshooter
+Terminal=false
+NoDisplay=true
+StartupNotify=false
+StartupWMClass=dev.stubbe.lys.markup
+Categories=Utility;Graphics;
