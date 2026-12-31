@@ -124,3 +124,44 @@ func Watch(ctx context.Context, s Watching, after Cursor, fresh func(Activity) e
 		after = Cursor{}
 	}
 }
+
+// TickFor is Watch from the start on, which ticks when what goes on begins to be
+// followed, or is anew, and for what matters of the events then.
+func TickFor(ctx context.Context, s Watching, tick func(), matters func(What) bool) error {
+	return Watch(ctx, s, Cursor{}, func(Activity) error {
+		tick()
+		return nil
+	}, func(e Event) error {
+		if matters(e.What) {
+			tick()
+		}
+		return nil
+	})
+}
+
+// Ticks is follow as a feed of the ticks it calls for, of which one is pending at
+// most. It closes when follow returns; stop ends it, and tells why it had ended
+// by itself.
+func Ticks(ctx context.Context, follow func(ctx context.Context, tick func()) error) (ticks <-chan struct{}, stop func() error) {
+	ctx, cancel := context.WithCancel(ctx)
+	feed, ended := make(chan struct{}, 1), make(chan struct{})
+	var why error
+	go func() {
+		defer close(ended)
+		defer close(feed)
+		err := follow(ctx, func() {
+			select {
+			case feed <- struct{}{}:
+			default:
+			}
+		})
+		if ctx.Err() == nil {
+			why = err
+		}
+	}()
+	return feed, func() error {
+		cancel()
+		<-ended
+		return why
+	}
+}

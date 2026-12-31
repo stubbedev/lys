@@ -3953,6 +3953,7 @@
       "agents/agentsock",
       "ctl/locale",
       "ctl/op",
+      "ctl/ops/internal/distinct",
       "ctl/ops/internal/named",
       "desktop/config",
       "lib/xdg"
@@ -3961,6 +3962,7 @@
       "context",
       "crypto/rand",
       "errors",
+      "io",
       "iter",
       "os",
       "os/signal",

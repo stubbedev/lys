@@ -81,3 +81,44 @@ func TestWhatGoesOnIsWatchedOverLostConnectionsAndLostEvents(t *testing.T) {
 		t.Errorf("%d snapshots, and it is at %+v, want %+v", r.snapshots, got, want)
 	}
 }
+
+func TestOnlyWhatMattersTicksUntilTheServiceIsLost(t *testing.T) {
+	r := &record{events: turnEvents(), each: len(turnEvents())}
+	ended := 0
+	for _, e := range r.events {
+		if _, ok := e.What.(TurnEnded); ok {
+			ended++
+		}
+	}
+	ticks := 0
+	err := TickFor(t.Context(), r, func() { ticks++ }, func(w What) bool { _, ok := w.(TurnEnded); return ok })
+	if !errors.Is(err, errLost) || ended == 0 || ticks != 1+ended {
+		t.Errorf("%d ticks for %d ends, then %v", ticks, ended, err)
+	}
+}
+
+func TestTicksWaitOneAtATimeAndSayWhyTheyEnded(t *testing.T) {
+	ticks, stop := Ticks(t.Context(), func(_ context.Context, tick func()) error {
+		for range 3 {
+			tick()
+		}
+		return errLost
+	})
+	heard := 0
+	for range ticks {
+		heard++
+	}
+	if heard == 0 || heard > 3 {
+		t.Errorf("heard %d ticks", heard)
+	}
+	if err := stop(); !errors.Is(err, errLost) {
+		t.Errorf("stop: %v", err)
+	}
+	_, stop = Ticks(t.Context(), func(ctx context.Context, _ func()) error {
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	if err := stop(); err != nil {
+		t.Errorf("stopped by its reader: %v", err)
+	}
+}

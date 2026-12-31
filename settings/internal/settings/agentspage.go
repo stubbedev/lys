@@ -48,38 +48,25 @@ func (c agentsConnection) Changes(ctx context.Context) (<-chan struct{}, func() 
 // followTrust ticks when what the user trusts or always allows may have changed,
 // first once the agents are followed, until stop.
 func followTrust(ctx context.Context, agents agentsapi.Watching) (<-chan struct{}, func() error) {
-	ctx, cancel := context.WithCancel(ctx)
-	ticks := make(chan struct{}, 1)
-	tick := func() {
-		select {
-		case ticks <- struct{}{}:
-		default:
-		}
-	}
-	go func() {
-		defer close(ticks)
+	return agentsapi.Ticks(ctx, func(ctx context.Context, tick func()) error {
 		for lost := 0; ; lost++ {
-			err := agentsapi.Watch(ctx, agents, agentsapi.Cursor{}, func(agentsapi.Activity) error {
+			err := agentsapi.TickFor(ctx, agents, func() {
 				lost = 0
 				tick()
-				return nil
-			}, func(e agentsapi.Event) error {
-				if _, ok := e.What.(agentsapi.WorkspaceChanged); ok {
-					tick()
-				}
-				return nil
+			}, func(w agentsapi.What) bool {
+				_, ok := w.(agentsapi.WorkspaceChanged)
+				return ok
 			})
 			if ctx.Err() == nil && lost == 0 {
 				log.Printf("settings: follow the agents: %v", err)
 			}
 			select {
 			case <-ctx.Done():
-				return
+				return ctx.Err()
 			case <-time.After(agentsRetry.Delay(lost)):
 			}
 		}
-	}()
-	return ticks, func() error { cancel(); return nil }
+	})
 }
 
 // Close implements agentsControl. No connection outlives its request.

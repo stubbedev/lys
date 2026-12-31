@@ -71,3 +71,6 @@ agent-restore = Récupérer une session supprimée
 ## models
 agent-models = Lister les modèles qu’une session peut utiliser
 agent-models-help = Le coût d’un modèle est donné pour un million de jetons, en dollars américains.
+
+## watch
+agent-watch = Afficher les sessions, maintenant et quand elles changent

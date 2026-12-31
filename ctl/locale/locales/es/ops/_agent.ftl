@@ -71,3 +71,6 @@ agent-restore = Recuperar una sesión eliminada
 ## models
 agent-models = Listar los modelos que puede usar una sesión
 agent-models-help = Lo que cuesta un modelo es por un millón de tokens, en dólares estadounidenses.
+
+## watch
+agent-watch = Mostrar las sesiones, ahora y cuando cambien

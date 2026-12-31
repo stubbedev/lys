@@ -55,6 +55,7 @@ set -g focus-events on
 
 ```sh
 lysctl agent list --project . -n 5   # the last changed first
+lysctl agent watch                   # the list again whenever it changes
 lysctl agent show 3kq                # the beginning of an id is enough
 lysctl agent rename 3kq "Green build"
 lysctl agent stop 3kq                # what it is doing, and what waits

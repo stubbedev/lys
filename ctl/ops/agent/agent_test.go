@@ -2,8 +2,11 @@ package agent
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,17 +27,49 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
 
 type fake struct {
+	mu      sync.Mutex
 	all     []agentsapi.Session
 	said    []agentsapi.Message
 	deleted []agentsapi.SessionID
 	did     []string
+	// happens is what goes on while the sessions are followed, before each of
+	// which then runs, until lost.
+	happens []agentsapi.What
+	then    func(happened int)
+	lost    error
+}
+
+func (f *fake) Activity(context.Context, agentsapi.None) (agentsapi.Activity, error) {
+	return agentsapi.Activity{Cursor: agentsapi.Cursor{Life: "l"}}, nil
+}
+
+func (f *fake) Follow(ctx context.Context, _ agentsapi.Follow, deliver func(agentsapi.Event) error) error {
+	for i, what := range f.happens {
+		f.then(i)
+		if err := deliver(agentsapi.Event{Session: "abc", What: what}); err != nil {
+			return err
+		}
+	}
+	if f.lost != nil {
+		return f.lost
+	}
+	<-ctx.Done()
+	return ctx.Err()
 }
 
 func (f *fake) Workspaces(context.Context, agentsapi.None) ([]agentsapi.Workspace, error) {
 	return []agentsapi.Workspace{{ID: "w1", Root: "/work/shop"}, {ID: "w2", Root: "/work/site"}}, nil
 }
 
+func (f *fake) change(to func([]agentsapi.Session) []agentsapi.Session) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.all = to(f.all)
+}
+
 func (f *fake) Sessions(_ context.Context, req agentsapi.ListSessions) ([]agentsapi.Session, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	var out []agentsapi.Session
 	past := req.After == ""
 	for _, s := range f.all {
@@ -214,5 +249,56 @@ func TestEveryPageIsRead(t *testing.T) {
 	}
 	if all, err := messages(t.Context(), f, "x"); err != nil || len(all) != len(f.said) || all[0].ID != 1 {
 		t.Errorf("%d of %d messages, %v", len(all), len(f.said), err)
+	}
+}
+
+func TestSessionsAreWatchedUntilTheUserHasEnough(t *testing.T) {
+	ctx, enough := context.WithCancel(t.Context())
+	defer enough()
+	f := filled()
+	seen := make(chan struct{})
+	f.happens = []agentsapi.What{agentsapi.TurnEnded{}, agentsapi.SessionChanged{}, agentsapi.SessionChanged{}, agentsapi.SessionDeleted{}}
+	f.then = func(happened int) {
+		switch happened {
+		case 1:
+			<-seen
+			f.change(func(all []agentsapi.Session) []agentsapi.Session { all[0].Title = "Green again"; return all })
+		case 3:
+			<-seen
+			f.change(func(all []agentsapi.Session) []agentsapi.Session { return all[1:] })
+		}
+	}
+	var got []string
+	for r, err := range watch(clitest.Service[sessions](f)).Call().Watch(ctx) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		var titles []string
+		for _, s := range r.Data.([]Session) {
+			titles = append(titles, s.Title+" in "+s.Project)
+		}
+		got = append(got, strings.Join(titles, ", "))
+		if len(got) == 3 {
+			enough()
+			continue
+		}
+		seen <- struct{}{}
+	}
+	const other = "A new page in /work/site"
+	if want := []string{"Mend the build in /work/shop, " + other, "Green again in /work/shop, " + other, other}; !slices.Equal(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
+func TestAWatchSaysThatTheServiceWentAway(t *testing.T) {
+	f := filled()
+	f.all = f.all[:1]
+	f.lost = fmt.Errorf("follow: the service closed the connection: %w", io.ErrUnexpectedEOF)
+	on := clitest.Service[sessions](f)
+	on.Kind = kindOf
+	got := clitest.Console{}.Run(noun(on, clitest.Service[asker](nil)), "agent", "watch")
+	want := clitest.Outcome{Status: int(op.NotRunning), Out: "abc\tMend the build\t/work/shop\tp/large\t2026-03-04 12:30\t$0.00\n", Err: "lysctl agent watch: the fake service is not running (a test provides it)\n"}
+	if got != want {
+		t.Errorf("got %+v\nwant %+v", got, want)
 	}
 }

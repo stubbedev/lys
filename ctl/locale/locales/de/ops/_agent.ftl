@@ -71,3 +71,6 @@ agent-restore = Eine gelöschte Sitzung zurückholen
 ## models
 agent-models = Die Modelle auflisten, die eine Sitzung nutzen kann
 agent-models-help = Was ein Modell kostet, gilt für eine Million Token, in US-Dollar.
+
+## watch
+agent-watch = Die Sitzungen ausgeben, jetzt und wenn sie sich ändern

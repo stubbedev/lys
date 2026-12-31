@@ -71,3 +71,6 @@ agent-restore = Een verwijderde sessie terughalen
 ## models
 agent-models = De modellen tonen die een sessie kan gebruiken
 agent-models-help = Wat een model kost, is voor een miljoen tokens, in Amerikaanse dollars.
+
+## watch
+agent-watch = De sessies tonen, nu en wanneer ze veranderen

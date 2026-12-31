@@ -9,11 +9,12 @@ import (
 )
 
 // Changes ticks whenever a service may tell something else than before, until
-// stop is called or the context it was made with ends.
+// stop is called or the context it was made with ends. Where the ticks end by
+// themselves, stop tells why.
 type Changes func(context.Context) (ticks <-chan struct{}, stop func() error, err error)
 
 // Read is what read tells, now and whenever it is something else after a tick
-// of changes, until ctx ends.
+// of changes, until ctx ends. The service that is lost before is a failure.
 func Read[T any](ctx context.Context, changes Changes, read func(context.Context) (T, error)) iter.Seq2[T, error] {
 	return Of(eachTick(ctx, changes, read), func(told T) T { return told })
 }
@@ -33,6 +34,10 @@ func eachTick[T any](ctx context.Context, changes Changes, read func(context.Con
 				return
 			}
 			if _, more := <-ticks; !more {
+				if err := stop(); err != nil && ctx.Err() == nil {
+					var none T
+					yield(none, err)
+				}
 				return
 			}
 		}

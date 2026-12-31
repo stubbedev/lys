@@ -80,6 +80,39 @@ func TestReadTellsAgainAfterATickThatChangedSomething(t *testing.T) {
 	}
 }
 
+func TestReadTellsOfAServiceThatIsLost(t *testing.T) {
+	lost := errors.New("lost")
+	for name, tc := range map[string]struct {
+		ended bool
+		why   error
+		want  []error
+	}{
+		"lost":              {why: lost, want: []error{nil, lost}},
+		"ended by the user": {ended: true, why: lost, want: []error{nil}},
+		"ended quietly":     {want: []error{nil}},
+	} {
+		ctx, cancel := context.WithCancel(t.Context())
+		ticks := make(chan struct{})
+		changes := func(context.Context) (<-chan struct{}, func() error, error) {
+			return ticks, func() error { return tc.why }, nil
+		}
+		var got []error
+		for _, err := range Read(ctx, changes, func(context.Context) (int, error) { return 0, nil }) {
+			if len(got) == 0 {
+				if tc.ended {
+					cancel()
+				}
+				close(ticks)
+			}
+			got = append(got, err)
+		}
+		cancel()
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
 func TestReadEndsWithAFailure(t *testing.T) {
 	lost := errors.New("lost")
 	works := func(context.Context) (<-chan struct{}, func() error, error) {

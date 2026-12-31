@@ -71,3 +71,6 @@ agent-restore = Bring a deleted session back
 ## models
 agent-models = List the models that a session may use
 agent-models-help = What a model costs is for a million tokens, in US dollars.
+
+## watch
+agent-watch = Print the sessions, now and when they change

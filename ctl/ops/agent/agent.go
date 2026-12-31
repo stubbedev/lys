@@ -4,6 +4,7 @@ package agent
 
 import (
 	"context"
+	"iter"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,7 +26,7 @@ func noun(on op.Service[sessions], asking op.Service[asker]) op.Noun {
 	return op.Noun{
 		Name: "agent", Area: op.Apps, Summary: locale.Key("agent-summary"),
 		Declare: func() []op.Operation {
-			return []op.Operation{run(on, asking), list(on), show(on), rename(on), stop(on), remove(on), restore(on), models(on)}
+			return []op.Operation{run(on, asking), list(on), show(on), rename(on), stop(on), remove(on), restore(on), models(on), watch(on)}
 		},
 	}
 }
@@ -138,14 +139,32 @@ func list(on op.Service[sessions]) op.Operation {
 				}
 				in = projects[i].ID
 			}
-			all, err := read(ctx, s, in, p.Limit)
-			out := make([]Session, len(all))
-			for i, one := range all {
-				out[i] = describe(one, projects)
-			}
-			return out, err
+			return listed(ctx, s, projects, in, p.Limit)
 		},
-		View: sessionFields().Table(locale.Key("agent-empty"), nil),
+		View: sessionTable(),
+	})
+}
+
+func sessionTable() func([]Session) op.Document {
+	return sessionFields().Table(locale.Key("agent-empty"), nil)
+}
+
+// listed is what read lists, in their projects.
+func listed(ctx context.Context, on sessions, projects []agentsapi.Workspace, in agentsapi.WorkspaceID, most int) ([]Session, error) {
+	all, err := read(ctx, on, in, most)
+	out := make([]Session, len(all))
+	for i, one := range all {
+		out[i] = describe(one, projects)
+	}
+	return out, err
+}
+
+func watch(on op.Service[sessions]) op.Operation {
+	return op.Watch(on, op.WatchSpec[sessions, op.None, []Session]{
+		Verb:    "watch",
+		Summary: locale.Key("agent-watch"),
+		Run:     func(ctx context.Context, s sessions, _ op.None) iter.Seq2[[]Session, error] { return follow(ctx, s) },
+		View:    sessionTable(),
 	})
 }
 

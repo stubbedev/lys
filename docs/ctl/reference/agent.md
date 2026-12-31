@@ -252,4 +252,24 @@ With `--json` it prints an array of objects:
 | `[].input` | number or null, left out when empty |
 | `[].output` | number or null, left out when empty |
 
+## watch
+
+Print the sessions, now and when they change. It changes nothing.
+
+```sh
+lysctl agent watch [OPTION]...
+```
+
+With `--json` it prints for each value, on a line of its own, an array of objects:
+
+| JSON | Holds |
+| --- | --- |
+| `[].id` | string |
+| `[].title` | string |
+| `[].project` | string |
+| `[].model` | string |
+| `[].updated` | string |
+| `[].tokens` | integer |
+| `[].cost` | number or null, left out when empty |
+
 </div>

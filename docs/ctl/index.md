@@ -129,6 +129,7 @@ lysctl mail send sam@example.org --subject "The report" --text "Here it is." --a
 lysctl calendar next
 lysctl calendar create lunch with Ana friday 12:30 at Noma
 lysctl todo create buy milk monday
+lysctl todo edit "buy milk" tuesday
 lysctl contact search ada
 lysctl note create "# Groceries"
 lysctl note search flour
@@ -144,6 +145,7 @@ More: [`mail`](/ctl/reference/mail), [`calendar`](/ctl/reference/calendar), [`to
 ```sh
 lysctl agent run "Why does the build fail?"
 lysctl agent list --project ~/work/shop
+lysctl agent watch                      # the list again whenever it changes
 lysctl agent show 3kq                   # the beginning of an id is enough
 lysctl agent models
 ```
