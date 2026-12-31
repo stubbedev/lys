@@ -1483,12 +1483,14 @@ func TestHeadlessSixthPassTypedListSurfaceAndOpenButton(t *testing.T) {
 	}
 
 	// Escape answers the dialog with cancel, closing it, and the modal
-	// block lifts with it: the typed list click that follows must land.
+	// block lifts with it: the typed list click that follows must land, on
+	// the row below the selected one, which the sort left in its place.
 	if err := in.Tap(evdev.KeyEsc); err != nil {
 		t.Fatalf("escape: %v", err)
 	}
 	tx, ty = at("typedlist")
-	if err := clickUntil(w, in, "demo", tx, ty, evdev.BTNLeft, "typed select item-"); err != nil {
+	const rowHeight = 22
+	if err := clickUntil(w, in, "demo", tx, ty+rowHeight, evdev.BTNLeft, "typed select item-"); err != nil {
 		t.Errorf("the parent never took input again after the dialog closed: %v", err)
 	}
 }
