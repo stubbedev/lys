@@ -197,7 +197,8 @@ func Refresh(token string) url.Values {
 	return url.Values{"grant_type": {"refresh_token"}, "refresh_token": {token}}
 }
 
-// Client is what a program is known as where its users sign in.
+// Client is what a program is known as where its users sign in, the zero one for
+// a request that tells so itself.
 type Client struct {
 	ID     string
 	Secret string
@@ -241,7 +242,7 @@ func Request(ctx context.Context, hc *http.Client, endpoint string, c Client, fo
 	case c.Secret != "":
 		form.Set("client_secret", c.Secret)
 		fallthrough
-	default:
+	case c.ID != "":
 		form.Set("client_id", c.ID)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
