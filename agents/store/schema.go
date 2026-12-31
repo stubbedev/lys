@@ -241,4 +241,5 @@ var migrations = []sqlitedb.Migration{
 		FROM messages m JOIN parts p ON p.message = m.id
 		WHERE m.kind = 'results' AND p.part ->> '$.value.detail.path' <> '' AND coalesce(p.part ->> '$.value.detail.added', p.part ->> '$.value.detail.removed') IS NOT NULL;
 	`},
+	{Schema: `ALTER TABLE sessions ADD COLUMN off TEXT;`},
 }

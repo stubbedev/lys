@@ -332,6 +332,7 @@ type liveOutput struct {
 
 func (t *turn) liveOutput(id agentsapi.CallID) *liveOutput {
 	o := &liveOutput{}
+	o.after = flushAfter
 	o.flush = func() {
 		text := o.pending.String()
 		if text == "" {

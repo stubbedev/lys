@@ -71,6 +71,8 @@ type live struct {
 	// led is, for an agent, that its parent waits for the turns there are, so
 	// that another may join them.
 	led bool
+	// off are the servers that the user switched off for it.
+	off []string
 
 	// allowing has room for the one that asks the user about the hooks of
 	// the project, here or in a session below, and refused are the digests of
@@ -90,6 +92,9 @@ type live struct {
 	// exchanges are those of the messages in the queue, by their order.
 	exchange  *exchange
 	exchanges map[int64]*exchange
+
+	// servers gathers that a server changed.
+	servers gathered
 
 	// ageing is of the turn that runs.
 	ageing ageing
@@ -139,8 +144,9 @@ func (s *Service) held(ctx context.Context, id agentsapi.SessionID) (*live, erro
 	l := &live{
 		s: s, id: id, workspace: workspace, unattended: stored.Unattended, topic: newTopic(s.deps.NewID()), asked: s.deps.Now(),
 		setup: stored.Setup, waiting: map[agentsapi.AskID]waiting{}, consented: map[string]string{}, exchanges: map[int64]*exchange{}, queue: queue, allowing: make(chan struct{}, 1),
-		parent: parent, role: stored.Role, crew: newCrew(), helpers: map[agentsapi.SessionID]*helper{},
+		parent: parent, role: stored.Role, crew: newCrew(), helpers: map[agentsapi.SessionID]*helper{}, off: stored.Off,
 	}
+	l.servers = gathered{after: serversAfter, flush: func() { l.tell(agentsapi.ServersChanged{}) }}
 	l.trusted.Store(workspace.Trusted)
 	l.view = agentsapi.View{Cursor: l.topic.cursor(), Session: stored.Session, Messages: told(page), Earlier: more, Queue: l.waits()}
 	if len(queue) > 0 {
@@ -810,7 +816,7 @@ func (l *live) equipped(ctx context.Context) (tool.Set, error) {
 	l.mu.Unlock()
 	if tools == nil {
 		place := tool.Place{
-			Session: l.id, Root: l.root(), Workspace: l.workspace.Root, Scratch: l.scratch(), Environ: l.s.environOf(l.workspace.ID), Trusted: l.trusted.Load, Consents: consents{l}, Wrote: l.wrote, Host: l,
+			Session: l.id, Root: l.root(), Workspace: l.workspace.Root, Scratch: l.scratch(), Environ: l.s.environOf(l.workspace.ID), Trusted: l.trusted.Load, Off: l.isOff, Consents: consents{l}, Wrote: l.wrote, Host: l,
 		}
 		if l.depth() < maxDepth {
 			place.Agents = team{l}

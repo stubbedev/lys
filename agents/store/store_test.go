@@ -652,6 +652,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		"session add":           {sessionAddSQL, []any{"x", "w1", "", "t", 1, 0, "{}", nil}, nil},
 		"session set":           {sessionSetSQL, []any{"t", 1, "{}", "s1"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id=?)"}},
 		"setup set":             {setupSetSQL, []any{"{}", "s1"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id=?)"}},
+		"off set":               {offSetSQL, []any{`["a"]`, "s1"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id=?)"}},
 		"session":               {sessionSQL, []any{"s1"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id=?)"}},
 		"by prefix":             {sessionsByPrefixSQL, []any{"s1", "s2"}, []string{"SEARCH sessions USING INDEX sessions_by_id (id>? AND id<?)"}},
 		"sessions":              {sessionsSQL, []any{9, 9, 10}, []string{"SEARCH sessions USING INDEX sessions_by_updated (updated<?)"}},

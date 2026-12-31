@@ -104,6 +104,9 @@ type Host interface {
 	SetTodos(ctx context.Context, todos []agentsapi.Todo) error
 	// JobChanged tells of a background job that began or ended.
 	JobChanged(job agentsapi.Job)
+	// ServersChanged is that a server that the tools started stands otherwise,
+	// offers something else or finds other problems.
+	ServersChanged()
 	// Note tells the model something once, before its next answer.
 	Note(text string)
 	// Blind reports a model that reads no pictures.
@@ -124,6 +127,8 @@ type Place struct {
 	Environ []string
 	// Trusted reports whether what the project configures may run.
 	Trusted func() bool
+	// Off reports a language server or MCP server that the user switched off.
+	Off func(name string) bool
 	// Consents are what of the project the user let start.
 	Consents Consents
 	// Wrote hears of each file a tool wrote, with the checkpoint.Digest of
@@ -182,7 +187,10 @@ type Set struct {
 	Tools   []Tool
 	Jobs    []Jobs
 	Prompts []Prompts
-	Closers []io.Closer
+	// Languages and Contexts are the servers that the tools use.
+	Languages []LanguageServers
+	Contexts  []ContextServers
+	Closers   []io.Closer
 	// Wrote are told of each file that a tool of the session wrote.
 	Wrote []func(path string)
 }
@@ -264,6 +272,8 @@ func Join(kits ...Kit) Kit {
 			all.Tools = append(all.Tools, set.Tools...)
 			all.Jobs = append(all.Jobs, set.Jobs...)
 			all.Prompts = append(all.Prompts, set.Prompts...)
+			all.Languages = append(all.Languages, set.Languages...)
+			all.Contexts = append(all.Contexts, set.Contexts...)
 			all.Closers = append(all.Closers, set.Closers...)
 			all.Wrote = append(all.Wrote, set.Wrote...)
 		}

@@ -17,8 +17,9 @@ import (
 // is stored and told of.
 const flushAfter = 33 * time.Millisecond
 
-// gathered calls flush once a while after something came, however much came.
+// gathered calls flush some time after something came, however much came.
 type gathered struct {
+	after time.Duration
 	mu    sync.Mutex
 	timer *time.Timer
 	flush func()
@@ -28,7 +29,7 @@ type gathered struct {
 // flush will.
 func (g *gathered) came() {
 	if g.timer == nil {
-		g.timer = time.AfterFunc(flushAfter, func() {
+		g.timer = time.AfterFunc(g.after, func() {
 			g.mu.Lock()
 			defer g.mu.Unlock()
 			if g.timer != nil {
@@ -64,7 +65,7 @@ var _ model.Sink = (*stream)(nil)
 
 func (t *turn) stream(ref agentsapi.ModelRef) *stream {
 	s := &stream{t: t, model: ref}
-	s.flush = s.write
+	s.after, s.flush = flushAfter, s.write
 	return s
 }
 

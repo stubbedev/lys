@@ -80,6 +80,7 @@ func (s *Service) TrustWorkspace(ctx context.Context, req agentsapi.TrustWorkspa
 		if err := l.unmake(); err != nil {
 			s.deps.Logf("agents: session %s: end its tools: %v", l.id, err)
 		}
+		l.ServersChanged()
 	}
 	s.tellOf(w)
 	return w, nil

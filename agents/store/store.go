@@ -76,6 +76,8 @@ type Session struct {
 	// Role is what an agent that another session started is there for, nil for
 	// a session of the user.
 	Role *library.Role
+	// Off are the servers that the user switched off for it.
+	Off []string
 }
 
 // Message is a message with what its model needs of it.
@@ -277,7 +279,8 @@ const (
 	sessionAddSQL = `INSERT INTO sessions (id, workspace, parent, title, updated, unattended, session, role) VALUES (?, ?, nullif(?, ''), ?, ?, ?, ?, ?)`
 	sessionSetSQL = `UPDATE sessions SET title = ?, updated = ?, session = ? WHERE id = ?`
 	setupSetSQL   = `UPDATE sessions SET setup = ? WHERE id = ?`
-	sessionSQL    = `SELECT session, unattended, setup, role FROM sessions WHERE id = ? AND deleted IS NULL`
+	offSetSQL     = `UPDATE sessions SET off = ? WHERE id = ?`
+	sessionSQL    = `SELECT session, unattended, setup, role, off FROM sessions WHERE id = ? AND deleted IS NULL`
 
 	sessionsByPrefixSQL = `SELECT session FROM sessions WHERE id >= ? AND id < ? AND deleted IS NULL ORDER BY id LIMIT 2`
 
@@ -345,6 +348,18 @@ func (s *Store) SetSetup(ctx context.Context, id agentsapi.SessionID, setup *Set
 	return nil
 }
 
+// SetOff stores which servers the user switched off for a session.
+func (s *Store) SetOff(ctx context.Context, id agentsapi.SessionID, names []string) error {
+	text, err := optional(names, len(names) > 0)
+	if err == nil {
+		_, err = s.db.Write.ExecContext(ctx, offSetSQL, text, id)
+	}
+	if err != nil {
+		return fmt.Errorf("store the servers that are off for the session %s: %w", id, err)
+	}
+	return nil
+}
+
 func scanSession(row scanner) (agentsapi.Session, error) {
 	var session agentsapi.Session
 	var text []byte
@@ -358,8 +373,8 @@ func scanSession(row scanner) (agentsapi.Session, error) {
 func (s *Store) Session(ctx context.Context, id agentsapi.SessionID) (Session, error) {
 	var out Session
 	var text []byte
-	var setup, role sql.NullString
-	if err := s.db.Read.QueryRowContext(ctx, sessionSQL, id).Scan(&text, &out.Unattended, &setup, &role); err != nil {
+	var setup, role, off sql.NullString
+	if err := s.db.Read.QueryRowContext(ctx, sessionSQL, id).Scan(&text, &out.Unattended, &setup, &role, &off); err != nil {
 		return Session{}, notFound(err, "there is no session %q", id)
 	}
 	if err := json.Unmarshal(text, &out.Session); err != nil {
@@ -371,6 +386,13 @@ func (s *Store) Session(ctx context.Context, id agentsapi.SessionID) (Session, e
 	}
 	if out.Role, err = fromOptional[library.Role](role); err != nil {
 		return Session{}, fmt.Errorf("read what the session %s is for: %w", id, err)
+	}
+	names, err := fromOptional[[]string](off)
+	if err != nil {
+		return Session{}, fmt.Errorf("read the servers that are off for the session %s: %w", id, err)
+	}
+	if names != nil {
+		out.Off = *names
 	}
 	return out, nil
 }
