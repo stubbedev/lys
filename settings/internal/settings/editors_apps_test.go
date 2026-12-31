@@ -169,6 +169,46 @@ func TestADockStripFollowsAnOutsideChange(t *testing.T) {
 	}
 }
 
+// Apps in another order keep their chips where they hang; one that comes is made
+// alone.
+func TestAnAppStripMovesTheAppsItHolds(t *testing.T) {
+	dockAppsFixture(t)
+	k := testKit(t, "dock:\n  pinned: [firefox, org.gnome.Nautilus, org.gnome.Calculator]\n")
+	c := dockPinnedStrip(t, k)
+	layOutStrip(c)
+	parts := func() map[widget.Widget]bool {
+		out := map[widget.Widget]bool{}
+		treetest.Walk(c.chips, func(w widget.Widget) { out[w] = true })
+		return out
+	}
+	held := parts()
+	for _, step := range []struct {
+		pinned []any
+		names  []string
+		stays  bool
+	}{
+		{[]any{"org.gnome.Calculator", "firefox", "org.gnome.Nautilus"}, []string{"Calculator", "Firefox", "Fichiers"}, true},
+		{[]any{"gone-app", "org.gnome.Calculator", "firefox", "org.gnome.Nautilus"}, []string{"gone-app", "Calculator", "Firefox", "Fichiers"}, false},
+	} {
+		if err := k.store.set("dock.pinned", step.pinned); err != nil {
+			t.Fatal(err)
+		}
+		c.refresh()
+		if got := texts(c.chips); !slices.Equal(got, step.names) {
+			t.Errorf("the strip shows %q, want %q", got, step.names)
+		}
+		now := parts()
+		for w := range held {
+			if !now[w] {
+				t.Errorf("%v: a %T is made again", step.pinned, w)
+			}
+		}
+		if stays := len(now) == len(held); stays != step.stays {
+			t.Errorf("%v: %d widgets after %d", step.pinned, len(now), len(held))
+		}
+	}
+}
+
 func TestDockPinnedPickerOffersUnpinnedShownAppsFilteredByNameOrID(t *testing.T) {
 	dockAppsFixture(t)
 	k := testKit(t, "dock:\n  pinned: [firefox]\n")

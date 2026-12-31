@@ -247,8 +247,13 @@ func (b *ChipBox) elementName() (Widget, string) { return b, "chipbox" }
 // Append adds c after the chips already there.
 func (b *ChipBox) Append(c *Chip) { b.Insert(b.flow.Len(), c) }
 
-// Insert adds c at index i (clamped).
+// Insert adds c at index i (clamped). A chip that is here already moves
+// there, and one in another box leaves it.
 func (b *ChipBox) Insert(i int, c *Chip) {
+	if c.box == b {
+		b.flow.Move(b.IndexOf(c), i)
+		return
+	}
 	if c.box != nil {
 		c.box.Remove(c)
 	}
@@ -358,11 +363,8 @@ func (b *ChipBox) Drop(_ string, data []byte, p Point) {
 		if from == to {
 			return
 		}
-		b.flow.Move(from, to)
-	} else {
-		src.Remove(c)
-		b.Insert(to, c)
 	}
+	b.Insert(to, c)
 	if b.OnMoved != nil {
 		b.OnMoved(src, from, to)
 	}

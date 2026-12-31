@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -112,6 +113,36 @@ func TestChipBoxReorders(t *testing.T) {
 	}
 	if len(moves) != 1 || moves[0] != [3]int{0, 0, 2} || len(crossed) != 2 || crossed[0] != 0 || crossed[1] != 0 {
 		t.Errorf("moves %v, crossed %v", moves, crossed)
+	}
+}
+
+// A chip inserted where it is already moves with what it hangs in; one of
+// another box leaves that.
+func TestAChipInsertedAgainMoves(t *testing.T) {
+	b, other := newChipBox(t, "a", "b", "c"), newChipBox(t, "x")
+	held := b.flow.Children()
+	for _, c := range []struct {
+		from, to int
+		want     []string
+	}{
+		{2, 0, []string{"c", "a", "b"}},
+		{0, 1, []string{"a", "c", "b"}},
+		{0, 9, []string{"c", "b", "a"}},
+		{1, 1, []string{"c", "b", "a"}},
+	} {
+		b.Insert(c.to, b.ChipAt(c.from))
+		if got := chipTexts(b); !slices.Equal(got, c.want) {
+			t.Fatalf("%d to %d leaves %q, want %q", c.from, c.to, got, c.want)
+		}
+		for _, w := range b.flow.Children() {
+			if !slices.Contains(held, w) {
+				t.Errorf("%d to %d makes a chip's place again", c.from, c.to)
+			}
+		}
+	}
+	b.Insert(1, other.ChipAt(0))
+	if got := chipTexts(b); !slices.Equal(got, []string{"c", "x", "b", "a"}) || other.Len() != 0 {
+		t.Errorf("a chip of another box leaves %q and %d there", got, other.Len())
 	}
 }
 
