@@ -45,7 +45,7 @@ type switcher struct {
 	showAt  time.Duration
 	laidOut bool
 	scratch frame
-	region  [1]image.Rectangle
+	filter  downscaler
 }
 
 func (sw *switcher) selected() *window {
@@ -114,7 +114,7 @@ func (c *Compositor) closeSwitcher() error {
 		return nil
 	}
 	c.switcher, c.modRelease = nil, nil
-	var errs []error
+	errs := []error{sw.filter.drop()}
 	for _, t := range sw.thumbs {
 		if t.target != nil {
 			errs = append(errs, c.releaseTarget(t.target))
@@ -122,7 +122,7 @@ func (c *Compositor) closeSwitcher() error {
 	}
 	c.stateChanged()
 	if c.outputLive(sw.output) {
-		errs = append(errs, c.schedule(sw.output))
+		errs = append(errs, c.sceneOf(sw.output).blurs.forget(nil), c.schedule(sw.output))
 	}
 	return errors.Join(errs...)
 }
@@ -249,15 +249,7 @@ func (c *Compositor) refreshSwitcherThumb(o *output.Output, sw *switcher, t *swi
 	f := &sw.scratch
 	f.ops = f.ops[:0]
 	t.surfaces = c.drawTree(f, o, plainTree(t.w.top.Surface(), c.windowOrigin(t.w)).clipped(c.windowMask(o, t.w), 1), t.surfaces[:0])
-	f.remap(0, deviceRect(o, t.w.rect), image.Rectangle{Max: size})
-	sw.region[0] = image.Rectangle{Max: size}
-	pass, err := c.renderer.Begin(t.target, sw.region[:])
-	if err != nil {
-		return err
-	}
-	pass.Clear(render.Color(0))
-	f.replayFrom(pass, image.Point{}, c.sceneOut(o))
-	if err := pass.End(); err != nil {
+	if err := sw.filter.draw(c, o, t.target, f, deviceRect(o, t.w.rect), render.Color(0)); err != nil {
 		return err
 	}
 	c.jellyGen++
@@ -281,7 +273,9 @@ func (c *Compositor) drawSwitcher(pass *frame, o *output.Output, shown []*surfac
 	}
 	radius := deviceLength(o, overviewRadius)
 	d := overviewCanvas{pass: pass, o: o, p: 1}
-	c.drawOverviewGlass(d, deviceRect(o, strip.Inset(-switcherPad)), deviceLength(o, overviewRadius+switcherPad))
+	if err := c.drawSwitcherPanel(d, deviceRect(o, strip.Inset(-switcherPad)), deviceLength(o, overviewRadius+switcherPad)); err != nil {
+		return shown, err
+	}
 	for _, t := range sw.thumbs {
 		dst := deviceRect(o, t.rect)
 		shown = append(shown, t.surfaces...)
@@ -297,6 +291,15 @@ func (c *Compositor) drawSwitcher(pass *frame, o *output.Output, shown []*surfac
 	c.drawOverviewRing(d, sel.rect, radius)
 	dev := deviceRect(o, sel.rect)
 	return shown, c.drawOverviewLabel(d, overviewLabel{text: sel.w.top.Title(), icon: sel.w.top.Icon()}, dev.Max.Y+o.Scale().ToDevice(overviewLabelGap), dev)
+}
+
+func (c *Compositor) drawSwitcherPanel(d overviewCanvas, r image.Rectangle, radius float32) error {
+	rims := len(d.pass.rims)
+	if c.decor.Blur.Enabled {
+		c.drawBlur(d.pass, d.o, glassDraw{shape: c.sceneOf(d.o).blurs.one(r), extent: r, mask: render.Mask{Keep: render.RoundRect{Rect: r, Radius: radius}}, alpha: d.in(), look: &c.decor.Blur.Look})
+	}
+	c.drawPanel(d, r, radius, c.decor.Blur.panel())
+	return c.drawRims(d.pass, d.o, rims)
 }
 
 func (c *Compositor) switcherKey(keysym uint32) (bool, error) {
@@ -331,7 +334,7 @@ func (c *Compositor) dropSwitcherTargets() error {
 	if c.switcher == nil {
 		return nil
 	}
-	var errs []error
+	errs := []error{c.switcher.filter.drop()}
 	for _, t := range c.switcher.thumbs {
 		errs = append(errs, t.drop(c))
 	}

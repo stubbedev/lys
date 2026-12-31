@@ -380,7 +380,7 @@ decoration:
 
 | Key | Value | Default |
 | --- | --- | --- |
-| `enabled` | Blur behind every translucent window and its popups | `false` |
+| `enabled` | Blur behind every translucent window and its popups, and behind the [switcher](#switcher), whose panel is solid without it | `false` |
 | `size` | Distance between taps, logical pixels, 1 or more | 6 |
 | `passes` | 1 to 4; each doubles the reach | 2 |
 | `xray` | Blur only the `background` and `bottom` layers, one shared blur per output | `false` |

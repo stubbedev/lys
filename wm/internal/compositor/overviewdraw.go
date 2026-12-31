@@ -24,7 +24,6 @@ const (
 	overviewLabelHeight = 22
 	overviewLabelGap    = 6
 	overviewPlusArm     = 2
-	overviewGlassTint   = 0.55
 	overviewRimStrength = 0.12
 	overviewHoverInk    = 0.1
 	overviewMeasured    = 64
@@ -205,7 +204,7 @@ func (c *Compositor) drawOverviewPane(d overviewCanvas, v *overviewView) {
 		return
 	}
 	pane := overviewPane(d.o, v, d.p)
-	c.drawOverviewGlass(d, deviceRect(d.o, pane), deviceLength(d.o, overviewRadius+overviewTrayPad))
+	c.drawPanel(d, deviceRect(d.o, pane), deviceLength(d.o, overviewRadius+overviewTrayPad), panelGlass)
 }
 
 func (c *Compositor) drawOverviewStrip(d overviewCanvas, v *overviewView) {
@@ -237,7 +236,7 @@ func (c *Compositor) drawOverviewStrip(d overviewCanvas, v *overviewView) {
 		return
 	}
 	dst := deviceRect(o, slide(v.plus))
-	c.drawOverviewGlass(d, dst, radius)
+	c.drawPanel(d, dst, radius, panelGlass)
 	arm := max(o.Scale().ToDevice(overviewPlusArm), 1)
 	span := min(dst.Dx(), dst.Dy()) / 4
 	mid := dst.Min.Add(dst.Size().Div(2))
@@ -250,8 +249,8 @@ func (c *Compositor) overviewInk(strength, in float32) render.Color {
 	return scaleColor(c.decor.Tab.Inactive.Text.Premultiply(), strength*in)
 }
 
-func (c *Compositor) drawOverviewGlass(d overviewCanvas, r image.Rectangle, radius float32) {
-	d.pass.fillMasked(r, scaleColor(c.decor.Tab.Inactive.Background.Premultiply(), overviewGlassTint*d.in()), render.Mask{Keep: render.RoundRect{Rect: r, Radius: radius}})
+func (c *Compositor) drawPanel(d overviewCanvas, r image.Rectangle, radius float32, opacity panelOpacity) {
+	d.pass.fillMasked(r, scaleColor(c.decor.Tab.Inactive.Background.Premultiply(), float32(opacity)*d.in()), render.Mask{Keep: render.RoundRect{Rect: r, Radius: radius}})
 	c.drawOverviewRim(d, r, radius)
 }
 
@@ -282,42 +281,6 @@ func (c *Compositor) redrawThumb(o *output.Output) error {
 		return fmt.Errorf("the thumbnail of workspace %d: %w", t.id, err)
 	}
 	return c.schedule(o)
-}
-
-func thumbStep(i int, size, screen image.Point) (image.Point, bool) {
-	at := image.Pt(screen.X>>i, screen.Y>>i)
-	if i == 0 {
-		return at, size.X < screen.X && size.Y < screen.Y
-	}
-	return at, at.X >= size.X && at.Y >= size.Y
-}
-
-func (c *Compositor) thumbFilter(o *output.Output, v *overviewView, size image.Point) error {
-	screen := o.PixelSize()
-	n, same := 0, true
-	for {
-		at, ok := thumbStep(n, size, screen)
-		if !ok {
-			break
-		}
-		same = same && n < len(v.filter) && v.filter[n].Size() == at
-		n++
-	}
-	if same && n == len(v.filter) {
-		return nil
-	}
-	if err := c.dropFilter(v); err != nil {
-		return err
-	}
-	for i := range n {
-		at, _ := thumbStep(i, size, screen)
-		t, err := c.newSceneTarget(o, at)
-		if err != nil {
-			return err
-		}
-		v.filter = append(v.filter, t)
-	}
-	return nil
 }
 
 func (c *Compositor) drawThumbMember(f *frame, o *output.Output, m thumbMember, shown []*surface.Surface) []*surface.Surface {
@@ -351,40 +314,8 @@ func (c *Compositor) refreshThumb(o *output.Output, v *overviewView, t *overview
 		}
 	}
 	t.surfaces = shown
-	if err := c.thumbFilter(o, v, size); err != nil {
+	if err := v.filter.draw(c, o, t.target, f, bounds, Background); err != nil {
 		return err
-	}
-	draw, chain := t.target, v.filter
-	if len(chain) > 0 {
-		draw = chain[0]
-	}
-	f.remap(0, bounds, image.Rectangle{Max: draw.Size()})
-	region := c.overview.region[:]
-	region[0] = image.Rectangle{Max: draw.Size()}
-	pass, err := c.renderer.Begin(draw, region)
-	if err != nil {
-		return err
-	}
-	pass.Clear(Background)
-	f.replayFrom(pass, image.Point{}, c.sceneOut(o))
-	if err := pass.End(); err != nil {
-		return err
-	}
-	for i, from := range chain {
-		to := t.target
-		if i+1 < len(chain) {
-			to = chain[i+1]
-		}
-		region[0] = image.Rectangle{Max: to.Size()}
-		step, err := c.renderer.Begin(to, region)
-		if err != nil {
-			return err
-		}
-		step.Clear(render.Color(0))
-		c.kawase(step, from.Texture(), image.Rectangle{Max: to.Size()}, region, 1, render.KawaseDown)
-		if err := step.End(); err != nil {
-			return err
-		}
 	}
 	c.jellyGen++
 	t.version, t.dirty = c.jellyGen, false

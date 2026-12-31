@@ -103,7 +103,6 @@ type overview struct {
 	press    *overviewPress
 	carried  *overviewCarried
 	scratch  frame
-	region   [1]image.Rectangle
 	targets  []overviewTarget
 	rects    []image.Rectangle
 	scope    wm.OverviewScope
@@ -132,7 +131,7 @@ type overviewView struct {
 	left      wm.WorkspaceID
 	spaces    []*overviewThumb
 	groups    []overviewGroup
-	filter    []render.TextureTarget
+	filter    downscaler
 	plus      image.Rectangle
 }
 
@@ -482,7 +481,7 @@ func (c *Compositor) dropOverview() error {
 		}
 	}
 	for _, v := range ov.views {
-		errs = append(errs, c.dropThumbs(v.spaces), c.dropFilter(v))
+		errs = append(errs, c.dropThumbs(v.spaces), v.filter.drop())
 	}
 	return errors.Join(errs...)
 }
@@ -504,15 +503,6 @@ func (c *Compositor) overviewLocked() error {
 	return err
 }
 
-func (c *Compositor) dropFilter(v *overviewView) error {
-	var errs []error
-	for _, t := range v.filter {
-		errs = append(errs, t.Destroy())
-	}
-	v.filter = nil
-	return errors.Join(errs...)
-}
-
 func (c *Compositor) dropThumbs(thumbs []*overviewThumb) error {
 	var errs []error
 	for _, t := range thumbs {
@@ -530,7 +520,7 @@ func (c *Compositor) overviewOutputGone(o *output.Output) error {
 		return nil
 	}
 	delete(c.overview.views, o)
-	return errors.Join(c.dropThumbs(v.spaces), c.dropFilter(v))
+	return errors.Join(c.dropThumbs(v.spaces), v.filter.drop())
 }
 
 func (c *Compositor) dropOverviewTargets() error {
@@ -539,7 +529,7 @@ func (c *Compositor) dropOverviewTargets() error {
 	}
 	var errs []error
 	for _, v := range c.overview.views {
-		errs = append(errs, c.dropThumbs(v.spaces), c.dropFilter(v))
+		errs = append(errs, c.dropThumbs(v.spaces), v.filter.drop())
 	}
 	return errors.Join(errs...)
 }

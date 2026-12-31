@@ -170,6 +170,23 @@ func (c *Compositor) spacing() wm.Spacing {
 	return wm.Spacing{TabBar: c.decor.Tab.Height + c.decor.Tab.Padding, Gaps: c.settings.Gaps}
 }
 
+// panelOpacity is how much of what is behind it a panel of the
+// compositor hides. Glass is for a panel over blurred or calm content;
+// over windows drawn sharp only a solid one can be read.
+type panelOpacity float32
+
+const (
+	panelGlass panelOpacity = 0.55
+	panelSolid panelOpacity = 0.96
+)
+
+func (b Blur) panel() panelOpacity {
+	if b.Enabled {
+		return panelGlass
+	}
+	return panelSolid
+}
+
 const tabIconRoom = 4
 
 type labelKey struct {
