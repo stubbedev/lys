@@ -73,6 +73,17 @@ git diff | lysctl agent run --project shop --effort low "Review this" -   # now
 - `--json` prints [other fields](/ctl/reference/agent#run), and an error goes to standard error.
 - A cancelled run exits with status 4, not 130.
 
+New commands change what is there, and follow an agent:
+
+```sh
+lysctl todo edit "buy milk" tuesday --list Home
+lysctl calendar edit --help
+lysctl contact edit --help
+lysctl agent watch
+```
+
+`lys-agentd` and the apps that use it must be of one version, so log in again after the update.
+
 Settings that are a length of time say their unit. The former names still work and are named in the log:
 
 | Before | Now |
