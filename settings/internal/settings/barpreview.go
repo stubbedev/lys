@@ -28,8 +28,10 @@ type livePreview struct {
 	// surface does.
 	drawn []string
 	previewDrawing
-	// shown is what the preview was drawn from.
-	shown previewSource
+	// since are the settings changed since the preview was drawn, and shown
+	// what else it was drawn from, nil before it was.
+	since config.Cursor
+	shown *previewSource
 }
 
 // previewDrawing is how a live preview draws its surface.
@@ -41,12 +43,11 @@ type previewDrawing struct {
 
 type previewDraw func(k *kit, cfg *config.Config, font render.Font) widget.Widget
 
-// previewSource is all that a preview is drawn from.
+// previewSource is what a preview is drawn from besides the settings.
 type previewSource struct {
-	settings []any
-	beside   any
-	// failed is why the preview cannot be drawn, "" for one that can.
-	failed string
+	beside any
+	// failed is why the preview cannot be drawn, nil for one that can.
+	failed error
 }
 
 // surfaceSettings are the settings every surface of lys-shell is drawn from:
@@ -54,7 +55,7 @@ type previewSource struct {
 var surfaceSettings = []string{"general", "styling", "bar.scale", "bar.button-label-size"}
 
 func newLivePreview(k *kit, name string, drawn []string, how previewDrawing) *livePreview {
-	p := &livePreview{k: k, drawn: append(slices.Clone(surfaceSettings), drawn...), previewDrawing: how}
+	p := &livePreview{k: k, drawn: append(slices.Clone(surfaceSettings), drawn...), previewDrawing: how, since: k.store.svc.Changes()}
 	p.root = rootBox{widget.NewBox(widget.Column, 0, 0), owned{p}}
 	p.root.AddClass("settings-live-preview")
 	p.root.SetAccessibleName(locale.T().Get(name))
@@ -63,17 +64,11 @@ func newLivePreview(k *kit, name string, drawn []string, how previewDrawing) *li
 }
 
 func (p *livePreview) configChanged() {
-	settings, err := p.k.store.valuesAt(p.drawn)
+	changed := slices.ContainsFunc(p.drawn, p.since.Next().Touch)
 	cfg := p.k.store.config(p.drawn...)
-	var font render.Font
-	if err == nil {
-		font, err = p.k.barFont(cfg)
-	}
-	now := previewSource{settings: settings, beside: p.readBeside()}
-	if err != nil {
-		now.failed = err.Error()
-	}
-	if reflect.DeepEqual(now, p.shown) {
+	font, err := p.k.barFont(cfg)
+	now := &previewSource{beside: p.readBeside(), failed: err}
+	if !changed && reflect.DeepEqual(now, p.shown) {
 		return
 	}
 	p.root.Clear()
