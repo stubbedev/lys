@@ -110,7 +110,7 @@ you have not allowed.
 
 It has the same sessions in a [terminal](/agents/terminal).
 
-<Shot name="agents-terminal" alt="The same session in a terminal, with the question under it" themed />
+<Shot name="agents-terminal" alt="The same session in a terminal, with the question under it" />
 
 ### Together
 

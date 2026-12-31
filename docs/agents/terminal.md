@@ -4,48 +4,71 @@ Run `lys-agent` in the folder of a project. It shows the same sessions as the
 [window](/agents/window), also over ssh and without a desktop. Work goes on when you close
 it with **Ctrl+C**.
 
-<Shot name="agents-terminal" alt="The same session in a terminal, with the question under it" themed />
+<Shot name="agents-terminal" alt="The same session in a terminal, with the question under it" />
 
-The last line names the keys that work where you are. **Ctrl+P** finds every other action by
-its name, such as **Goal…** to have a session work until something is
-[reached](/agents/window#set-a-goal).
+```sh
+lys-agent                 # begin, or pick one of the last sessions
+lys-agent --continue      # go on with the last session of the project
+lys-agent --session 3kq   # the beginning of an id is enough
+lys-agent --approve-all   # never ask in the session it begins with
+```
 
-| Key | What it does |
-| --- | --- |
-| **Enter**, **Shift+Enter** or **Ctrl+J** | Sends, begins a line |
-| **Esc** | Stops the work, and gives back what waited |
-| **Up**, in the first line | Takes back what waits, with its files |
-| **Tab** | Goes from the field to the question and to the conversation |
-| **PgUp**, **PgDn** | Scroll the conversation |
-| **Ctrl+N** | Begins a session |
-| **Ctrl+S**, **Ctrl+O** | Finds another session, another project |
-| **Ctrl+L** | Chooses the model |
-| **F2** | Renames the session |
-| **Ctrl+G** | Opens what you write in `$VISUAL` or `$EDITOR` |
-| **Ctrl+F** | Finds text in the conversation; **Up** and **Down** step through it |
-| **Ctrl+R** | Goes back to before something you said |
-| **Ctrl+Z** | Undoes the last change |
-| **Ctrl+C** | Clears what you wrote, or closes the client |
+## Keys
 
-In the conversation **Up** and **Down** go from one thing to the next, **Enter** opens it
-and **Ctrl+Y** copies it. Paste the path of a picture to send it along. `@` and `/` work as
-in the window.
-
-## Answer a question
+The last line names the keys that work where you are, and **Ctrl+G** lists them all.
 
 | Key | What it does |
 | --- | --- |
-| **1** | Allows the call once |
-| **2** or **Esc** | Denies it |
-| **3** | Allows what is listed under it from now on |
-| **Tab** | Goes to the question when you have begun to write |
+| **Enter**, **Shift+Enter** | Sends, begins a line |
+| **Esc** twice | Stops the work |
+| **Ctrl+P**, or `/` in an empty field | Finds every action, command and skill |
+| **Ctrl+S**, **Ctrl+N** | Finds another session, begins one |
+| **Ctrl+L** | Chooses the model, or sets up a provider |
+| **Tab** | Goes to the conversation and back |
+| `@` | Names a file of the project |
+| `!` in an empty field | Runs a command of yours, which the agent sees |
+| **Ctrl+C** | Closes the client |
 
-A password that a program asks for is typed there too. It does not show, and the agent never
-sees it. **Esc** gives none. **Ctrl+T**, where it is offered, says that it is no password, so
-that the agent types.
+[Every key](/agents/terminal-keys) can be changed.
 
-For [notifications](/agents/window#when-you-are-elsewhere) the terminal has to report its
-focus. In tmux:
+## Pictures
+
+Paste a picture or its path to send it along. It shows over the field, and in the conversation
+once sent. A picture that you or the agent names by its path shows under the message.
+
+Click a picture to see it large, and click again to close it. kitty and Ghostty draw pictures;
+other terminals show their names. In tmux:
+
+```sh
+set -g allow-passthrough on
+```
+
+## Providers
+
+**Ctrl+L**, then **Ctrl+G** lists the providers. Pick one, give its key or sign in with the code
+that it shows, and press **Ctrl+S**. The key is kept in your keyring, and the launcher can use
+the provider too.
+
+Ollama, LM Studio, llama.cpp, LiteLLM and oMLX list their own models: give the address if it is
+not the usual one.
+
+## Settings
+
+**Ctrl+P** changes the theme, how much is shown and the notifications. They are kept in
+`~/.config/lys-agent/terminal.json`:
+
+```json
+{
+  "options": {
+    "notifications": "native",
+    "tui": { "theme": "catppuccin-mocha", "exit_banner": "none", "inline_images": true }
+  }
+}
+```
+
+Without `notifications` the desktop tells you of
+[sessions you are not looking at](/agents/window#when-you-are-elsewhere). For that the terminal
+has to report its focus. In tmux:
 
 ```sh
 set -g focus-events on
@@ -69,5 +92,4 @@ lysctl agent models                  # with their context and what they cost
 
 ## Limits
 
-- The client uses the sixteen colors of your terminal, and none with `NO_COLOR` set.
-- Trusting a project and taking back what you allowed need the window.
+Trusting a project and taking back what you allowed need the window.

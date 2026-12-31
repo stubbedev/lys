@@ -275,6 +275,7 @@ const sections = [
         items: [
           { text: 'Work with agents', link: '/window' },
           { text: 'Agents in a terminal', link: '/terminal' },
+          { text: 'Keys of the terminal client', link: '/terminal-keys' },
           { text: 'What agents may do', link: '/permissions' },
           { text: 'Extend the agents', link: '/extend' },
         ],
