@@ -9436,14 +9436,12 @@
       "lib/dbusx",
       "lib/intconv",
       "lib/isolation",
-      "lib/lazy",
       "lib/systemd1",
       "lib/third_party/godbus"
     ],
     "external": [
       "bytes",
       "context",
-      "encoding/hex",
       "errors",
       "fmt",
       "log",
