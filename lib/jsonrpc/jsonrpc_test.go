@@ -154,6 +154,34 @@ func TestBothSidesAsk(t *testing.T) {
 	}
 }
 
+// picky takes no message that has the word secret.
+type picky struct{ Framing }
+
+func (p picky) Write(message []byte) error {
+	if strings.Contains(string(message), "secret") {
+		return &Declined{errors.New("not that")}
+	}
+	return p.Framing.Write(message)
+}
+
+func TestAMessageThatIsDeclinedEndsNothing(t *testing.T) {
+	inHere, outThere := io.Pipe()
+	inThere, outHere := io.Pipe()
+	here := Open(t.Context(), picky{Lines(inHere, outHere, 1000)}, side{echo, nil}, nil)
+	there := Open(t.Context(), Lines(inThere, outThere, 1000), side{echo, nil}, nil)
+	defer func() {
+		_, _ = outHere.Close(), outThere.Close()
+		<-here.Done()
+		<-there.Done()
+	}()
+	if err := here.Call(t.Context(), "echo", "secret", nil); err == nil || !strings.Contains(err.Error(), "not that") {
+		t.Errorf("a message that is declined gives %v", err)
+	}
+	if err := here.Call(t.Context(), "echo", 1, nil); err != nil || here.Err() != nil {
+		t.Errorf("the next one gives %v, the connection %v", err, here.Err())
+	}
+}
+
 func TestACallThatIsGivenUpIsToldOf(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		here, _, heard, _ := connect(t)

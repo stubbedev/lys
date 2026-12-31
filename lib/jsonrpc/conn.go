@@ -28,6 +28,15 @@ const maxAsked = 8
 // ErrClosed is a connection that has ended.
 var ErrClosed = errors.New("the connection has ended")
 
+// Declined wraps why a Framing did not write a message, but takes the next ones:
+// the connection goes on.
+type Declined struct{ Err error }
+
+func (d *Declined) Error() string { return d.Err.Error() }
+
+// Unwrap is why it was not written.
+func (d *Declined) Unwrap() error { return d.Err }
+
 // Conn is a connection over which both sides ask.
 type Conn struct {
 	framing Framing
@@ -130,7 +139,8 @@ func Answer(ctx context.Context, h Handler, m Message) *Message {
 // sent it: theirs may have been taken.
 func ended(err error) error { return fmt.Errorf("%w: %s", ErrClosed, err.Error()) }
 
-// send writes m. A connection that takes no message is to end.
+// send writes m. A connection that takes no message is to end, unless it
+// Declined this one.
 func (c *Conn) send(m Message) error {
 	data, err := json.Marshal(m)
 	if err != nil {
@@ -151,7 +161,7 @@ func (c *Conn) sent(ctx context.Context, m Message) error {
 	go func() {
 		err := c.send(m)
 		done <- err
-		if err != nil {
+		if _, declined := errors.AsType[*Declined](err); err != nil && !declined {
 			c.end(ended(err))
 		}
 	}()
