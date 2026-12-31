@@ -496,8 +496,8 @@ func (s *Service) Prompt(ctx context.Context, req agentsapi.Prompt) (agentsapi.A
 	if err != nil {
 		return agentsapi.Accepted{}, err
 	}
-	if err := l.ledByUser(); err != nil {
-		return agentsapi.Accepted{}, err
+	if l.parent != nil {
+		return l.parent.address(ctx, l, req)
 	}
 	ctx = context.WithoutCancel(ctx)
 	if err := l.settle(ctx); err != nil {
@@ -572,7 +572,30 @@ func (s *Service) Cancel(ctx context.Context, id agentsapi.SessionID) ([]agentsa
 	if err != nil {
 		return nil, err
 	}
-	return l.cancel(ctx)
+	if l.parent != nil {
+		l.parent.dismiss(l.id)
+	}
+	below := s.below(l)
+	dropped, err := l.cancel(ctx)
+	errs := []error{err}
+	for _, one := range below {
+		_, err := one.cancel(ctx)
+		errs = append(errs, err)
+	}
+	return dropped, errors.Join(errs...)
+}
+
+// below are the sessions that are held and that l, or one it started, did.
+func (s *Service) below(l *live) []*live {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []*live
+	for _, other := range s.sessions {
+		if slices.Contains(slices.Collect(other.above), l) {
+			out = append(out, other)
+		}
+	}
+	return out
 }
 
 // ClearQueue implements agentsapi.Turns.

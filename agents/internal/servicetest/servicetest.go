@@ -24,6 +24,8 @@ type events struct {
 	news chan struct{}
 }
 
+var _ agentsapi.Service = (*Service)(nil)
+
 // Service is a service that holds its sessions in memory, and refuses what it is
 // told to.
 type Service struct {
@@ -535,6 +537,20 @@ func (s *Service) Commands(context.Context, agentsapi.WorkspaceID) ([]agentsapi.
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
 	return slices.Clone(s.Known), s.Refused
+}
+
+// ReadCommand implements agentsapi.Service.
+func (s *Service) ReadCommand(_ context.Context, req agentsapi.ReadCommand) (agentsapi.Command, error) {
+	s.Mu.Lock()
+	defer s.Mu.Unlock()
+	if s.Refused != nil {
+		return agentsapi.Command{}, s.Refused
+	}
+	i := slices.IndexFunc(s.Known, func(c agentsapi.Command) bool { return c.ID == req.Command })
+	if i < 0 {
+		return agentsapi.Command{}, agentsapi.Errorf(agentsapi.CodeNotFound, "there is no command %q", req.Command)
+	}
+	return s.Known[i], nil
 }
 
 func (*Service) Prompts(context.Context, agentsapi.SessionID) ([]agentsapi.Command, error) {

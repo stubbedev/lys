@@ -537,10 +537,12 @@ type Copies interface {
 type Turns interface {
 	// Prompt begins a turn, or waits for the one that runs. What waited when
 	// the service ended still does: it goes on before the next prompt, or by
-	// an empty one.
+	// an empty one. An agent that another session started hears it at its next
+	// step, and goes on by it when it has ended.
 	Prompt(ctx context.Context, req Prompt) (Accepted, error)
 	// Cancel ends the turn that runs and drops the prompts queued so far,
-	// which it returns.
+	// which it returns. It ends the agents that the session started too, but
+	// none that started it.
 	Cancel(ctx context.Context, id SessionID) ([]Waiting, error)
 	// ClearQueue drops the prompts that wait, which it returns.
 	ClearQueue(ctx context.Context, id SessionID) ([]Waiting, error)

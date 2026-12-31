@@ -56,12 +56,6 @@ func (l *live) heeding() *agentsapi.Peer {
 	return l.heeds
 }
 
-func (l *live) heed(peer *agentsapi.Peer) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.heeds = peer
-}
-
 // peers implements tool.Peers for a session of the user.
 type peers struct{ l *live }
 

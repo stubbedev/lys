@@ -26,6 +26,7 @@ import (
 	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/mcp"
 )
 
@@ -461,10 +462,10 @@ func TestOnlyItsSessionLeadsAnAgent(t *testing.T) {
 		run := h.prompt("go")
 		synctest.Wait()
 		id := h.agents(h.id)[0].ID
-		_, prompted := h.Prompt(t.Context(), agentsapi.Prompt{Session: id, Text: "x"})
+		_, aimed := h.SetGoal(t.Context(), agentsapi.SetGoal{Session: id, Text: "x"})
 		_, compacted := h.Compact(t.Context(), agentsapi.Compact{Session: id})
 		_, rewound := h.Rewind(t.Context(), agentsapi.Rewind{Session: id, Prompt: 1, Restore: agentsapi.RestoreBoth})
-		for _, err := range []error{prompted, compacted, rewound} {
+		for _, err := range []error{aimed, compacted, rewound} {
 			if !errors.Is(err, agentsapi.ErrInvalid) {
 				t.Errorf("it is led by a client: %v", err)
 			}
@@ -475,6 +476,151 @@ func TestOnlyItsSessionLeadsAnAgent(t *testing.T) {
 		h.outcome(run)
 		if r := h.result(2, 0); !strings.Contains(r.Text, "cancelled") {
 			t.Errorf("one that the user cancelled gives %+v", r)
+		}
+	})
+}
+
+// hears has each session say what it was last told, once it has made the calls
+// that scripts gives by that.
+func hears(scripts map[string][]agentsapi.Call) *modeltest.Model {
+	return modeltest.Func(func(_ int, r model.Request) modeltest.Answer {
+		last, answered := "", false
+		for _, m := range r.Messages {
+			for _, p := range m.Parts {
+				switch p := p.(type) {
+				case agentsapi.Text:
+					if m.Role == model.RoleUser {
+						last, answered = p.Text, false
+					}
+				case agentsapi.Result:
+					answered = true
+				}
+			}
+		}
+		if calls := scripts[last]; !answered && len(calls) > 0 {
+			return modeltest.Use(calls...)
+		}
+		return modeltest.Say("heard " + last)
+	})
+}
+
+func (h *harness) addresses(id agentsapi.SessionID, text string) agentsapi.Accepted {
+	h.t.Helper()
+	a, err := h.Prompt(h.t.Context(), agentsapi.Prompt{Session: id, Text: text})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return a
+}
+
+func TestTheUserTellsAnAgentSomething(t *testing.T) {
+	m := hears(map[string][]agentsapi.Call{"go": {agent("a", "work", "")}, "work": {use("s", "slow", "")}, "more": {use("e", "echo", "")}})
+	leading(t, m, []tool.Tool{slow("slow"), echo()}, func(t *testing.T, h *harness) {
+		run := h.prompt("go")
+		synctest.Wait()
+		id := h.agents(h.id)[0].ID
+		if a := h.addresses(id, "hurry"); !a.Queued || a.Run != h.viewOf(id).Turn.Run {
+			t.Errorf("one that works takes it as %+v", a)
+		}
+		h.outcome(run)
+		if r := h.result(2, 0); !strings.HasSuffix(r.Text, "heard hurry") {
+			t.Errorf("its session hears %+v", r)
+		}
+		for _, bad := range []struct {
+			req  agentsapi.Prompt
+			want error
+		}{{agentsapi.Prompt{Session: id}, agentsapi.ErrInvalid}, {agentsapi.Prompt{Session: id, Text: "x", Files: []agentsapi.File{{MIME: "video/x"}}}, agentsapi.ErrInvalid}} {
+			if _, err := h.Prompt(t.Context(), bad.req); !errors.Is(err, bad.want) {
+				t.Errorf("%+v gives %v", bad.req, err)
+			}
+		}
+		again := agentsapi.Prompt{Session: id, Text: "more", Run: "mine", Files: []agentsapi.File{{Name: "a.txt", MIME: mediatype.Text, Data: []byte("x")}}}
+		for range 2 {
+			if a, err := h.Prompt(t.Context(), again); err != nil || a.Run != "mine" {
+				t.Fatalf("one that has ended takes it as %+v, %v", a, err)
+			}
+		}
+		synctest.Wait()
+		if a, err := h.Prompt(t.Context(), again); err != nil || a != (agentsapi.Accepted{Run: "mine"}) {
+			t.Errorf("the same once more is %+v, %v", a, err)
+		}
+		v := h.viewOf(id)
+		if got := shown(v.Messages); !strings.HasSuffix(got, "prompt:a.txt,more | answer:+e | results:e=ok | answer:heard more") || strings.Count(got, "more") != 2 {
+			t.Errorf("it went on as %s", got)
+		}
+		if o, ok := v.Outcome("mine"); !ok || o.Text != "heard more" {
+			t.Errorf("it ends as %+v", o)
+		}
+		h.ask("next")
+		if got := shown(h.view().Messages); !strings.Contains(got, "answers:\n\nheard more") {
+			t.Errorf("its session is not told: %s", got)
+		}
+	})
+}
+
+func TestAnAgentThatWaitsForItsPlaceTakesNothing(t *testing.T) {
+	calls := make([]agentsapi.Call, maxAtOnce+1)
+	for i := range calls {
+		calls[i] = agent(fmt.Sprint("a", i), "work", `,"run_in_background":true`)
+	}
+	m := hears(map[string][]agentsapi.Call{"go": calls, "work": {use("s", "slow", "")}})
+	leading(t, m, []tool.Tool{slow("slow")}, func(t *testing.T, h *harness) {
+		h.ask("go")
+		synctest.Wait()
+		all := h.agents(h.id)
+		i := slices.IndexFunc(all, func(s agentsapi.Session) bool { return h.viewOf(s.ID).Turn == nil })
+		waits := all[i].ID
+		if _, err := h.Prompt(t.Context(), agentsapi.Prompt{Session: waits, Text: "x"}); !errors.Is(err, agentsapi.ErrBusy) {
+			t.Errorf("it is told: %v", err)
+		}
+		if _, err := h.Cancel(t.Context(), waits); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(3 * time.Hour)
+		if v := h.viewOf(waits); len(v.Messages) > 0 {
+			t.Errorf("one that was cancelled before began: %s", shown(v.Messages))
+		}
+		h.ask("next")
+		if got := shown(h.view().Messages); strings.Count(got, "(Title of work) cancelled.") != 1 {
+			t.Errorf("its session is told %s", got)
+		}
+	})
+}
+
+func TestCancellingAnAgentLeavesTheOthersBe(t *testing.T) {
+	m := hears(map[string][]agentsapi.Call{
+		"go": {agent("a", "lead", ""), agent("b", "work", "")}, "lead": {agent("c", "deep", "")},
+		"deep": {use("s", "slow", "")}, "work": {use("s", "slow", "")},
+	})
+	leading(t, m, []tool.Tool{slow("slow")}, func(t *testing.T, h *harness) {
+		run := h.prompt("go")
+		synctest.Wait()
+		lead, work := h.agents(h.id)[0], h.agents(h.id)[1]
+		if lead.Title != "Title of lead" {
+			lead, work = work, lead
+		}
+		deep := h.agents(lead.ID)[0].ID
+		if _, err := h.Cancel(t.Context(), lead.ID); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if h.viewOf(lead.ID).Turn != nil || h.viewOf(deep).Turn != nil || h.viewOf(work.ID).Turn == nil || h.view().Turn == nil {
+			t.Error("not it and those below it ended")
+		}
+		if o := h.outcome(run); o.Cancelled || o.Error != nil {
+			t.Errorf("its session ends as %+v", o)
+		}
+		h.addresses(deep, "work")
+		synctest.Wait()
+		if h.viewOf(deep).Turn == nil {
+			t.Fatal("an agent under one that ended does not go on")
+		}
+		if _, err := h.Cancel(t.Context(), h.id); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if h.viewOf(deep).Turn != nil {
+			t.Error("it outlasts that all was cancelled")
 		}
 	})
 }

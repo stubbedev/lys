@@ -51,6 +51,8 @@ func newCrew() *crew {
 // helper is an agent that a session started since the service began.
 type helper struct {
 	tool.Agent
+	// run is the turn that it was started or told more for.
+	run  agentsapi.RunID
 	stop context.CancelCauseFunc
 	// ended is closed once it has. One that is told more afterwards is another
 	// helper with the same id.
@@ -256,7 +258,7 @@ func (m team) Start(ctx context.Context, start tool.StartAgent) (tool.Agent, err
 		}
 		next.Worktree = &made
 	}
-	h, err := l.employ(ctx, store.Session{Session: next, Unattended: l.unattended, Role: &role}, launching{text: start.Prompt, note: note, awaited: start.Awaited})
+	h, err := l.employ(ctx, store.Session{Session: next, Unattended: l.unattended, Role: &role}, launching{prompt: agentsapi.Prompt{Text: start.Prompt}, note: note, awaited: start.Awaited})
 	if err != nil {
 		if start.Worktree {
 			_, removing := l.git().Finish(context.WithoutCancel(ctx), *next.Worktree)
@@ -337,7 +339,8 @@ func (s *Service) chosen(parent agentsapi.Session, kind library.Agent) (ref agen
 
 // launching is what an agent is started with.
 type launching struct {
-	text, note string
+	prompt agentsapi.Prompt
+	note   string
 	// awaited is one that a call waits for from the beginning.
 	awaited bool
 }
@@ -346,9 +349,11 @@ type launching struct {
 func (l *live) launch(ctx context.Context, child *live, with launching) (*helper, error) {
 	session := child.session()
 	leading, stop := context.WithCancelCause(l.s.ctx)
+	prompt := with.prompt
+	prompt.Session, prompt.Run = child.id, cmp.Or(prompt.Run, agentsapi.RunID(l.s.deps.NewID()))
 	h := &helper{
 		ID: child.id, Kind: session.Kind, Title: session.Title, State: tool.AgentQueued,
-		stop: stop, ended: make(chan struct{}), note: with.note,
+		run: prompt.Run, stop: stop, ended: make(chan struct{}), note: with.note,
 	}
 	if with.awaited {
 		h.awaited = 1
@@ -363,9 +368,9 @@ func (l *live) launch(ctx context.Context, child *live, with launching) (*helper
 	case l.retired:
 		err = agentsapi.ErrNotFound
 	case before != nil && before.State.Works():
-		err = fmt.Errorf("the agent %s works already", child.id)
+		err = agentsapi.Errorf(agentsapi.CodeBusy, "the agent %s works already", child.id)
 	case works >= maxStarted:
-		err = fmt.Errorf("%d agents work or wait to already; wait for one of them", works)
+		err = agentsapi.Errorf(agentsapi.CodeBusy, "%d agents work or wait to already; wait for one of them", works)
 	case !l.s.starts():
 		err = agentsapi.ErrClosing
 	}
@@ -377,7 +382,7 @@ func (l *live) launch(ctx context.Context, child *live, with launching) (*helper
 	go func() {
 		defer l.s.turns.Done()
 		defer stop(nil)
-		l.lead(leading, child, h, with.text)
+		l.lead(leading, child, h, prompt)
 	}()
 	return h, nil
 }
@@ -388,9 +393,9 @@ func (l *live) told(h *helper) tool.Agent {
 	return h.Agent
 }
 
-// lead has child say what comes of text, and l hear of it.
-func (l *live) lead(ctx context.Context, child *live, h *helper, text string) {
-	outcome, err := l.work(ctx, child, h, text)
+// lead has child say what comes of prompt, and l hear of it.
+func (l *live) lead(ctx context.Context, child *live, h *helper, prompt agentsapi.Prompt) {
+	outcome, err := l.work(ctx, child, h, prompt)
 	ended := tool.Agent{ID: h.ID, Kind: h.Kind, Title: h.Title, State: tool.AgentCompleted, Text: outcome.Text}
 	if err == nil && outcome.Error != nil {
 		err = outcome.Error
@@ -412,14 +417,14 @@ func (l *live) lead(ctx context.Context, child *live, h *helper, text string) {
 	defer l.mu.Unlock()
 	h.Agent = ended
 	close(h.ended)
-	if h.awaited == 0 && !l.retired && ctx.Err() == nil {
+	if h.awaited == 0 && !l.retired && (ctx.Err() == nil || errors.Is(context.Cause(ctx), errDismissed)) {
 		l.notes = append(l.notes, ended.Report())
 	}
 }
 
-// work runs the turn of child that answers text, once there is room, with
+// work runs the turn of child that answers prompt, once there is room, with
 // those that begin when it ends.
-func (l *live) work(ctx context.Context, child *live, h *helper, text string) (agentsapi.Outcome, error) {
+func (l *live) work(ctx context.Context, child *live, h *helper, prompt agentsapi.Prompt) (agentsapi.Outcome, error) {
 	room := l.top().crew[l.depth()]
 	select {
 	case room <- struct{}{}:
@@ -427,14 +432,16 @@ func (l *live) work(ctx context.Context, child *live, h *helper, text string) (a
 		return agentsapi.Outcome{}, context.Cause(ctx)
 	}
 	defer func() { <-room }()
-	l.mu.Lock()
-	h.State = tool.AgentRunning
-	l.mu.Unlock()
-	child.heed(h.heeds)
-	accepted, err := child.prompt(context.WithoutCancel(ctx), agentsapi.Prompt{Session: child.id, Text: text, Run: agentsapi.RunID(l.s.deps.NewID())})
+	if ctx.Err() != nil {
+		return agentsapi.Outcome{}, context.Cause(ctx)
+	}
+	accepted, err := child.follows(context.WithoutCancel(ctx), prompt, h.heeds)
 	if err != nil {
 		return agentsapi.Outcome{}, err
 	}
+	l.mu.Lock()
+	h.State = tool.AgentRunning
+	l.mu.Unlock()
 	run, stop := accepted.Run, ctx.Done()
 	for {
 		child.mu.Lock()
@@ -442,6 +449,7 @@ func (l *live) work(ctx context.Context, child *live, h *helper, text string) (a
 		if running != nil {
 			run = running.run
 		}
+		child.led = running != nil
 		outcome, _ := child.view.Outcome(run)
 		child.mu.Unlock()
 		if running == nil {
@@ -455,6 +463,92 @@ func (l *live) work(ctx context.Context, child *live, h *helper, text string) (a
 				l.s.deps.Logf("agents: cancel the session %s: %v", child.id, err)
 			}
 		}
+	}
+}
+
+// follows begins the turn of an agent that answers prompt, by the word of
+// heeds. From then on others may join it.
+func (l *live) follows(ctx context.Context, prompt agentsapi.Prompt, heeds *agentsapi.Peer) (agentsapi.Accepted, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.heeds = heeds
+	accepted, err := l.take(ctx, prompt)
+	l.led = err == nil
+	return accepted, err
+}
+
+// join has an agent that works hear what req says, and reports false for one
+// that does not. When the one who leads it goes by the word of heeds, so does
+// it from then on.
+func (l *live) join(ctx context.Context, req agentsapi.Prompt, heeds *agentsapi.Peer) (agentsapi.Accepted, bool, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if a, ok := l.knows(req.Run); ok && req.Run != "" {
+		return a, true, nil
+	}
+	if !l.led {
+		return agentsapi.Accepted{}, false, nil
+	}
+	if heeds != nil {
+		l.heeds = heeds
+	}
+	a, err := l.take(ctx, req)
+	return a, true, err
+}
+
+// address has the agent child hear what req says: at its next step while it
+// works, and as another task once it has ended.
+func (l *live) address(ctx context.Context, child *live, req agentsapi.Prompt) (agentsapi.Accepted, error) {
+	if empty(req) {
+		return agentsapi.Accepted{}, agentsapi.Errorf(agentsapi.CodeInvalid, "the prompt is empty")
+	}
+	for {
+		var ended <-chan struct{}
+		queued := false
+		l.mu.Lock()
+		heeds := l.heeds
+		if h := l.helpers[child.id]; h != nil && h.State.Works() {
+			ended, queued = h.ended, h.State == tool.AgentQueued
+			if req.Run != "" && h.run == req.Run {
+				l.mu.Unlock()
+				return agentsapi.Accepted{Run: h.run, Queued: queued}, nil
+			}
+		}
+		l.mu.Unlock()
+		if a, joined, err := child.join(context.WithoutCancel(ctx), req, heeds); joined || err != nil {
+			return a, err
+		}
+		switch {
+		case queued:
+			return agentsapi.Accepted{}, agentsapi.Errorf(agentsapi.CodeBusy, "it has not begun yet")
+		case ended == nil:
+			if _, err := os.Stat(child.root()); err != nil {
+				return agentsapi.Accepted{}, agentsapi.Errorf(agentsapi.CodeNotFound, "its worktree is gone; start another agent: %v", err)
+			}
+			h, err := l.launch(ctx, child, launching{prompt: req})
+			if err != nil {
+				return agentsapi.Accepted{}, err
+			}
+			return agentsapi.Accepted{Run: h.run, Queued: true}, nil
+		}
+		select {
+		case <-ended:
+		case <-ctx.Done():
+			return agentsapi.Accepted{}, context.Cause(ctx)
+		}
+	}
+}
+
+// errDismissed ends an agent that the user cancelled in its own session, of
+// which the one that started it is still to hear.
+var errDismissed = fmt.Errorf("in its own session: %w", errCancelled)
+
+// dismiss ends the agent id, though it may not have begun.
+func (l *live) dismiss(id agentsapi.SessionID) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if h := l.helpers[id]; h != nil && h.State.Works() {
+		h.stop(errDismissed)
 	}
 }
 
@@ -651,31 +745,14 @@ func (m team) Wait(ctx context.Context, id agentsapi.SessionID) (tool.Agent, err
 
 // Tell implements tool.Agents.
 func (m team) Tell(ctx context.Context, id agentsapi.SessionID, text string) (tool.Agent, error) {
-	one, err := m.agent(ctx, id)
-	if err != nil {
-		return one, err
-	}
 	child, err := m.child(ctx, id)
-	switch {
-	case err != nil:
-		return one, err
-	case one.State == tool.AgentQueued:
-		return one, errors.New("it has not begun yet")
-	case one.State == tool.AgentRunning:
-		if peer := m.l.heeding(); peer != nil {
-			child.heed(peer)
-		}
-		_, err := child.prompt(context.WithoutCancel(ctx), agentsapi.Prompt{Session: id, Text: text})
-		return one, err
-	}
-	if _, err := os.Stat(child.root()); err != nil {
-		return one, fmt.Errorf("its worktree is gone; start another agent: %w", err)
-	}
-	h, err := m.l.launch(ctx, child, launching{text: text})
 	if err != nil {
-		return one, err
+		return tool.Agent{}, err
 	}
-	return m.l.told(h), nil
+	if _, err := m.l.address(ctx, child, agentsapi.Prompt{Session: id, Text: text}); err != nil {
+		return tool.Agent{}, err
+	}
+	return m.agent(ctx, id)
 }
 
 // Cancel implements tool.Agents.

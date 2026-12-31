@@ -68,6 +68,9 @@ type live struct {
 	retired bool
 	// helpers are the agents it started since it was loaded.
 	helpers map[agentsapi.SessionID]*helper
+	// led is, for an agent, that its parent waits for the turns there are, so
+	// that another may join them.
+	led bool
 
 	// allowing has room for the one that asks the user about the hooks of
 	// the project, here or in a session below, and refused are the digests of
@@ -352,6 +355,11 @@ func (l *live) knows(run agentsapi.RunID) (a agentsapi.Accepted, ok bool) {
 func (l *live) prompt(ctx context.Context, req agentsapi.Prompt) (agentsapi.Accepted, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.take(ctx, req)
+}
+
+// take is prompt for a caller that holds l.mu.
+func (l *live) take(ctx context.Context, req agentsapi.Prompt) (agentsapi.Accepted, error) {
 	if req.Run != "" {
 		if a, ok := l.knows(req.Run); ok {
 			return a, nil
