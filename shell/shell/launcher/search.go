@@ -8,13 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rivo/uniseg"
-
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/text"
 	"github.com/stubbedev/lys/lib/xkb"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/bindings"
@@ -1041,10 +1040,8 @@ func appendHighlightMarkup(dst []byte, title string, positions []int, open strin
 	}
 	marked := false
 	next := 0
-	state := -1
-	for i := 0; len(title) > 0; i++ {
-		var cluster string
-		cluster, title, _, state = uniseg.FirstGraphemeClusterInString(title, state)
+	i := 0
+	for cluster := range text.Clusters(title) {
 		hit := next < len(positions) && positions[next] == i
 		if hit {
 			next++
@@ -1058,6 +1055,7 @@ func appendHighlightMarkup(dst []byte, title string, positions []int, open strin
 			marked = hit
 		}
 		dst = launcherview.AppendEscaped(dst, cluster)
+		i++
 	}
 	if marked {
 		dst = append(dst, "</span>"...)

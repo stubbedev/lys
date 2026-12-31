@@ -4666,7 +4666,8 @@
       "ctl/op",
       "desktop/formercommand",
       "desktop/i18n",
-      "lib/jsontype"
+      "lib/jsontype",
+      "lib/text"
     ],
     "external": [
       "bufio",
@@ -4676,7 +4677,6 @@
       "encoding/json/v2",
       "errors",
       "fmt",
-      "github.com/rivo/uniseg",
       "github.com/spf13/cobra",
       "github.com/spf13/pflag",
       "golang.org/x/sys/unix",
@@ -8109,10 +8109,10 @@
     "imports": [
       "desktop/config",
       "desktop/glob",
-      "lib/lazy"
+      "lib/lazy",
+      "lib/text"
     ],
     "external": [
-      "github.com/rivo/uniseg",
       "regexp",
       "slices",
       "strings",
@@ -25907,6 +25907,7 @@
       "lib/recentfiles",
       "lib/render",
       "lib/sqlitedb",
+      "lib/text",
       "lib/textsearch",
       "lib/third_party/gomath",
       "lib/urischeme",
@@ -25966,7 +25967,6 @@
       "encoding/json",
       "errors",
       "fmt",
-      "github.com/rivo/uniseg",
       "golang.org/x/sys/unix",
       "hash",
       "image",
@@ -28028,6 +28028,7 @@
       "lib/mediatype",
       "lib/portaldialogs",
       "lib/render",
+      "lib/text",
       "shell/internal/statefile",
       "shell/service/filechooseripc",
       "shell/shell/dialogqueue",
@@ -28044,7 +28045,6 @@
       "context",
       "errors",
       "fmt",
-      "github.com/rivo/uniseg",
       "golang.org/x/sys/unix",
       "io/fs",
       "log",
@@ -28118,6 +28118,7 @@
       "lib/i18n",
       "lib/mediatype",
       "lib/render",
+      "lib/text",
       "lib/xdg",
       "lib/xkb",
       "shell/service/fileindex",
@@ -28142,7 +28143,6 @@
       "context",
       "errors",
       "fmt",
-      "github.com/rivo/uniseg",
       "image",
       "log",
       "math",

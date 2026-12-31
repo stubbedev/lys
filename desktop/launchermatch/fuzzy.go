@@ -6,7 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/rivo/uniseg"
+	"github.com/stubbedev/lys/lib/text"
 )
 
 // FuzzyQuery is typed text compiled for searching: each word a fuzzy
@@ -466,24 +466,21 @@ func (a *atom) tighten(dst []int, hay []rune, start int) []int {
 	return dst
 }
 
-// AppendHaystack appends text as the matcher reads it to dst: one rune
+// AppendHaystack appends s as the matcher reads it to dst: one rune
 // per grapheme cluster, its positions counting clusters.
-func AppendHaystack(dst []rune, text string) []rune {
+func AppendHaystack(dst []rune, s string) []rune {
 	i := 0
-	for i < len(text) && text[i] < utf8.RuneSelf {
+	for i < len(s) && s[i] < utf8.RuneSelf {
 		i++
 	}
-	if i == len(text) {
-		dst = slices.Grow(dst, len(text))
-		for k := range len(text) {
-			dst = append(dst, rune(text[k]))
+	if i == len(s) {
+		dst = slices.Grow(dst, len(s))
+		for k := range len(s) {
+			dst = append(dst, rune(s[k]))
 		}
 		return dst
 	}
-	state := -1
-	for len(text) > 0 {
-		var cluster string
-		cluster, text, _, state = uniseg.FirstGraphemeClusterInString(text, state)
+	for cluster := range text.Clusters(s) {
 		r, _ := utf8.DecodeRuneInString(cluster)
 		dst = append(dst, r)
 	}

@@ -190,7 +190,7 @@ func (c *clusters) with(char int32, r rune) int32 {
 	if id, ok := c.ids[text]; ok {
 		return id
 	}
-	if len(c.texts) >= mostClusters || uniseg.GraphemeClusterCount(text) == 0 || len([]rune(text)) > clusterRunes {
+	if len(c.texts) >= mostClusters || len([]rune(text)) > clusterRunes {
 		return char
 	}
 	if c.ids == nil {

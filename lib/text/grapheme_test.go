@@ -55,14 +55,29 @@ func TestClusterStarts(t *testing.T) {
 	}
 }
 
+// sizedCluster is a cluster and the cells it takes.
+type sizedCluster struct {
+	cluster string
+	cells   int
+}
+
+func sizedClusters(s string) []sizedCluster {
+	var out []sizedCluster
+	for cluster, cells := range Cells(s) {
+		out = append(out, sizedCluster{cluster, cells})
+	}
+	return out
+}
+
 // stepClusters are the grapheme clusters of s as uniseg's Step reads
 // them, its state passed from each cluster to the next.
-func stepClusters(s string) []string {
-	var clusters []string
+func stepClusters(s string) []sizedCluster {
+	var clusters []sizedCluster
 	for state := -1; len(s) > 0; {
 		var cluster string
-		cluster, s, _, state = uniseg.StepString(s, state)
-		clusters = append(clusters, cluster)
+		var boundaries int
+		cluster, s, boundaries, state = uniseg.StepString(s, state)
+		clusters = append(clusters, sizedCluster{cluster, boundaries >> uniseg.ShiftWidth})
 	}
 	return clusters
 }
@@ -82,8 +97,13 @@ func TestClustersAreThoseOfTheWholeText(t *testing.T) {
 	rs := make([]rune, 0, longest)
 	var texts func()
 	texts = func() {
-		if s := string(rs); !slices.Equal(slices.Collect(Clusters(s)), stepClusters(s)) {
-			t.Errorf("Clusters(%q) = %q, want %q", s, slices.Collect(Clusters(s)), stepClusters(s))
+		s := string(rs)
+		want := stepClusters(s)
+		if got := sizedClusters(s); !slices.Equal(got, want) {
+			t.Errorf("Cells(%q) = %v, want %v", s, got, want)
+		}
+		if got := ClusterCount(s); got != len(want) {
+			t.Errorf("ClusterCount(%q) = %d, want %d", s, got, len(want))
 		}
 		if len(rs) == longest {
 			return

@@ -58,6 +58,7 @@ func TestScreen(t *testing.T) {
 		{"bad utf-8", "a\xffb\xe2\x82", "a\uFFFDb"},
 		{"wide characters", "日本x", "日本x"},
 		{"a wide character wraps whole", "012345678日", "012345678\n日"},
+		{"Devanagari after a space", "a क्षेत", "a क्षेत"},
 		{"half a wide character overwritten", "日本\x1b[2Gx", " x本"},
 		{"combining marks", "e\u0301x", "e\u0301x"},
 		{"a mark on a wide character", "日\u0301x", "日\u0301x"},

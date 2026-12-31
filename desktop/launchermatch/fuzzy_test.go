@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/testbuild"
 )
 
 // drawnText is up to n letters of few, so queries match often and nearly
@@ -42,6 +44,31 @@ func TestMissesAgreesWithTheScore(t *testing.T) {
 	}
 	if matched < 1000 || missed < 1000 {
 		t.Errorf("%d matched and %d missed, want both tried", matched, missed)
+	}
+}
+
+func TestAHaystackHasOneRuneForEachCharacter(t *testing.T) {
+	for text, want := range map[string]string{
+		"":                      "",
+		"a b":                   "a b",
+		"e\u0301a":              "ea",
+		"my नोट":                "my नट",
+		"a😀क":                   "a😀क",
+		"a क्षेत्र":             "a कत",
+		"\U0001F1E9\U0001F1F0ख": "\U0001F1E9ख",
+	} {
+		if got := string(Haystack(text)); got != want {
+			t.Errorf("the haystack of %q is %q, want %q", text, got, want)
+		}
+	}
+}
+
+func TestAHaystackInHeldMemoryAllocatesNothing(t *testing.T) {
+	held := make([]rune, 0, 64)
+	for _, text := range []string{"Visual Studio Code", "Résumé 日本 नोट"} {
+		if n := testbuild.AllocsPerRun(100, func() { AppendHaystack(held, text) }); n != 0 {
+			t.Errorf("the haystack of %q costs %v allocations", text, n)
+		}
 	}
 }
 

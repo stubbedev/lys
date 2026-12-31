@@ -53,14 +53,36 @@ const unchained = -1
 // Clusters are the grapheme clusters of s, in one pass and none copied.
 func Clusters(s string) iter.Seq[string] {
 	return func(yield func(string) bool) {
-		for rest := s; len(rest) > 0; {
-			var cluster string
-			cluster, rest, _, _ = uniseg.FirstGraphemeClusterInString(rest, unchained)
+		for cluster := range Cells(s) {
 			if !yield(cluster) {
 				return
 			}
 		}
 	}
+}
+
+// Cells are the Clusters of s, each with how many cells of a terminal it
+// takes.
+func Cells(s string) iter.Seq2[string, int] {
+	return func(yield func(string, int) bool) {
+		for rest := s; len(rest) > 0; {
+			var cluster string
+			var cells int
+			cluster, rest, cells, _ = uniseg.FirstGraphemeClusterInString(rest, unchained)
+			if !yield(cluster, cells) {
+				return
+			}
+		}
+	}
+}
+
+// ClusterCount is how many grapheme clusters s has.
+func ClusterCount(s string) int {
+	n := 0
+	for range Clusters(s) {
+		n++
+	}
+	return n
 }
 
 // ClusterRun returns the [start, end) rune span of the grapheme cluster
@@ -276,5 +298,5 @@ func NextCluster(rs []rune, at int) int {
 // a second regional indicator after a complete flag pair reads as
 // continuing, which only coarsens undo grouping, never text.
 func ContinuesCluster(prev, next rune) bool {
-	return uniseg.GraphemeClusterCount(string([]rune{prev, next})) == 1
+	return ClusterCount(string([]rune{prev, next})) == 1
 }

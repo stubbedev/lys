@@ -9,10 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rivo/uniseg"
-
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/strftime"
+	"github.com/stubbedev/lys/lib/text"
 )
 
 // snippetTemplate is a snippet's text read for its placeholders: the
@@ -49,11 +48,11 @@ type filledSnippet struct {
 // typed is the filled text with its caret, counted in the characters a
 // Left key steps over.
 func (s *filledSnippet) typed() Type {
-	text := s.text.String()
+	filled := s.text.String()
 	if s.cursor < 0 {
-		return Type{Text: text}
+		return Type{Text: filled}
 	}
-	return Type{Text: text, CaretBack: uniseg.GraphemeClusterCount(text[s.cursor:])}
+	return Type{Text: filled, CaretBack: text.ClusterCount(filled[s.cursor:])}
 }
 
 // errNoClipboardText is a snippet's {clipboard} filled while the

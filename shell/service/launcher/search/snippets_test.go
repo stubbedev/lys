@@ -55,13 +55,20 @@ func TestSnippetPlaceholdersAreFilledAsItIsUsed(t *testing.T) {
 }
 
 func TestTheCaretIsLeftAtTheCursorCountedInCharacters(t *testing.T) {
-	tmpl, err := parseSnippet("<b>{cursor}</b> 🧑‍🚀")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := tmpl.fill(snippetFillAt(nil, nil))
-	if err != nil || got.Text != "<b></b> 🧑‍🚀" || got.CaretBack != 6 {
-		t.Errorf("filled %+v, %v, want the caret 6 characters back", got, err)
+	for text, want := range map[string]Type{
+		"<b>{cursor}</b> 🧑‍🚀": {Text: "<b></b> 🧑‍🚀", CaretBack: 6},
+		"{cursor}a नोट":       {Text: "a नोट", CaretBack: 4},
+		"{cursor}a😀क":         {Text: "a😀क", CaretBack: 3},
+		"{cursor}क्ष":         {Text: "क्ष", CaretBack: 1},
+		"a नोट{cursor}":       {Text: "a नोट"},
+	} {
+		tmpl, err := parseSnippet(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := tmpl.fill(snippetFillAt(nil, nil)); err != nil || got.Text != want.Text || got.CaretBack != want.CaretBack {
+			t.Errorf("%q filled %+v, %v, want %+v", text, got, err, want)
+		}
 	}
 }
 

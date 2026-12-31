@@ -3,9 +3,8 @@ package cli
 import (
 	"strings"
 
-	"github.com/rivo/uniseg"
-
 	"github.com/stubbedev/lys/ctl/op"
+	"github.com/stubbedev/lys/lib/text"
 )
 
 // style is the parameters of an SGR sequence. The palette is the
@@ -33,26 +32,30 @@ func (s Screen) paint(as style, text string) string {
 	return "\x1b[" + string(as) + "m" + text + "\x1b[0m"
 }
 
-func cells(text string) int { return uniseg.StringWidth(text) }
+// cells is how many cells s takes.
+func cells(s string) int {
+	n := 0
+	for _, size := range text.Cells(s) {
+		n += size
+	}
+	return n
+}
 
 const ellipsis = "…"
 
-// fit is text cut to width cells, ending in an ellipsis when it was
-// longer.
-func fit(text string, width int) string {
-	if cells(text) <= width {
-		return text
-	}
-	rest, state, used := text, -1, 0
-	for {
-		var size int
-		remaining := rest
-		_, rest, size, state = uniseg.FirstGraphemeClusterInString(rest, state)
-		if used+size > width-1 {
-			return text[:len(text)-len(remaining)] + ellipsis
-		}
+// fit is s cut to width cells, ending in an ellipsis when it was longer.
+func fit(s string, width int) string {
+	used, kept := 0, 0
+	for cluster, size := range text.Cells(s) {
 		used += size
+		if used < width {
+			kept += len(cluster)
+		}
 	}
+	if used <= width {
+		return s
+	}
+	return s[:kept] + ellipsis
 }
 
 // pad is text painted and filled up to width cells, on its left for a

@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/rivo/uniseg"
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -25,6 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/text"
 	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/shell/dialogqueue"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
@@ -595,7 +595,7 @@ func selectStem(e *widget.Entry) {
 		return
 	}
 	e.MoveHome()
-	e.MoveCursorExtending(uniseg.GraphemeClusterCount(stem))
+	e.MoveCursorExtending(text.ClusterCount(stem))
 }
 
 // extOf is name's last extension with its dot, "" for none; a dot
