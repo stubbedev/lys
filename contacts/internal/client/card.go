@@ -252,7 +252,7 @@ func (d *card) picture() {
 func (d *card) called() said {
 	all := saidOf(nameKind, d.person.Cards)
 	if len(all) == 0 {
-		return said{detail: detail{parts: nameKind.blank()}, cards: d.person.Cards}
+		return said{parts: nameKind.blank(), cards: d.person.Cards}
 	}
 	name := all[0]
 	name.cards = slices.DeleteFunc(slices.Clone(d.person.Cards), func(c contactsapi.Card) bool {
