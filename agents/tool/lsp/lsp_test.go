@@ -17,6 +17,7 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
@@ -632,6 +633,8 @@ func TestARenameClaimsAndChangesEachFile(t *testing.T) {
 		p.write("b.go", "one\n")
 		if out, err := plan.Run(t.Context(), nil); err != nil || p.holds("a.go") != "two\n\"ü𝄞\" + two\n" || p.holds("b.go") != "two\n" {
 			t.Errorf("%q, %v: %q, %q", out.Text, err, p.holds("a.go"), p.holds("b.go"))
+		} else if want := []agentsapi.ChangedFile{{Path: p.path("a.go"), Added: 2, Removed: 2}, {Path: p.path("b.go"), Added: 1, Removed: 1}}; !slices.Equal(out.Detail.Changes(), want) {
+			t.Errorf("it tells of %+v", out.Detail)
 		}
 		if len(p.host.seen) > 0 {
 			t.Errorf("the model is taken to have seen %v", p.host.seen)

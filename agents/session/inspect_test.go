@@ -1,7 +1,10 @@
 package session
 
 import (
+	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -148,6 +151,66 @@ func TestTheHistoryIsOfTheWorkspaceAsked(t *testing.T) {
 			if got, err := h.PromptHistory(t.Context(), tc.req); !errors.Is(err, tc.want) {
 				t.Errorf("%s gives %+v, %v", name, got, err)
 			}
+		}
+	})
+}
+
+func TestTheFilesOfASessionAreThoseItsToolsChanged(t *testing.T) {
+	edits := does("edit", false, 0, func(string) run {
+		return func(context.Context, func(string)) (tool.Output, error) {
+			return tool.Output{Detail: agentsapi.Detail{Path: "/work/a.go", Added: 2, Removed: 1}}, nil
+		}
+	})
+	m := plays(map[string][]modeltest.Answer{
+		"go": {modeltest.Use(use("e", "edit", ""), agent("a", "work", "")), modeltest.Say("ok")}, "work": {modeltest.Use(use("e", "edit", "")), modeltest.Say("ok")},
+	})
+	leading(t, m, []tool.Tool{edits}, func(t *testing.T, h *harness) {
+		h.ask("go")
+		if got, err := h.ChangedFiles(t.Context(), h.id); err != nil || !slices.Equal(got, []agentsapi.ChangedFile{{Path: "/work/a.go", Added: 4, Removed: 2}}) {
+			t.Errorf("it changed %+v, %v", got, err)
+		}
+		if _, err := h.ChangedFiles(t.Context(), "gone"); !errors.Is(err, agentsapi.ErrNotFound) {
+			t.Errorf("one that is not there gives %v", err)
+		}
+	})
+}
+
+func TestTheKindsOfAProjectAreListedOnceItIsTrusted(t *testing.T) {
+	with(t, modeltest.Func(sayOK), nil, func(t *testing.T, h *harness) {
+		h.kind("mine", "---\ndescription: Mends\n---\n")
+		h.kind("broken", "---\n---\n")
+		dir := filepath.Join(h.dir, "work/.agents/agents")
+		if err := errors.Join(os.MkdirAll(dir, 0o700), os.WriteFile(filepath.Join(dir, "theirs.md"), []byte("---\ndescription: Theirs\n---\n"), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		h.start()
+		w := h.view().Session.Workspace
+		names := func() string {
+			t.Helper()
+			all, err := h.AgentKinds(t.Context(), w)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out []string
+			for _, k := range all {
+				if (k.Name == "broken") != (k.Problem != "") || (k.Path == "") != (k.Name == "general" || k.Name == "explore") {
+					t.Errorf("there is %+v", k)
+				}
+				out = append(out, k.Name)
+			}
+			return strings.Join(out, " ")
+		}
+		if got := names(); got != "broken explore general mine" {
+			t.Errorf("of a project nobody trusts there are %s", got)
+		}
+		if _, err := h.TrustWorkspace(t.Context(), agentsapi.TrustWorkspace{Workspace: w, Trusted: true}); err != nil {
+			t.Fatal(err)
+		}
+		if got := names(); got != "broken explore general mine theirs" {
+			t.Errorf("of a trusted one there are %s", got)
+		}
+		if _, err := h.AgentKinds(t.Context(), "gone"); !errors.Is(err, agentsapi.ErrNotFound) {
+			t.Errorf("of no project there is %v", err)
 		}
 	})
 }

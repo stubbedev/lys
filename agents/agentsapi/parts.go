@@ -135,6 +135,9 @@ type Detail struct {
 	Diff    string `json:"diff,omitempty"`
 	Added   int    `json:"added,omitempty"`
 	Removed int    `json:"removed,omitempty"`
+	// Changed are the files when it changed more than one, which Path and Diff
+	// do not tell of then.
+	Changed []ChangedFile `json:"changed,omitempty"`
 	// Exit is the exit status of a command that ended.
 	Exit *int `json:"exit,omitempty"`
 	// Job is the background job a command became.
@@ -146,6 +149,14 @@ type Detail struct {
 	Agent SessionID `json:"agent,omitempty"`
 	// Hooks are what hooks did before and after it ran.
 	Hooks []HookRun `json:"hooks,omitempty"`
+}
+
+// Changes are the files that it changed, each with its lines.
+func (d Detail) Changes() []ChangedFile {
+	if d.Added+d.Removed == 0 || d.Path == "" {
+		return d.Changed
+	}
+	return []ChangedFile{{Path: d.Path, Added: d.Added, Removed: d.Removed}}
 }
 
 const (

@@ -226,4 +226,19 @@ var migrations = []sqlitedb.Migration{
 	CREATE INDEX messages_said ON messages (said, id) WHERE said IS NOT NULL AND dropped IS NULL;
 	CREATE INDEX messages_said_in ON messages (session, dropped, id, said) WHERE said IS NOT NULL;
 	`},
+	{Schema: `
+	CREATE TABLE changes (
+		message INTEGER NOT NULL,
+		idx INTEGER NOT NULL,
+		path TEXT NOT NULL,
+		added INTEGER NOT NULL,
+		removed INTEGER NOT NULL,
+		PRIMARY KEY (message, idx, path),
+		FOREIGN KEY (message, idx) REFERENCES parts (message, idx) ON DELETE CASCADE
+	) STRICT, WITHOUT ROWID;
+	INSERT INTO changes
+		SELECT p.message, p.idx, p.part ->> '$.value.detail.path', coalesce(p.part ->> '$.value.detail.added', 0), coalesce(p.part ->> '$.value.detail.removed', 0)
+		FROM messages m JOIN parts p ON p.message = m.id
+		WHERE m.kind = 'results' AND p.part ->> '$.value.detail.path' <> '' AND coalesce(p.part ->> '$.value.detail.added', p.part ->> '$.value.detail.removed') IS NOT NULL;
+	`},
 }

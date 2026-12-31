@@ -48,6 +48,7 @@ type Library interface {
 	Command(p library.Project, id agentsapi.CommandID) (agentsapi.Command, error)
 	Say(p library.Project, req agentsapi.RunCommand) (string, error)
 	Skills(p library.Project) ([]library.Skill, error)
+	Agents(p library.Project) ([]library.Agent, error)
 }
 
 // Where is where a session works: in a workspace, or for it in a worktree.

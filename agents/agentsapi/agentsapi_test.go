@@ -23,6 +23,8 @@ var everyWhat = []What{
 	TurnEnded{Outcome: Outcome{Run: "r", Error: Errorf(CodeModel, "no")}},
 	MessageAdded{Message: Message{ID: 1, Kind: KindPeer, Parts: Parts{Said{By: Peer{Session: "s", Title: "S", Nth: 1}, Text: "hi"}}}},
 	MessageAdded{Message: Message{ID: 1, Kind: KindPrompt, Parts: Parts{Text{Text: "hi"}, File{Name: "a.png", MIME: mediatype.PNG, Data: []byte{1, 2}}}}},
+	MessageAdded{Message: Message{ID: 1, Kind: KindCommand, Parts: Parts{Ran{Command: "make", Output: "no\n", Exit: 2}}}},
+	ServersChanged{},
 	PartSet{Message: 2, Index: 1, Part: Call{ID: "c", Tool: "read", Args: `{"a":1}`}},
 	PartSet{Message: 3, Part: Result{Call: "c", Status: StatusOK, Text: "x", Files: []File{{MIME: mediatype.PNG, Data: []byte{3}}}, Detail: Detail{Exit: new(int)}}},
 	PartSet{Message: 2, Part: Reasoning{Text: "hm", Took: time.Second}},

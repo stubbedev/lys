@@ -112,11 +112,23 @@ func (s *Service) ReadResource(context.Context, agentsapi.ResourceRef) (agentsap
 }
 
 // ChangedFiles implements agentsapi.Inspections.
-func (s *Service) ChangedFiles(context.Context, agentsapi.SessionID) ([]agentsapi.ChangedFile, error) {
-	return nil, errUnsupported
+func (s *Service) ChangedFiles(ctx context.Context, id agentsapi.SessionID) ([]agentsapi.ChangedFile, error) {
+	if _, err := s.deps.Store.Session(ctx, id); err != nil {
+		return nil, err
+	}
+	return s.deps.Store.ChangedFiles(ctx, id)
 }
 
 // AgentKinds implements agentsapi.Inspections.
-func (s *Service) AgentKinds(context.Context, agentsapi.WorkspaceID) ([]agentsapi.AgentKind, error) {
-	return nil, errUnsupported
+func (s *Service) AgentKinds(ctx context.Context, id agentsapi.WorkspaceID) ([]agentsapi.AgentKind, error) {
+	p, err := s.projectOf(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.deps.Library.Agents(p)
+	kinds := make([]agentsapi.AgentKind, len(all))
+	for i, a := range all {
+		kinds[i] = agentsapi.AgentKind{Name: a.Name, Description: a.Description, Path: a.Path, Problem: a.Problem}
+	}
+	return kinds, err
 }

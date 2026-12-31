@@ -452,6 +452,7 @@ func (k *Files) Rewrite(ctx context.Context, place tool.Place, changes []Change)
 			return tool.Output{Text: strings.Join(said, "\n")}, err
 		}
 		said = append(said, out.Text)
+		detail.Changed = append(detail.Changed, out.Detail.Changes()...)
 		detail.Added += out.Detail.Added
 		detail.Removed += out.Detail.Removed
 		if len(changes) == 1 {

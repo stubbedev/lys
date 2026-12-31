@@ -73,7 +73,21 @@ func setPart(ctx context.Context, db execer, id agentsapi.MessageID, index int, 
 	if err != nil {
 		return err
 	}
-	_, err = db.ExecContext(ctx, partSetSQL, id, index, string(data))
+	if _, err = db.ExecContext(ctx, partSetSQL, id, index, string(data)); err != nil {
+		return err
+	}
+	result, ok := p.(agentsapi.Result)
+	if !ok {
+		return nil
+	}
+	changed := result.Detail.Changes()
+	if len(changed) == 0 {
+		return nil
+	}
+	list, err := toJSON(changed)
+	if err == nil {
+		_, err = db.ExecContext(ctx, changesAddSQL, id, index, list)
+	}
 	return err
 }
 

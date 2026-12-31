@@ -587,6 +587,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		INSERT INTO messages (session, kind, provider, model, created, keeps, open)
 			SELECT 's' || (i % 300 + 1), 'answer', 'p', 'm', i, CASE WHEN i % 100 = 0 THEN i END, i % 9999 = 0 FROM n;
 		INSERT INTO parts SELECT id, 0, '{}' FROM messages;
+		INSERT INTO changes SELECT id, 0, '/f' || (id % 90), 1, 1 FROM messages WHERE id % 4 = 0;
 		INSERT INTO deltas SELECT id, 0, 0, 'x' FROM messages WHERE id % 50 = 0;
 		INSERT INTO seen SELECT session, 'f' || id, '1' FROM messages;
 		WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
@@ -684,6 +685,9 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		"message finish":        {messageFinishSQL, []any{"{}", nil, 0, 1}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
 		"message close":         {messageCloseSQL, []any{1}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
 		"introduced set":        {introducedSetSQL, []any{"{}", 1}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
+		"changes add":           {changesAddSQL, []any{1, 0, `[{"path":"/f","added":1,"removed":0}]`}, nil},
+		"changes of a part":     {`DELETE FROM changes WHERE message = ? AND idx = ?`, []any{1, 0}, []string{"SEARCH changes USING PRIMARY KEY (message=? AND idx=?)"}},
+		"changed":               {changedSQL, []any{"s4"}, []string{"SEARCH s USING INDEX sessions_by_parent (parent=?)", "SEARCH m USING COVERING INDEX messages_by_session (session=? AND dropped=?)", "SEARCH c USING PRIMARY KEY (message=?)"}},
 		"part set":              {partSetSQL, []any{1, 0, "{}"}, nil},
 		"parts clear":           {partsClearSQL, []any{1}, []string{"SEARCH parts USING COVERING INDEX sqlite_autoindex_parts_1 (message=?)"}},
 		"delta add":             {deltaAddSQL, []any{1, 0, 5, "x"}, nil},
