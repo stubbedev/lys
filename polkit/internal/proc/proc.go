@@ -22,7 +22,7 @@ func (root FS) dir(pid polkit.PID) string {
 
 // App is the id of the app that the process was started by, "" for none.
 func (root FS) App(pid polkit.PID) (string, error) {
-	cgroup, err := os.ReadFile(filepath.Join(root.dir(pid), "cgroup")) //nolint:gosec // a path under the proc root, built from a process id
+	cgroup, err := os.ReadFile(filepath.Join(root.dir(pid), "cgroup"))
 	if err != nil {
 		return "", fmt.Errorf("app of process %d: %w", pid, err)
 	}
