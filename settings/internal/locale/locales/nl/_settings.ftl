@@ -563,6 +563,7 @@ settings-title = Instellingen
 settings-reset-all = Alles resetten
 settings-close = Sluiten
 settings-search-placeholder = Instellingen zoeken
+settings-sidebar-width = Breedte van de zijbalk
 settings-search-title = Zoekresultaten
 settings-search-empty = Geen instelling komt overeen met de zoekopdracht
 

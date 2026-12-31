@@ -122,6 +122,7 @@ func newWindow(k *kit, cfg *config.Config, after func(time.Duration, func())) *w
 	w.sidebar = w.newSidebar(first, content)
 	w.sidebar.SetWidth(k.px(defaultSidebarWidth))
 	w.sidebar.SetResizable(k.px(minSidebarWidth), w.sidebarLimit())
+	w.sidebar.SetEdgeName(t.Get("settings-sidebar-width"))
 	w.root = widget.NewBox(widget.Column, 0, 0)
 	w.root.SetElement("window")
 	w.root.AddClass("settings-window")

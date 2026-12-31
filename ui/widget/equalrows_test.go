@@ -217,7 +217,7 @@ func TestASplitAskedForAgainAfterADragIsTaken(t *testing.T) {
 			if n := costs(func() { set(p, 120) }); n != 0 {
 				t.Errorf("the split there is costs %d marks of damage", n)
 			}
-			p.move(asked+40, p.bounds)
+			p.sep.held.move(p, asked+40)
 			set(p, 120)
 			if panedFrame(p, 400, 100); p.Position() != asked {
 				t.Errorf("the divider is at %d, want %d", p.Position(), asked)

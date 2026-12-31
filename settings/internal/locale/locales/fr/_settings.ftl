@@ -472,6 +472,7 @@ settings-title = Paramètres
 settings-reset-all = Tout réinitialiser
 settings-close = Fermer
 settings-search-placeholder = Rechercher un réglage
+settings-sidebar-width = Largeur de la barre latérale
 settings-search-title = Résultats de la recherche
 settings-search-empty = Aucun réglage ne correspond à la recherche
 

@@ -166,12 +166,14 @@ func TestSidebarSettingsApp(t *testing.T) {
 	s.SetResizable(200, 400)
 	b := s.dock.Bounds()
 	edge := Point{X: b.X + b.W, Y: b.Y + b.H/2}
-	if s.HitTest(edge) != Widget(s) {
-		t.Fatal("the panel's edge is not the resize handle")
+	r := &Router{Root: s}
+	r.Press(evdev.BTNLeft, edge, 0, NoInputTime)
+	if r.Pressed() != Widget(s.edge) {
+		t.Fatalf("a press on the panel's edge lands on %T, not the resize handle", r.Pressed())
 	}
-	s.PressAt(edge)
-	s.DragMove(Point{X: edge.X + 500, Y: edge.Y})
-	s.PressEnd()
+	past := Point{X: edge.X + 500, Y: edge.Y}
+	r.Move(past)
+	r.Release(evdev.BTNLeft, past, NoInputTime)
 	if s.Width() != 400 || reported != 400 {
 		t.Errorf("dragged past the bound: width %d reported %d, want 400", s.Width(), reported)
 	}
@@ -320,33 +322,193 @@ func TestSidebarItemHighlightFollowsThePointerAndTheFocus(t *testing.T) {
 	}
 }
 
-// laidDivider is a laid-out widget that resizes by a divider, and the
-// divider's line in it.
+// laidDivider is a laid-out widget that resizes by a divider, the
+// divider's line in it, and what of it the pointer and the keys land on.
 type laidDivider struct {
 	root Widget
-	line render.Rect
+	grip Widget
+	line func() render.Rect
+	// at is where the divider stands, and extent what it divides.
+	at     func() int
+	extent int
 }
 
-// The room the dividers are laid out in.
-const dividerRoomW, dividerRoomH = 900, 400
+// The room the dividers are laid out in, where they stand, and the bounds
+// they move in.
+const (
+	dividerRoomW, dividerRoomH = 900, 400
+	dividerStart               = 300
+	dividerLeast, dividerMost  = 200, 600
+)
 
-// The widgets a divider resizes, each laid out afresh.
+// The widgets a divider resizes, each laid out afresh, telling moved of a
+// move the user finished.
 var laidDividers = []struct {
 	name string
-	lay  func(t *testing.T) laidDivider
+	lay  func(t *testing.T, moved func()) laidDivider
 }{
-	{"paned", func(t *testing.T) laidDivider {
-		p := NewPaned(Row, NewSpacer(0, 0), NewSpacer(0, 0))
-		p.SetPosition(dividerRoomW / 3)
+	{"paned", func(t *testing.T, moved func()) laidDivider {
+		p := NewPaned(Row, NewSpacer(dividerLeast, 0), NewSpacer(0, 0))
+		p.SetMaxPosition(dividerMost)
+		p.SetPosition(dividerStart)
+		p.OnMoved = moved
 		arrangeStill(t, p, dividerRoomW, dividerRoomH)
-		return laidDivider{root: p, line: p.sepRect()}
+		return laidDivider{root: p, grip: p, line: p.sepRect, at: p.Position, extent: dividerRoomW - panedHandleW}
 	}},
-	{"sidebar", func(t *testing.T) laidDivider {
+	{"sidebar", func(t *testing.T, moved func()) laidDivider {
 		s, _ := newTestSidebar(t, dividerRoomW)
-		s.SetResizable(sidebarRail, dividerRoomW)
+		s.SetWidth(dividerStart)
+		s.SetResizable(dividerLeast, dividerMost)
+		s.OnWidthChanged = func(int) { moved() }
 		arrangeStill(t, s, dividerRoomW, dividerRoomH)
-		return laidDivider{root: s, line: s.edgeLine()}
+		return laidDivider{root: s, grip: s.edge, line: s.edgeLine, at: s.Width, extent: dividerRoomW}
 	}},
+}
+
+// The edge of a Sidebar moves by the keys that move a Paned's divider, as
+// far and within the same bounds, and tells of a move once and of a key
+// that moved nothing never.
+func TestEveryDividerMovesByTheSameKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		keys     []KeyAction
+		disabled bool
+		// want is where it stands after the keys, steps of a key from there.
+		want, steps int
+		moves       int
+	}{
+		{name: "Right", keys: []KeyAction{KeyRight}, want: dividerStart, steps: 1, moves: 1},
+		{name: "Left", keys: []KeyAction{KeyLeft}, want: dividerStart, steps: -1, moves: 1},
+		{name: "Home", keys: []KeyAction{KeyHome}, want: dividerLeast, moves: 1},
+		{name: "End", keys: []KeyAction{KeyEnd}, want: dividerMost, moves: 1},
+		{name: "Left at the least", keys: []KeyAction{KeyHome, KeyLeft}, want: dividerLeast, moves: 1},
+		{name: "Right at the most", keys: []KeyAction{KeyEnd, KeyRight}, want: dividerMost, moves: 1},
+		{name: "keys across it", keys: []KeyAction{KeyUp, KeyDown, KeyEnter}, want: dividerStart},
+		{name: "disabled", keys: []KeyAction{KeyRight, KeyEnd}, disabled: true, want: dividerStart},
+	} {
+		for _, d := range laidDividers {
+			t.Run(tc.name+"/"+d.name, func(t *testing.T) {
+				moves := 0
+				laid := d.lay(t, func() { moves++ })
+				r := &Router{Root: laid.root}
+				if err := r.SetFocus(laid.grip); err != nil {
+					t.Fatal(err)
+				}
+				if tc.disabled {
+					laid.root.(interface{ SetEnabled(bool) }).SetEnabled(false)
+				}
+				for _, k := range tc.keys {
+					r.KeyAction(k, 0)
+				}
+				arrangeStill(t, laid.root, dividerRoomW, dividerRoomH)
+				if got, want := laid.at(), tc.want+tc.steps*laid.extent/dividerKeySteps; got != want {
+					t.Errorf("the divider stands at %d, want %d", got, want)
+				}
+				if moves != tc.moves {
+					t.Errorf("it told of %d moves, want %d", moves, tc.moves)
+				}
+			})
+		}
+	}
+}
+
+// Assistive technology reads every divider as a splitter it can focus, and
+// Tab lands on it.
+func TestEveryDividerReadsAsASplitter(t *testing.T) {
+	for _, d := range laidDividers {
+		t.Run(d.name, func(t *testing.T) {
+			laid := d.lay(t, func() {})
+			if st := Describe(laid.grip); st.Role != RoleSplitter || !st.Focusable || !st.TabStop {
+				t.Errorf("the divider reads as %s, focusable %v, a Tab stop %v; want a splitter that is both", st.Role, st.Focusable, st.TabStop)
+			}
+		})
+	}
+}
+
+// The press that drags a divider reports it once, as the drag ends, and one
+// that moves nothing never.
+func TestEveryDividerTellsOfADragOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		by    []int
+		moves int
+	}{
+		{name: "a drag", by: []int{20, 40}, moves: 1},
+		{name: "a click"},
+	} {
+		for _, d := range laidDividers {
+			t.Run(tc.name+"/"+d.name, func(t *testing.T) {
+				moves := 0
+				laid := d.lay(t, func() { moves++ })
+				line := laid.line()
+				at := Point{X: line.X, Y: line.Y + line.H/2}
+				r := &Router{Root: laid.root}
+				r.Press(evdev.BTNLeft, at, 0, NoInputTime)
+				want := dividerStart
+				for _, by := range tc.by {
+					want = dividerStart + by
+					r.Move(Point{X: at.X + by, Y: at.Y})
+				}
+				if moves != 0 {
+					t.Error("it told of the move while the drag went on")
+				}
+				r.Release(evdev.BTNLeft, at, NoInputTime)
+				if moves != tc.moves || laid.at() != want {
+					t.Errorf("it told of %d moves and stands at %d, want %d and %d", moves, laid.at(), tc.moves, want)
+				}
+			})
+		}
+	}
+}
+
+// Tab reaches the edge of a sidebar after the panel's rows and before the
+// content, and only while the panel resizes; the edge has a name of its own
+// until the app gives it one.
+func TestTheEdgeOfASidebarIsAStopBetweenThePanelAndTheContent(t *testing.T) {
+	face := goldenFace(t)
+	content := NewButton(NewLabel(TextFace{Font: face, Px: 14}, "Content", 0), 0, 0)
+	s := NewSidebar(face, content)
+	s.AddGroup("", SidebarItem{Label: "Home", OnActivate: func() {}})
+	s.SetResizable(dividerLeast, dividerMost)
+	arrangeStill(t, s, dividerRoomW, dividerRoomH)
+	row := s.rows[0].button
+	r := &Router{Root: s}
+	walk := func() (stops []Widget) {
+		if err := r.SetFocus(row); err != nil {
+			t.Fatal(err)
+		}
+		for r.FocusNext(); r.Focused() != Widget(row); r.FocusNext() {
+			stops = append(stops, r.Focused())
+		}
+		return stops
+	}
+	if got := walk(); !slices.Equal(got, []Widget{s.edge, content}) {
+		t.Errorf("Tab from the row reaches %T, want the edge and then the content", got)
+	}
+	if got := Describe(s.edge).Name; got == "" {
+		t.Error("the edge has no name")
+	}
+	s.SetEdgeName("Named")
+	if got := Describe(s.edge).Name; got != "Named" {
+		t.Errorf("the edge is named %q, want the name it was given", got)
+	}
+	s.SetResizable(0, 0)
+	if got := walk(); !slices.Equal(got, []Widget{content}) {
+		t.Errorf("Tab from the row of a sidebar that does not resize reaches %T, want the content alone", got)
+	}
+}
+
+// The user resizes a sidebar no wider than leaves the content its minimum,
+// however wide its bounds let it be.
+func TestASidebarLeavesTheContentItsMinimum(t *testing.T) {
+	const content = 500
+	s := NewSidebar(goldenFace(t), NewSpacer(content, 0))
+	s.SetResizable(dividerLeast, dividerMost)
+	arrangeStill(t, s, dividerRoomW, dividerRoomH)
+	s.edge.KeyAction(KeyEnd, 0)
+	if got, want := s.Width(), dividerRoomW-content; got != want {
+		t.Errorf("End resizes the sidebar to %d, want %d", got, want)
+	}
 }
 
 // A Sidebar's resizing edge is the divider a Paned has: the line as
@@ -382,20 +544,21 @@ func TestEveryDividerLooksAndGrabsAlike(t *testing.T) {
 	} {
 		for _, d := range laidDividers {
 			t.Run(tc.name+"/"+d.name, func(t *testing.T) {
-				laid := d.lay(t)
-				if got, want := laid.line.W, atScale(panedHandleW); got != want {
-					t.Fatalf("the line %+v is %d wide, want %d", laid.line, got, want)
+				laid := d.lay(t, func() {})
+				line := laid.line()
+				if got, want := line.W, atScale(panedHandleW); got != want {
+					t.Fatalf("the line %+v is %d wide, want %d", line, got, want)
 				}
 				if tc.disabled {
 					laid.root.(interface{ SetEnabled(bool) }).SetEnabled(false)
 				}
-				at := Point{X: tc.pointer(laid.line), Y: laid.line.Y + laid.line.H/2}
+				at := Point{X: tc.pointer(line), Y: line.Y + line.H/2}
 				r := &Router{Root: laid.root}
 				r.Move(at)
 				if tc.press {
 					r.Press(evdev.BTNLeft, at, 0, NoInputTime)
 				}
-				if grabs := r.Hovered() == laid.root; grabs != tc.grabs {
+				if grabs := r.Hovered() == laid.grip; grabs != tc.grabs {
 					t.Errorf("the pointer at %v hovers %T: grabbing the divider is %v, want %v", at, r.Hovered(), grabs, tc.grabs)
 				}
 				if tc.grabs {
@@ -404,7 +567,7 @@ func TestEveryDividerLooksAndGrabsAlike(t *testing.T) {
 					}
 				}
 				data := paintTree(laid.root, dividerRoomW, dividerRoomH)
-				got := render.ColorFromBytes(data[at.Y*render.Stride(dividerRoomW)+laid.line.X*4:])
+				got := render.ColorFromBytes(data[at.Y*render.Stride(dividerRoomW)+line.X*4:])
 				if want := tc.shade(Current()); got != want {
 					t.Errorf("the line paints %#08x, want %#08x", uint32(got), uint32(want))
 				}
@@ -426,7 +589,7 @@ func TestASidebarThatDoesNotResizeHasNoDivider(t *testing.T) {
 	away := edge()
 	r := &Router{Root: s}
 	r.Move(at)
-	if r.Hovered() == Widget(s) {
+	if r.Hovered() == Widget(s.edge) {
 		t.Error("the edge of a sidebar that does not resize grabs the pointer")
 	}
 	r.Press(evdev.BTNLeft, at, 0, NoInputTime)

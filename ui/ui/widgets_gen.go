@@ -9088,6 +9088,18 @@ func (b *SidebarBuilder) WatchCollapse(get func() widget.SidebarCollapse) *Sideb
 	return b
 }
 
+// EdgeName calls (*widget.Sidebar).SetEdgeName.
+func (b *SidebarBuilder) EdgeName(name string) *SidebarBuilder {
+	b.do(func(s *Scope, w *widget.Sidebar) { w.SetEdgeName(name) })
+	return b
+}
+
+// WatchEdgeName re-applies SetEdgeName with get's value after every update.
+func (b *SidebarBuilder) WatchEdgeName(get func() string) *SidebarBuilder {
+	b.watch(func(w *widget.Sidebar) { w.SetEdgeName(get()) })
+	return b
+}
+
 // Expanded calls (*widget.Sidebar).SetExpanded.
 func (b *SidebarBuilder) Expanded(on bool) *SidebarBuilder {
 	b.do(func(s *Scope, w *widget.Sidebar) { w.SetExpanded(on) })

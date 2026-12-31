@@ -568,6 +568,7 @@ settings-title = Einstellungen
 settings-reset-all = Alles zurücksetzen
 settings-close = Schließen
 settings-search-placeholder = Einstellungen durchsuchen
+settings-sidebar-width = Breite der Seitenleiste
 settings-search-title = Suchergebnisse
 settings-search-empty = Keine Einstellung entspricht der Suche
 

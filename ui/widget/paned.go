@@ -2,91 +2,8 @@ package widget
 
 import (
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/internal/style"
 )
-
-// panedHandleW is the width of a divider, the line a drag moves to
-// resize what lies beside it, a one-pixel handle; panedHandleSlop is
-// how far beyond it a press still grabs, so the handle is easy to hit
-// without being easy to see; both at scale 1.
-const (
-	panedHandleW    = 1
-	panedHandleSlop = 6
-)
-
-// divider is the pointer's hold on a resizable edge, and the look and
-// the hit zone every one has: a Paned's between its panes, a Sidebar's
-// along its docked panel.
-type divider struct {
-	hovered, pressed bool
-}
-
-// hoverState is the :hover and :active of the node that shows the
-// divider.
-func (d divider) hoverState() style.State {
-	return stateIf(d.hovered, style.Hover) | stateIf(d.pressed, style.Active)
-}
-
-// hover tracks the pointer on the divider, and reports a change: a
-// repaint its owner owes.
-func (d *divider) hover(on bool) (changed bool) {
-	changed = d.hovered != on
-	d.hovered = on
-	return changed
-}
-
-// press tracks the press that drags the divider, as hover does the
-// pointer.
-func (d *divider) press(on bool) (changed bool) {
-	changed = d.pressed != on
-	d.pressed = on
-	return changed
-}
-
-// shade is the theme's colour of the line: the border's at rest,
-// brighter under the pointer, the accent while pressed, and the
-// disabled text's when its owner takes no input.
-func (d divider) shade(enabled bool) Color {
-	th := Current()
-	switch {
-	case !enabled:
-		return th.DisabledText()
-	case d.pressed:
-		return th.Accent
-	case d.hovered:
-		return th.TextMuted
-	}
-	return th.Border
-}
-
-// unstyled is the style of a divider no stylesheet has a node for.
-var unstyled style.Values
-
-// paint draws the divider over rect: the box layers sv declares, over
-// the theme's shade where it declares no background, its ends rounded
-// where it declares no radius.
-func (d divider) paint(cv *render.Canvas, sv *style.Values, rect render.Rect, enabled bool) {
-	radii := radiusOr(sv, min(rect.W, rect.H)/2)
-	fx := pushEffects(cv, sv, rect, radii)
-	cv = fx.cv
-	defer fx.pop()
-	paintBoxBehind(cv, sv, rect, radii, borderOf(sv), pickc(0, sv, style.PropBackgroundColor, d.shade(enabled)))
-	paintOutline(cv, sv, rect, radii)
-}
-
-// dividerGrabs reports whether pt is in the hit zone of the divider
-// whose line across axis is line: the line plus the slop either side,
-// generously overlapping what lies beside it.
-func dividerGrabs(line render.Rect, axis Axis, pt Point) bool {
-	slop := atScale(panedHandleSlop)
-	if axis == Column {
-		return pt.X >= line.X && pt.X < line.X+line.W &&
-			pt.Y >= line.Y-slop && pt.Y < line.Y+line.H+slop
-	}
-	return pt.Y >= line.Y && pt.Y < line.Y+line.H &&
-		pt.X >= line.X-slop && pt.X < line.X+line.W+slop
-}
 
 // Paned is a two-pane container with a draggable divider: children are
 // arranged along the axis (Row side by side, Column stacked), the
@@ -124,8 +41,6 @@ type Paned struct {
 	fromEnd     bool
 	arranged    int
 	arrangedSet bool
-	// moved is whether the drag under way moved the divider.
-	moved bool
 	// maxPos caps the position (SetMaxPosition); zero is no cap.
 	maxPos int
 	// sep is the divider between the panes.
@@ -236,7 +151,7 @@ func (p *Paned) request(px int, fromEnd bool) {
 }
 
 // EndSize is the end pane's arranged size along the axis.
-func (p *Paned) EndSize() int { return p.availMain(p.bounds) - p.arranged }
+func (p *Paned) EndSize() int { return p.availMain() - p.arranged }
 
 // SetMaxPosition caps the divider at pos pixels from the start edge
 // (the start pane's largest extent), above the start pane's floor;
@@ -249,58 +164,45 @@ func (p *Paned) SetMaxPosition(pos int) {
 	p.InvalidateLayout()
 }
 
-// availMain is the dividable extent inside r: the main size minus the
-// divider slot.
-func (p *Paned) availMain(r render.Rect) int {
-	return max(0, Size{W: r.W, H: r.H}.Along(p.axis)-p.sepSlot())
+// availMain is the dividable extent: the main size minus the divider
+// slot.
+func (p *Paned) availMain() int {
+	return max(0, Size{W: p.bounds.W, H: p.bounds.H}.Along(p.axis)-p.sepSlot())
 }
 
-// clampPos clamps a requested position between the panes' minimums
-// inside r.
-func (p *Paned) clampPos(pos int, r render.Rect) int {
-	avail := p.availMain(r)
+// dividerRoom is the room between the panes' minimums, under the cap.
+func (p *Paned) dividerRoom() dividerRoom {
+	room := dividerRoom{extent: p.availMain(), startAtMost: p.maxPos}
 	start, end := p.shown()
-	lo := 0
 	if start != nil {
-		lo = min(p.paneRequest(start).Min, avail)
+		room.start = p.paneRequest(start).Min
 	}
-	hi := avail
 	if end != nil {
-		hi = max(lo, avail-min(p.paneRequest(end).Min, avail))
+		room.end = p.paneRequest(end).Min
 	}
-	if p.maxPos > 0 {
-		hi = max(lo, min(hi, p.maxPos))
-	}
-	return min(max(pos, lo), hi)
+	return room
 }
 
-// move is the user moving the divider: the request becomes where it
-// stands, clamped in r.
-func (p *Paned) move(pos int, r render.Rect) {
-	if !p.divided() {
-		return
-	}
-	pos = p.clampPos(pos, r)
-	if pos == p.arranged {
-		return
-	}
-	p.position, p.positionSet, p.moved = pos, true, true
+func (p *Paned) dividerAt() int { return p.arranged }
+
+// placeDivider is the user moving the divider: the request becomes where
+// it stands.
+func (p *Paned) placeDivider(pos int) {
+	p.position, p.positionSet = pos, true
 	if p.fromEnd {
-		p.position = p.availMain(r) - pos
+		p.position = p.availMain() - pos
 	}
-	p.applyPos(pos, r)
+	p.applyPos(pos)
 }
 
-// settleMove reports a move of the divider the user finished.
-func (p *Paned) settleMove() {
-	if !p.moved {
-		return
-	}
-	p.moved = false
+func (p *Paned) dividerMoved() {
 	if p.OnMoved != nil {
 		p.OnMoved()
 	}
 }
+
+// movable reports whether there is a divider the user may move.
+func (p *Paned) movable() bool { return IsEnabled(p) && p.divided() }
 
 // divided reports whether both panes show, so there is a divider.
 func (p *Paned) divided() bool {
@@ -308,16 +210,16 @@ func (p *Paned) divided() bool {
 	return start != nil && end != nil
 }
 
-// applyPos arranges the divider at pos clamped in r, leaving the
+// applyPos arranges the divider at pos clamped to its room, leaving the
 // request alone, and fires the hook on change. A missing or hidden
 // pane means there is no divider: the position rests at zero and
 // nothing fires.
-func (p *Paned) applyPos(pos int, r render.Rect) {
+func (p *Paned) applyPos(pos int) {
 	if !p.divided() {
 		p.arranged, p.arrangedSet = 0, true
 		return
 	}
-	pos = p.clampPos(pos, r)
+	pos = p.dividerRoom().clamp(pos)
 	if p.arrangedSet && p.arranged == pos {
 		return
 	}
@@ -367,14 +269,14 @@ func (p *Paned) Arrange(r render.Rect) {
 	p.node.Arrange(r)
 	req := p.position
 	if p.fromEnd {
-		req = p.availMain(r) - p.position
+		req = p.availMain() - p.position
 	}
 	if start, _ := p.shown(); !p.positionSet && start != nil {
 		// No request yet: open at the start pane's natural size, GTK's
 		// default split.
 		req = p.paneRequest(start).Nat
 	}
-	p.applyPos(req, r)
+	p.applyPos(req)
 	p.placePanes()
 }
 
@@ -520,22 +422,20 @@ func (p *Paned) invalidateDivider(changed style.State) {
 }
 
 // PressEnd implements PressEnder: the drag moving the divider is over.
-func (p *Paned) PressEnd() { p.settleMove() }
+func (p *Paned) PressEnd() { p.sep.held.settle(p) }
 
 // DragMove drags the divider to the pointer: the position is where the
-// pointer sits minus half the handle, clamped by the arrangement.
+// pointer sits minus half the handle, as far as there is room.
 // Disabled panes do not drag.
 func (p *Paned) DragMove(pt Point) {
-	if !IsEnabled(p) {
+	if !p.movable() {
 		return
 	}
-	var main int
+	main := pt.X - p.bounds.X
 	if p.axis == Column {
 		main = pt.Y - p.bounds.Y
-	} else {
-		main = pt.X - p.bounds.X
 	}
-	p.move(main-atScale(panedHandleW)/2, p.bounds)
+	p.sep.held.move(p, main-atScale(panedHandleW)/2)
 }
 
 // KeyAction implements KeyActionHandler: arrows nudge the divider
@@ -543,38 +443,15 @@ func (p *Paned) DragMove(pt Point) {
 // Home and End pin it to the extremes; the cross-axis arrows and every
 // other action are not the handle's. Disabled panes ignore keys.
 func (p *Paned) KeyAction(a KeyAction, mods Mods) {
-	if !IsEnabled(p) {
-		return
+	if p.movable() {
+		p.sep.held.key(p, p.axis, a)
 	}
-	var forward, back, home, end bool
-	if p.axis == Column {
-		forward, back, home, end = a == KeyDown, a == KeyUp, a == KeyHome, a == KeyEnd
-	} else {
-		forward, back, home, end = a == KeyRight, a == KeyLeft, a == KeyHome, a == KeyEnd
-	}
-	step := max(1, p.availMain(p.bounds)/20)
-	switch {
-	case forward:
-		p.move(p.arranged+step, p.bounds)
-	case back:
-		p.move(p.arranged-step, p.bounds)
-	case home:
-		p.move(0, p.bounds)
-	case end:
-		p.move(p.availMain(p.bounds), p.bounds)
-	}
-	p.settleMove()
 }
 
 // CursorName returns the resize cursor for the axis while the handle
 // is the hovered widget (HitTest returns the Paned only inside the
 // handle's hit zone, so being hovered is being on the handle).
-func (p *Paned) CursorName() string {
-	if p.axis == Column {
-		return xcursor.ShapeRowResize
-	}
-	return xcursor.ShapeColResize
-}
+func (p *Paned) CursorName() string { return dividerCursor(p.axis) }
 
 func (p *Paned) hoverState() style.State { return p.sep.held.hoverState() }
 

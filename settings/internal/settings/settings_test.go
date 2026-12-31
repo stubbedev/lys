@@ -606,6 +606,38 @@ func TestSidebarDragIsClampedToTheScaledLimit(t *testing.T) {
 	}
 }
 
+// The keys resize the sidebar by its edge, a splitter with a name, from the
+// width it opens with down to the least and up to the limit.
+func TestTheSidebarResizesByTheKeys(t *testing.T) {
+	w := laidOutPage(t, "", "notifications", sweepW)
+	var edges []widget.Widget
+	treetest.Walk(w.sidebar, func(x widget.Widget) {
+		if widget.RoleOf(x) == widget.RoleSplitter {
+			edges = append(edges, x)
+		}
+	})
+	if len(edges) != 1 {
+		t.Fatalf("the window has %d splitters, want the sidebar's edge alone", len(edges))
+	}
+	if got, want := widget.Describe(edges[0]).Name, locale.T().Get("settings-sidebar-width"); got != want {
+		t.Errorf("the edge is named %q, want %q", got, want)
+	}
+	r := &widget.Router{Root: w.root}
+	if err := r.SetFocus(edges[0]); err != nil {
+		t.Fatal(err)
+	}
+	opened := w.sidebar.Width()
+	if r.KeyAction(widget.KeyRight, 0); w.sidebar.Width() <= opened {
+		t.Errorf("Right took the sidebar from %d to %d, want it wider", opened, w.sidebar.Width())
+	}
+	if r.KeyAction(widget.KeyHome, 0); w.sidebar.Width() != w.k.px(minSidebarWidth) {
+		t.Errorf("Home took the sidebar to %d, want the least, %d", w.sidebar.Width(), w.k.px(minSidebarWidth))
+	}
+	if r.KeyAction(widget.KeyEnd, 0); w.sidebar.Width() != w.sidebarLimit() {
+		t.Errorf("End took the sidebar to %d, want the limit, %d", w.sidebar.Width(), w.sidebarLimit())
+	}
+}
+
 // The reset-all confirm is lys-ui's modal alert: Esc and cancel keep
 // the overrides, Enter answers nothing, and only the destructive
 // confirm drops them.

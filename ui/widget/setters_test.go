@@ -499,6 +499,12 @@ func setterRigs(t *testing.T) []func() setterRig {
 			s.AddGroup("Group", SidebarItem{ID: "ab", Label: "One"}, SidebarItem{ID: "ab c", Label: "Two"})
 			return s
 		}),
+		func() setterRig {
+			s := NewSidebar(face, label("content"))
+			s.SetNarrowWidth(0)
+			s.SetResizable(sidebarRail, sidebarMobile)
+			return setterRig{s, s.edge}
+		},
 		own(func() Widget { return NewSlider(0, 10, 0.25, 5) }),
 		own(func() Widget { return NewSpinButton(text, 0, 0, 10, 0.25, 2) }),
 		own(func() Widget { return NewSpinner(16) }),
@@ -642,7 +648,7 @@ func (c *setterCall) frame() setterFrame {
 // show, by why.
 var quietSetters = map[string][]string{
 	"it is said to assistive technology alone": {
-		"node.SetAccessibleName", "node.SetAccessibleExpansion", "RichLabel.SetAccessibleRole", "ShortcutRecorder.SetAccessibleName",
+		"node.SetAccessibleName", "node.SetAccessibleExpansion", "RichLabel.SetAccessibleRole", "ShortcutRecorder.SetAccessibleName", "Sidebar.SetEdgeName",
 	},
 	"it is what a pointer or a key does next": {
 		"Accordion.SetCollapsible", "BlockEditor.SetReadOnly", "BlockEditor.SetCompletions", "TextArea.SetAutoIndent", "TextArea.SetIndent",

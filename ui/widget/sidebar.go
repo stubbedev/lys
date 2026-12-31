@@ -4,8 +4,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/xcursor"
 	"github.com/stubbedev/lys/ui/anim"
+	"github.com/stubbedev/lys/ui/internal/style"
 )
 
 // SidebarCollapse is how a Sidebar collapses on a wide window.
@@ -104,11 +104,17 @@ func (r *sidebarRow) highlight(hover, on bool, tell func(bool)) {
 
 // sidebarEdge is the divider's line over the docked panel's last columns, a
 // widget of its own so that the sidebar around it paints nothing itself and
-// a resize or a theme change leaves its pixels alone. The Sidebar takes the
-// pointer for it.
+// a resize or a theme change leaves its pixels alone. It takes the pointer
+// and the keys as the divider of a Paned does, between the panel's Tab stops
+// and the content's.
 type sidebarEdge struct {
 	node
-	held divider
+	sidebar *Sidebar
+	held    divider
+	// drag is the press that moves the edge, and dragFrom where the edge
+	// stood as it began.
+	drag     dragGesture
+	dragFrom int
 }
 
 // Measure implements Widget.
@@ -122,15 +128,86 @@ func (e *sidebarEdge) Measure(axis Axis, _ int) Sizes {
 // Paint implements Widget. At rest the line is the panel's own border, which
 // lies under it.
 func (e *sidebarEdge) Paint(cv *render.Canvas) {
-	if on := IsEnabled(e); !on || e.held != (divider{}) {
+	if on := IsEnabled(e); !on || e.held.hovered || e.held.pressed {
 		e.held.paint(cv, &unstyled, e.bounds, on)
 	}
 }
 
-// HitTest implements Widget: what lies under the line has the rest.
+// HitTest implements Widget: the Sidebar finds the hits in the divider's
+// zone, which is wider than the line.
 func (e *sidebarEdge) HitTest(Point) Widget { return nil }
 
 func (e *sidebarEdge) ownInk() (Widget, render.Insets, bool) { return e, render.Insets{}, true }
+
+func (e *sidebarEdge) hoverState() style.State { return e.held.hoverState() }
+
+// Role implements Roleer.
+func (e *sidebarEdge) Role() Role { return RoleSplitter }
+
+// CursorName is the resize cursor over the divider.
+func (e *sidebarEdge) CursorName() string { return dividerCursor(Row) }
+
+// SetHovered tracks the pointer on the divider.
+func (e *sidebarEdge) SetHovered(on bool) {
+	if e.held.hover(on) {
+		e.invalidateState(style.Hover)
+	}
+}
+
+// SetPressed tracks the press that drags the divider.
+func (e *sidebarEdge) SetPressed(on bool) {
+	if e.held.press(on) {
+		e.invalidateState(style.Active)
+	}
+}
+
+// PressAt starts a resize.
+func (e *sidebarEdge) PressAt(p Point) {
+	e.drag.begin(p)
+	e.dragFrom = e.dividerAt()
+}
+
+// DragMove resizes the panel with the pointer, as far as there is room.
+func (e *sidebarEdge) DragMove(p Point) {
+	if dx, _, ok := e.drag.travel(p); ok && IsEnabled(e) {
+		e.held.move(e, e.dragFrom+dx)
+	}
+}
+
+// PressEnd ends a resize.
+func (e *sidebarEdge) PressEnd() {
+	e.drag.end()
+	e.held.settle(e)
+}
+
+// KeyAction implements KeyActionHandler: the keys of a Paned's divider.
+func (e *sidebarEdge) KeyAction(a KeyAction, _ Mods) {
+	if IsEnabled(e) {
+		e.held.key(e, Row, a)
+	}
+}
+
+// dividerRoom is the room between the bounds of SetResizable that leaves
+// the content its minimum.
+func (e *sidebarEdge) dividerRoom() dividerRoom {
+	s := e.sidebar
+	return dividerRoom{
+		extent:      s.bounds.W,
+		start:       s.minWidth,
+		end:         measureChild(s.beside, s.content, Row, Unknown).Min,
+		startAtMost: s.maxWidth,
+	}
+}
+
+func (e *sidebarEdge) dividerAt() int { return e.sidebar.openWidth }
+
+func (e *sidebarEdge) placeDivider(pos int) { e.sidebar.SetWidth(pos) }
+
+func (e *sidebarEdge) dividerMoved() {
+	if s := e.sidebar; s.OnWidthChanged != nil {
+		s.OnWidthChanged(s.openWidth)
+	}
+}
 
 // Sidebar is an application sidebar beside
 // content: a header, groups of items with icons, badges and submenus,
@@ -164,17 +241,19 @@ type Sidebar struct {
 	trigger *Button
 	bps     breakpoints
 
+	// beside holds the dock and the content next to each other.
+	beside  *Box
+	content Widget
+
 	// openWidth is the expanded width (SetWidth); minWidth and maxWidth
-	// bound the drag that resizes it, zero when it does not resize.
+	// bound the user's resizing of it, zero when it does not resize.
 	openWidth          int
 	minWidth, maxWidth int
-	resize             dragGesture
-	resizeFrom         int
-	// edge is the divider along the docked panel that the drag holds.
+	// edge is the divider along the docked panel.
 	edge *sidebarEdge
 
-	// OnWidthChanged fires with the expanded width after a drag
-	// resized it, for the app to keep.
+	// OnWidthChanged fires with the expanded width once the user resized
+	// it, as the drag that did ends or after a key, for the app to keep.
 	OnWidthChanged func(width int)
 }
 
@@ -182,7 +261,7 @@ type Sidebar struct {
 // canvas.
 func NewSidebar(face render.Font, content Widget) *Sidebar {
 	th := lengths()
-	s := &Sidebar{face: requireFace("widget.NewSidebar", face), expanded: true, width: float64(th.Px(sidebarWidth)), openWidth: th.Px(sidebarWidth)}
+	s := &Sidebar{face: requireFace("widget.NewSidebar", face), expanded: true, width: float64(th.Px(sidebarWidth)), openWidth: th.Px(sidebarWidth), content: content}
 	s.header = NewBox(Column, th.Px(sidebarGap), 0)
 	s.groups = NewBox(Column, th.Px(sidebarGap), 0)
 	s.footer = NewBox(Column, th.Px(sidebarGap), 0)
@@ -193,11 +272,12 @@ func NewSidebar(face render.Font, content Widget) *Sidebar {
 	s.panel.AddClass("panel")
 	s.panel.Append(s.header, false).Append(s.scroll, true).Append(s.footer, false)
 	s.dock = newSizedCell(s.panel, th.Px(sidebarWidth))
-	row := NewBox(Row, 0, 0)
-	s.edge = &sidebarEdge{}
-	row.Append(NewOverlay().Append(s.dock).AppendAligned(s.edge, AlignEnd, AlignFill), false).Append(content, true)
+	s.beside = NewBox(Row, 0, 0)
+	s.edge = &sidebarEdge{sidebar: s}
+	s.edge.SetAccessibleName(Tr("Width of the sidebar"))
+	s.beside.Append(NewOverlay().Append(s.dock).AppendAligned(s.edge, AlignEnd, AlignFill), false).Append(content, true)
 	s.sheetIn = NewBox(Column, 0, 0)
-	s.sheet = NewSheet(row, s.sheetIn, SheetLeft)
+	s.sheet = NewSheet(s.beside, s.sheetIn, SheetLeft)
 	s.sheet.SetWidth(th.Px(sidebarMobile))
 	s.bps.add(Breakpoint{Max: th.Px(sidebarNarrow) - 1, Apply: func() { s.setNarrow(true) }, Unapply: func() { s.setNarrow(false) }})
 	s.initComposite(s, s.sheet)
@@ -382,13 +462,18 @@ func (s *Sidebar) SetWidth(px int) {
 // Width returns the expanded width.
 func (s *Sidebar) Width() int { return s.openWidth }
 
-// SetResizable lets the user drag the docked panel's edge to resize it
-// between min and max pixels (OnWidthChanged reports the result); a
-// zero max turns it off.
+// SetResizable lets the user resize the docked panel between min and max
+// pixels by its edge, which is dragged and takes the keyboard as the
+// divider of a Paned does, and leaves the content its minimum
+// (OnWidthChanged reports the result); a zero max turns it off.
 func (s *Sidebar) SetResizable(min, max int) {
 	s.minWidth, s.maxWidth = min, max
 	s.showEdge()
 }
+
+// SetEdgeName names the edge that resizes the panel for assistive
+// technology.
+func (s *Sidebar) SetEdgeName(name string) { s.edge.SetAccessibleName(name) }
 
 func (s *Sidebar) showEdge() { s.edge.SetVisible(s.resizes()) }
 
@@ -409,56 +494,13 @@ func (s *Sidebar) onHandle(p Point) bool {
 	return s.resizes() && dividerGrabs(s.edgeLine(), Row, p)
 }
 
-// HitTest takes the resize handle itself, and otherwise the panel and
+// HitTest takes the resizing edge first, and otherwise the panel and
 // content as laid out.
 func (s *Sidebar) HitTest(p Point) Widget {
 	if s.onHandle(p) {
-		return s
+		return s.edge
 	}
 	return s.composite.HitTest(p)
-}
-
-// SetHovered tracks the pointer on the divider: the handle is all of
-// the sidebar a hit lands on, the panel and the content taking the
-// rest.
-func (s *Sidebar) SetHovered(on bool) {
-	if s.edge.held.hover(on) {
-		s.edge.Invalidate()
-	}
-}
-
-// SetPressed tracks the press that drags the divider.
-func (s *Sidebar) SetPressed(on bool) {
-	if s.edge.held.press(on) {
-		s.edge.Invalidate()
-	}
-}
-
-// CursorName is the resize cursor over the handle.
-func (s *Sidebar) CursorName() string { return xcursor.ShapeColResize }
-
-// PressAt starts a resize on the handle.
-func (s *Sidebar) PressAt(p Point) {
-	if s.onHandle(p) {
-		s.resize.begin(p)
-		s.resizeFrom = s.openWidth
-	}
-}
-
-// DragMove resizes the panel with the pointer, within the bounds.
-func (s *Sidebar) DragMove(p Point) {
-	dx, _, ok := s.resize.travel(p)
-	if !ok {
-		return
-	}
-	s.SetWidth(min(s.maxWidth, max(s.minWidth, s.resizeFrom+dx)))
-}
-
-// PressEnd ends a resize, reporting the new width.
-func (s *Sidebar) PressEnd() {
-	if s.resize.end() && s.OnWidthChanged != nil {
-		s.OnWidthChanged(s.openWidth)
-	}
 }
 
 // SetCollapse picks how a wide sidebar collapses.

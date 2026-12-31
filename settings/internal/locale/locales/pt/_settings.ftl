@@ -563,6 +563,7 @@ settings-title = Definições
 settings-reset-all = Repor tudo
 settings-close = Fechar
 settings-search-placeholder = Pesquisar definições
+settings-sidebar-width = Largura da barra lateral
 settings-search-title = Resultados da pesquisa
 settings-search-empty = Nenhuma definição corresponde à pesquisa
 
