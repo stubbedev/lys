@@ -55,6 +55,7 @@ func newBangUI() (*UI, *bangWorkspace) {
 		keyMap:   DefaultKeyMap(),
 		dialog:   dialog.NewOverlay(),
 	}
+	blinkAtOnce(m)
 	// Production always has the prompt focused when the user types; the
 	// textarea drops keys while blurred, which would silently skip the
 	// whole bang path under test.

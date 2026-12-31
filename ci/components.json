@@ -1081,7 +1081,8 @@
       "depends": ["ui", "packaging"],
       "package": true,
       "gates": ["vet", "lint", "no-fused", "test", "build"],
-      "race": true
+      "race": true,
+      "shards": [["./internal/tui/model", "./session", "./internal/client", "./internal/process", "./store"]]
     },
     "mail": {
       "depends": ["ui", "accounts", "contacts", "packaging"],
@@ -1165,7 +1166,9 @@
       ["secrets", "settings:gates"],
       ["shell/2:race"],
       ["calendar", "contacts"],
-      ["agents"],
+      ["agents/1:race"],
+      ["agents/2:race"],
+      ["agents:gates"],
       ["notes", "session"],
       ["lib/3:race"],
       ["lib/2:race"],

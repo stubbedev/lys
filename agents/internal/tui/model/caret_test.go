@@ -178,9 +178,7 @@ func TestCaretAlwaysRendersWhileEditorFocused(t *testing.T) {
 		ui := newUI(t)
 		_ = ui.upsertAgentTask(&message.Message{ID: "m1", Role: message.Assistant}, agentToolCall("a1"))
 		ui.focusTasks()
-		taStyles := ui.com.Styles.Editor.Textarea
-		taStyles.Cursor.BlinkSpeed = time.Millisecond
-		ui.textarea.SetStyles(taStyles)
+		blinkAtOnce(ui)
 
 		cmd := ui.handleKeyPressMsg(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 		require.Equal(t, uiFocusEditor, ui.focus)
@@ -224,9 +222,7 @@ func TestCaretBlinkTicksReachTheTextarea(t *testing.T) {
 
 	// Shorten the blink so the tick command completes instantly; the
 	// production speed stays untouched.
-	taStyles := ui.com.Styles.Editor.Textarea
-	taStyles.Cursor.BlinkSpeed = time.Millisecond
-	ui.textarea.SetStyles(taStyles)
+	blinkAtOnce(ui)
 
 	_, ok := caretCell(t, ui)
 	require.True(t, ok, "a focused editor draws its caret")
@@ -241,6 +237,12 @@ func TestCaretBlinkTicksReachTheTextarea(t *testing.T) {
 
 	_, ok = caretCell(t, ui)
 	require.False(t, ok, "the routed blink tick must toggle the drawn caret off")
+}
+
+func blinkAtOnce(ui *UI) {
+	taStyles := ui.com.Styles.Editor.Textarea
+	taStyles.Cursor.BlinkSpeed = time.Millisecond
+	ui.textarea.SetStyles(taStyles)
 }
 
 // textareaTick executes a command the way the runtime would and returns
@@ -276,6 +278,7 @@ func TestEditorCaretIsTheTerminalsWhileBlurred(t *testing.T) {
 				ui.state = state
 				ui.session = &session.Session{ID: "s1"}
 				ui.focus = uiFocusEditor
+				blinkAtOnce(ui)
 				ui.caps.ReportFocusEvents = true
 				ui.textarea.SetValue(text)
 

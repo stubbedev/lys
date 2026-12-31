@@ -318,7 +318,9 @@ func TestTheRepositorysJobsRestOnTheirRunnersRoots(t *testing.T) {
 		"go-shell-aarch64":                         {GoGates: "go-ui-aarch64"},
 		"go-mcp-splash-polkit-ctl-accounts-x86-64": {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-2-race-x86-64"},
 		"go-calendar-contacts-x86-64":              {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-2-race-x86-64"},
-		"go-agents-x86-64":                         {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-2-race-x86-64"},
+		"go-agents-1-race-x86-64":                  {Race: "go-desktop-2-race-x86-64"},
+		"go-agents-2-race-x86-64":                  {Race: "go-desktop-2-race-x86-64"},
+		"go-agents-gates-x86-64":                   {GoGates: "go-desktop-gates-x86-64"},
 		"go-notes-session-x86-64":                  {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-2-race-x86-64"},
 	} {
 		if !maps.Equal(roots[id], want) {
