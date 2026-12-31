@@ -144,7 +144,31 @@ func (o *output) since(from int64) (text string, total int64) {
 	case o.log != nil:
 		where = " The whole output is in " + o.path + "."
 	}
-	return fmt.Sprintf("%s[%d bytes are left out here.%s]\n%s", head, left, where, clean(string(end))), o.total
+	return without(left, head, where, clean(string(end))), o.total
+}
+
+// without is an output of which so many bytes between head and end are left
+// out, which are where says.
+func without(left int64, head, where, end string) string {
+	return fmt.Sprintf("%s[%d bytes are left out here.%s]\n%s", head, left, where, end)
+}
+
+// Bounded is the output of a command that ran elsewhere, as the model reads
+// that of its own: as it shows on a screen, and without its middle when it is
+// long.
+func Bounded(text string) string {
+	if text = clean(text); len(text) <= maxText {
+		return text
+	}
+	head := keptHead
+	for !utf8.RuneStart(text[head]) {
+		head--
+	}
+	end := len(text) - (maxText - keptHead)
+	for !utf8.RuneStart(text[end]) {
+		end++
+	}
+	return without(int64(end-head), text[:head]+"\n", "", text[end:])
 }
 
 // controls are the escape sequences of terminals, and the characters that

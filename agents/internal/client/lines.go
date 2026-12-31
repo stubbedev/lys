@@ -239,6 +239,11 @@ func (l *lines) make(t *turn, v *desk.Seen, calls desk.Calls, last bool) {
 				add(name, one, one.section)
 				continue
 			}
+			if r, ok := p.(agentsapi.Ran); ok {
+				one := ran{Called: desk.Ran(r)}
+				add(name, one, one.section)
+				continue
+			}
 			at := agentsapi.FileRef{Session: v.Session.ID, Message: m.ID, Part: i}
 			if side := picturesFrom(m.Parts, at); len(side) > 0 {
 				if i == 0 || !isPicturePart(m.Parts[i-1]) {
@@ -406,6 +411,15 @@ func isPicturePart(p agentsapi.Part) bool {
 
 func thoughtLine(text string) uidoc.Line {
 	return uidoc.Line{Icon: symbolic.Lightbulb, Parts: words(text)}
+}
+
+// ran is a command that the user ran themselves.
+type ran called
+
+func (r ran) section() uidoc.SectionSpec {
+	spec := called(r).section()
+	spec.Summary = ends(spec.Summary, locale.T().Get("agents-ran-by-user"))
+	return spec
 }
 
 func (c called) section() uidoc.SectionSpec {

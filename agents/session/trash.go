@@ -65,7 +65,7 @@ func (s *Service) leave(ctx context.Context, ids []agentsapi.SessionID, remove f
 		l.mu.Lock()
 		l.emit(agentsapi.SessionDeleted{})
 		l.mu.Unlock()
-		errs = append(errs, l.close(agentsapi.Errorf(agentsapi.CodeNotFound, "the session %q was deleted", id)))
+		errs = append(errs, l.close(l.deleted()))
 	}
 	return errors.Join(errs...)
 }

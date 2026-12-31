@@ -1,6 +1,7 @@
 package desk
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,6 +29,19 @@ func TestCallsAreToldTogetherByWhatTheyDid(t *testing.T) {
 		if got := i18n.Unisolated(StepsOf(calls).Did); got != want {
 			t.Errorf("it says %q, want %q", got, want)
 		}
+	}
+}
+
+func TestCommandsThatRanCannotBeTakenBackWhoeverRanThem(t *testing.T) {
+	said := func(id agentsapi.MessageID, parts ...agentsapi.Part) agentsapi.Message {
+		return agentsapi.Message{ID: id, Parts: parts}
+	}
+	v := &agentsapi.View{Messages: []agentsapi.Message{
+		said(1, agentsapi.Ran{Command: "before"}), said(2, agentsapi.Text{Text: "go"}),
+		said(3, agentsapi.Result{Detail: agentsapi.Detail{Action: "Run make", Exit: new(int)}}), said(4, agentsapi.Ran{Command: "git push\nls"}),
+	}}
+	if got := Irrevocable(v, 2, "/work", "/home/u"); !slices.Equal(got, []string{"Run make", "git push"}) {
+		t.Errorf("it names %q", got)
 	}
 }
 

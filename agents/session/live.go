@@ -477,7 +477,7 @@ func (l *live) converse(w agentsapi.Waiting) error {
 // runs.
 func (l *live) begin(run agentsapi.RunID, do func(ctx context.Context, t *turn) error) error {
 	if l.retired {
-		return agentsapi.Errorf(agentsapi.CodeNotFound, "the session %q was deleted", l.id)
+		return l.deleted()
 	}
 	if !l.s.starts() {
 		return agentsapi.ErrClosing
@@ -491,6 +491,10 @@ func (l *live) begin(run agentsapi.RunID, do func(ctx context.Context, t *turn) 
 		t.perform(do)
 	}()
 	return nil
+}
+
+func (l *live) deleted() error {
+	return agentsapi.Errorf(agentsapi.CodeNotFound, "the session %q was deleted", l.id)
 }
 
 // ended tells how t ended and begins the next turn that waits. What was typed

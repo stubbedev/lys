@@ -32,9 +32,15 @@ func (c called) line() uidoc.Line {
 		line.Parts = append(line.Parts, changedParts(c.Result.Detail.Added, c.Result.Detail.Removed)...)
 	}
 	if end := c.End(); end != "" {
-		line.Parts = append(line.Parts, uidoc.LinePart{Text: end, Look: lookEnd})
-		line.Name += ", " + end
+		line = ends(line, end)
 	}
+	return line
+}
+
+// ends is line with end after what it tells.
+func ends(line uidoc.Line, end string) uidoc.Line {
+	line.Parts = append(line.Parts, uidoc.LinePart{Text: end, Look: lookEnd})
+	line.Name += ", " + end
 	return line
 }
 

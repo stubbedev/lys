@@ -133,6 +133,14 @@ func TestWhatIsSaidShows(t *testing.T) {
 			[]agentsapi.What{agentsapi.MessageAdded{Message: agentsapi.Message{ID: 1, Kind: agentsapi.KindPeer, Parts: agentsapi.Parts{agentsapi.Said{By: agentsapi.Peer{Title: "Docs"}, Text: "done"}}}}},
 			"peer: (From the session “Docs”) done\n",
 		},
+		{
+			"commands that the user ran",
+			[]agentsapi.What{
+				servicetest.Ran(1, agentsapi.Ran{Command: "make", Output: "no\n", Exit: 2}), servicetest.Ran(2, agentsapi.Ran{Command: "true"}),
+				servicetest.Ran(3, agentsapi.Ran{Command: "for i in a; do\ndone"}),
+			},
+			"deed: [$ · make · exit status 2 · run by you] `no`\ndeed: [$ · true · run by you] (No output.)\ndeed: [$ · for i in a; do · run by you] `for i in a; do\ndone`\n",
+		},
 		{"what is not the user's to see", []agentsapi.What{agentsapi.MessageAdded{Message: agentsapi.Message{ID: 1, Kind: agentsapi.KindNote, Parts: agentsapi.Parts{agentsapi.Text{Text: "psst"}}}}}, ""},
 		{"a turn that failed", []agentsapi.What{agentsapi.SessionChanged{Session: agentsapi.Session{Failed: agentsapi.Errorf(agentsapi.CodeModel, "overloaded")}}}, "failed: overloaded\n"},
 	} {

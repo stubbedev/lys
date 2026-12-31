@@ -49,7 +49,7 @@ func (a ageing) of(m store.Message) store.Message {
 	case m.Kind == agentsapi.KindAnswer && m.ID < a.said && slices.ContainsFunc(m.Parts, isLong):
 		m.Parts = mapped(m.Parts, cutAnswer)
 		m.Sent = nil
-	case m.Kind.Asks() && m.ID < a.said, m.Kind == agentsapi.KindResults && m.ID < a.results:
+	case (m.Kind.Asks() || m.Kind == agentsapi.KindCommand) && m.ID < a.said, m.Kind == agentsapi.KindResults && m.ID < a.results:
 		m.Parts = mapped(m.Parts, stub)
 	}
 	return m
@@ -83,6 +83,11 @@ func stub(p agentsapi.Part) agentsapi.Part {
 		if p.IsPicture() {
 			return agentsapi.Text{Text: fmt.Sprintf("[The picture %s is no longer shown.]", p.Name)}
 		}
+	case agentsapi.Ran:
+		if len(p.Output) > longResult {
+			p.Output = fmt.Sprintf("[This output, %d bytes, is no longer shown.]", len(p.Output))
+		}
+		return p
 	case agentsapi.Result:
 		if len(p.Text) > longResult {
 			p.Text = fmt.Sprintf("[This result, %d bytes, is no longer shown. If you need it, look again.]", len(p.Text))

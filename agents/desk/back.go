@@ -108,11 +108,15 @@ func Irrevocable(now *agentsapi.View, from agentsapi.MessageID, root, home strin
 			continue
 		}
 		for _, p := range m.Parts {
-			r, ok := p.(agentsapi.Result)
-			if !ok {
+			var d agentsapi.Detail
+			switch p := p.(type) {
+			case agentsapi.Ran:
+				d = Ran(p).Result.Detail
+			case agentsapi.Result:
+				d = p.Detail
+			default:
 				continue
 			}
-			d := r.Detail
 			switch _, inside := Within(root, d.Path); {
 			case d.Exit != nil || d.Job != "":
 				first, _, _ := strings.Cut(d.Action, "\n")

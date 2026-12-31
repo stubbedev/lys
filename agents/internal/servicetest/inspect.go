@@ -45,10 +45,13 @@ func (s *Service) RecordCommand(_ context.Context, req agentsapi.RanCommand) (ag
 	if refused != nil {
 		return agentsapi.None{}, refused
 	}
-	s.Happens(req.Session, added(agentsapi.Message{ID: id, Kind: agentsapi.KindCommand, Created: Now, Parts: agentsapi.Parts{
-		agentsapi.Ran{Command: req.Command, Output: req.Output, Exit: req.Exit},
-	}}))
+	s.Happens(req.Session, Ran(id, agentsapi.Ran{Command: req.Command, Output: req.Output, Exit: req.Exit}))
 	return agentsapi.None{}, nil
+}
+
+// Ran is that the user ran a command.
+func Ran(id agentsapi.MessageID, ran agentsapi.Ran) agentsapi.What {
+	return added(agentsapi.Message{ID: id, Kind: agentsapi.KindCommand, Created: Now, Parts: agentsapi.Parts{ran}})
 }
 
 // PromptHistory implements agentsapi.Service.

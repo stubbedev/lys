@@ -63,6 +63,7 @@ agents-call-cancelled = gestopt
 agents-call-unknown = uitkomst onbekend
 agents-call-exit = eindstatus { $status }
 agents-call-empty = Er is verder niets.
+agents-ran-by-user = door u uitgevoerd
 agents-hook-refused = De hook { $hook } weigerde het: { $text }
 agents-hook-halted = De hook { $hook } beëindigde het werk: { $text }
 agents-hook-told = De hook { $hook } zegt: { $text }

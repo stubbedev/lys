@@ -2,15 +2,56 @@ package session
 
 import (
 	"context"
+	"strings"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/store"
+	"github.com/stubbedev/lys/agents/tool/shell"
 )
 
 var errUnsupported = agentsapi.Errorf(agentsapi.CodeInvalid, "not supported")
 
 // RecordCommand implements agentsapi.Inspections.
-func (s *Service) RecordCommand(context.Context, agentsapi.RanCommand) (agentsapi.None, error) {
-	return agentsapi.None{}, errUnsupported
+func (s *Service) RecordCommand(ctx context.Context, req agentsapi.RanCommand) (agentsapi.None, error) {
+	if strings.TrimSpace(req.Command) == "" {
+		return agentsapi.None{}, agentsapi.Errorf(agentsapi.CodeInvalid, "the command is empty")
+	}
+	l, err := s.load(ctx, req.Session)
+	if err != nil {
+		return agentsapi.None{}, err
+	}
+	if err := l.ledByUser(); err != nil {
+		return agentsapi.None{}, err
+	}
+	ctx = context.WithoutCancel(ctx)
+	if err := l.settle(ctx); err != nil {
+		return agentsapi.None{}, err
+	}
+	return agentsapi.None{}, l.record(ctx, agentsapi.Ran{Command: req.Command, Output: shell.Bounded(req.Output), Exit: req.Exit})
+}
+
+// record keeps a command that the user ran at the end of the session.
+func (l *live) record(ctx context.Context, ran agentsapi.Ran) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	switch {
+	case l.retired:
+		return l.deleted()
+	case l.turn != nil:
+		return agentsapi.Errorf(agentsapi.CodeBusy, "the session is at work; record the command when the turn has ended")
+	}
+	if err := l.goOn(ctx); err != nil {
+		return err
+	}
+	m := message(agentsapi.KindCommand, ran)
+	m.Created = l.s.now()
+	m, err := l.s.deps.Store.AddMessage(ctx, l.id, m)
+	if err != nil {
+		return err
+	}
+	l.emit(agentsapi.MessageAdded{Message: m.Message})
+	l.trim(2 * store.PageMessages)
+	return nil
 }
 
 // PromptHistory implements agentsapi.Inspections.

@@ -75,6 +75,14 @@ type Called struct {
 	Lost bool
 }
 
+// Ran is a command that the user ran themselves, as a call that ran it would
+// show.
+func Ran(r agentsapi.Ran) Called {
+	return Called{Call: agentsapi.Call{Tool: toolname.Shell}, Result: &agentsapi.Result{
+		Status: agentsapi.StatusOK, Text: r.Output, Detail: agentsapi.Detail{Action: r.Command, Command: r.Command, Exit: &r.Exit},
+	}}
+}
+
 // Done reports a call that went well, which nobody has to look at.
 func (c Called) Done() bool {
 	return c.Result != nil && c.Result.Status == agentsapi.StatusOK && (c.Result.Detail.Exit == nil || *c.Result.Detail.Exit == 0)

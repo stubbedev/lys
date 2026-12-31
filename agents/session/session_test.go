@@ -367,6 +367,8 @@ func shown(messages []agentsapi.Message) string {
 				parts = append(parts, fmt.Sprintf("%s=%s", p.Call, p.Status))
 			case agentsapi.File:
 				parts = append(parts, p.Name)
+			case agentsapi.Ran:
+				parts = append(parts, "$"+p.Command)
 			}
 		}
 		line := fmt.Sprintf("%s:%s", m.Kind, strings.Join(parts, ","))

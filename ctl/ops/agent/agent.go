@@ -206,7 +206,7 @@ type Message struct {
 	At   time.Time `json:"at"`
 	Text string    `json:"text,omitempty"`
 	// Files are the names of those that went along, and Did what the agent did
-	// with its tools.
+	// with its tools or the command that the user ran.
 	Files []string `json:"files,omitempty"`
 	Did   []string `json:"did,omitempty"`
 }
@@ -271,6 +271,8 @@ func tell(messages []agentsapi.Message) []Message {
 				said = append(said, strings.TrimSpace(p.Text))
 			case agentsapi.File:
 				one.Files = append(one.Files, p.Name)
+			case agentsapi.Ran:
+				one.Did = append(one.Did, "$ "+p.Command)
 			case agentsapi.Call:
 				action := did[p.ID]
 				if action == "" {

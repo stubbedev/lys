@@ -63,6 +63,7 @@ agents-call-cancelled = interrotto
 agents-call-unknown = esito sconosciuto
 agents-call-exit = stato di uscita { $status }
 agents-call-empty = Non c’è altro.
+agents-ran-by-user = eseguito da te
 agents-hook-refused = L’hook { $hook } lo ha rifiutato: { $text }
 agents-hook-halted = L’hook { $hook } ha terminato il lavoro: { $text }
 agents-hook-told = L’hook { $hook } dice: { $text }

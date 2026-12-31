@@ -326,24 +326,31 @@ func (l *live) bringBack(ctx context.Context, id, undo agentsapi.RewindID, befor
 }
 
 // goOn deletes what rewinds dropped, as the session goes on without it. Those
-// that dropped nothing else can no longer be undone.
-func (t *turn) goOn(ctx context.Context) error {
+// that dropped nothing else can no longer be undone. The caller holds l.mu.
+func (l *live) goOn(ctx context.Context) error {
 	ctx = context.WithoutCancel(ctx)
-	gone, err := t.s.deps.Store.ForgetDropped(ctx, t.id)
+	gone, err := l.s.deps.Store.ForgetDropped(ctx, l.id)
 	if err != nil || !gone {
 		return err
 	}
-	t.s.tidyLater(t.workspace.ID)
-	undo := t.session().Undo
-	for undo != 0 {
-		latest, err := t.s.deps.Store.Rewind(ctx, t.id, undo)
+	l.s.tidyLater(l.workspace.ID)
+	next := l.view.Session
+	for next.Undo != 0 {
+		latest, err := l.s.deps.Store.Rewind(ctx, l.id, next.Undo)
 		if err != nil {
 			return err
 		}
 		if latest.Restored.Files() {
 			break
 		}
-		undo = latest.Undo
+		next.Undo = latest.Undo
 	}
-	return t.change(ctx, func(s *agentsapi.Session) { s.Undo = undo })
+	return l.setSession(ctx, next)
+}
+
+// goOn is that of the session.
+func (t *turn) goOn(ctx context.Context) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.live.goOn(ctx)
 }

@@ -145,6 +145,7 @@ func filled() *fake {
 			{ID: 3, Kind: agentsapi.KindAnswer, Created: changed, Parts: agentsapi.Parts{agentsapi.Reasoning{Text: "hm"}, agentsapi.Call{ID: "c", Tool: "read"}}},
 			{ID: 4, Kind: agentsapi.KindResults, Created: changed, Parts: agentsapi.Parts{agentsapi.Result{Call: "c", Text: "the whole file", Detail: agentsapi.Detail{Action: "Read main.go"}}}},
 			{ID: 5, Kind: agentsapi.KindAnswer, Created: changed, Parts: agentsapi.Parts{agentsapi.Text{Text: "A bracket is missing."}}},
+			{ID: 6, Kind: agentsapi.KindCommand, Created: changed, Parts: agentsapi.Parts{agentsapi.Ran{Command: "make test", Output: "all that it wrote"}}},
 		},
 	}
 }
@@ -220,14 +221,14 @@ func TestASessionIsShownWithoutWhatOnlyTheModelIsTold(t *testing.T) {
 	on := clitest.Service[sessions](filled())
 	got := clitest.Console{}.Run(noun(on, clitest.Service[asker](nil)), "agent", "show", "abc")
 	at := 0
-	for _, want := range []string{"Mend the build", "You", "Why does it fail?", "log.txt", "Agent", "Read main.go", "A bracket is missing."} {
+	for _, want := range []string{"Mend the build", "You", "Why does it fail?", "log.txt", "Agent", "Read main.go", "A bracket is missing.", "You", "$ make test"} {
 		i := strings.Index(got.Out[at:], want)
 		if i < 0 {
 			t.Fatalf("%q is not where it belongs in\n%s", want, got.Out)
 		}
 		at += i
 	}
-	for _, hidden := range []string{"psst", "hm", "the whole file"} {
+	for _, hidden := range []string{"psst", "hm", "the whole file", "all that it wrote"} {
 		if strings.Contains(got.Out, hidden) {
 			t.Errorf("%q is shown", hidden)
 		}

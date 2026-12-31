@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/tool"
@@ -278,6 +279,16 @@ func TestClean(t *testing.T) {
 		if got := clean(in); got != want {
 			t.Errorf("%q reads %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestAnOutputFromElsewhereIsAsShortAsOneOfItsOwn(t *testing.T) {
+	if got := Bounded("a\x1b[1mb\r\n"); got != "ab\n" {
+		t.Errorf("a short one reads %q", got)
+	}
+	got := Bounded("begin " + strings.Repeat("ø", maxText) + " end")
+	if len(got) > maxText+100 || !strings.HasPrefix(got, "begin ") || !strings.HasSuffix(got, " end") || !strings.Contains(got, "bytes are left out here.]") || !utf8.ValidString(got) {
+		t.Errorf("a long one reads %d bytes: %.40q", len(got), got)
 	}
 }
 
