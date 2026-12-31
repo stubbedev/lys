@@ -252,6 +252,9 @@ type ModuleContext struct {
 	// (idle-inhibit binds its inhibitor to it); RunWith calls Attach
 	// on each once the layer exists.
 	Attachers *[]interface{ Attach(app.Host) }
+	// Late keeps the places of the bar's modules whose service can
+	// start after the shell; nil outside a bar.
+	Late *lateModules
 	// gen is the mount generation the module belongs to; a config
 	// reload retires it, so the old modules' scheduled work stops.
 	gen *mountGen
@@ -512,9 +515,17 @@ func appendItems(zone *widget.Box, items []config.BarItem, ctx ModuleContext) {
 
 func moduleAppender(ctx ModuleContext) barview.ModuleAppender {
 	return func(row *widget.Box, item config.BarItem) {
-		if err := appendModule(row, item, ctx); err != nil {
-			log.Printf("bar: module %q will not appear: %v", item.Module, err)
+		if ctx.Late != nil && servedLate(item.Module) {
+			ctx.Late.add(row, item, ctx)
+			return
 		}
+		appendOrLog(row, item, ctx)
+	}
+}
+
+func appendOrLog(row *widget.Box, item config.BarItem, ctx ModuleContext) {
+	if err := appendModule(row, item, ctx); err != nil {
+		log.Printf("bar: module %q will not appear: %v", item.Module, err)
 	}
 }
 

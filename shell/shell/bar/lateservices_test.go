@@ -12,6 +12,12 @@ import (
 	"github.com/stubbedev/lys/lib/waittest"
 )
 
+// appearance is a service told of, and whether its client came with it.
+type appearance struct {
+	service    string
+	withClient bool
+}
+
 // A service appearing after the shell rebuilds the bars; a client that
 // could not start with the shell is started then, retried after a
 // failed start, and never started twice; the late client stops with the
@@ -20,7 +26,7 @@ func TestLateServicesStartTheirClientAndRebuild(t *testing.T) {
 	bus := dbustest.Start(t)
 	starts, stops, applied := 0, 0, 0
 	late := &lateServices{}
-	rebuilt := make(chan bool, 8)
+	rebuilt := make(chan appearance, 8)
 	err := late.watch(t.Context(), bus.Conn(t), map[string]lateStart{
 		networkmanager.BusName: func(context.Context) (func(*ModuleContext), func(), error) {
 			starts++
@@ -29,19 +35,19 @@ func TestLateServicesStartTheirClientAndRebuild(t *testing.T) {
 			}
 			return func(*ModuleContext) { applied++ }, func() { stops++ }, nil
 		},
-	}, func(apply func(*ModuleContext)) {
+	}, func(service lateService, apply func(*ModuleContext)) {
 		if apply != nil {
 			apply(&ModuleContext{})
 		}
-		rebuilt <- apply != nil
+		rebuilt <- appearance{service.name, apply != nil}
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	expect := func(what string, withClient bool) {
+	expect := func(what string, want appearance) {
 		t.Helper()
-		if got := waittest.For(t, rebuilt, what+": the rebuild"); got != withClient {
-			t.Errorf("%s: rebuilt with a client %v, want %v", what, got, withClient)
+		if got := waittest.For(t, rebuilt, what+": the rebuild"); got != want {
+			t.Errorf("%s: told of %+v, want %+v", what, got, want)
 		}
 	}
 	appear := func(name string) *dbus.Conn {
@@ -54,13 +60,13 @@ func TestLateServicesStartTheirClientAndRebuild(t *testing.T) {
 	}
 
 	nm := appear(networkmanager.BusName)
-	expect("NetworkManager appearing with its client failing", false)
+	expect("NetworkManager appearing with its client failing", appearance{networkmanager.BusName, false})
 	_ = nm.Close()
 	nm = appear(networkmanager.BusName)
-	expect("NetworkManager appearing again", true)
+	expect("NetworkManager appearing again", appearance{networkmanager.BusName, true})
 	_ = nm.Close()
 	appear(networkmanager.BusName)
-	expect("NetworkManager restarting", false)
+	expect("NetworkManager restarting", appearance{networkmanager.BusName, false})
 	if starts != 3 {
 		t.Errorf("the client started %d times, want 3 (with the shell and at the first appearance failing, then for good)", starts)
 	}
@@ -68,7 +74,7 @@ func TestLateServicesStartTheirClientAndRebuild(t *testing.T) {
 		t.Errorf("the started client was applied %d times, want 1", applied)
 	}
 	appear(bluetooth.BusName)
-	expect("BlueZ appearing", false)
+	expect("BlueZ appearing", appearance{bluetooth.BusName, false})
 
 	late.stop()
 	if stops != 1 {
@@ -97,7 +103,7 @@ func TestLateServicesStartTheirClientsWithoutHoldingTheShell(t *testing.T) {
 			<-ctx.Done()
 			return nil, nil, ctx.Err()
 		},
-	}, func(apply func(*ModuleContext)) { rebuilt <- apply != nil })
+	}, func(_ lateService, apply func(*ModuleContext)) { rebuilt <- apply != nil })
 	if err != nil {
 		t.Fatal(err)
 	}

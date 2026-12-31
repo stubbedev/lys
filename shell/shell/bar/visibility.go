@@ -316,6 +316,20 @@ func (b *surfaceSet[L]) restyle(cfg *config.Config) {
 	}
 }
 
+// renewer is a surface that builds some of its modules again in place.
+type renewer interface {
+	Renew(modules []config.BarModule)
+}
+
+// renew has every open surface build the modules named again.
+func (b *surfaceSet[L]) renew(modules []config.BarModule) {
+	for _, name := range b.order {
+		if r, ok := b.bars[name].layer.(renewer); ok {
+			r.Renew(modules)
+		}
+	}
+}
+
 // peeker is a surface that can show itself for a while.
 type peeker interface{ peek(d time.Duration) }
 

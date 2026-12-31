@@ -103,7 +103,7 @@ func (n *netKeys) open(t *testing.T) {
 func (n *netKeys) popover() *app.Popover {
 	n.reg.mu.Lock()
 	defer n.reg.mu.Unlock()
-	return n.reg.openPop[netKeysOutput]
+	return n.reg.opened[netKeysOutput].pop
 }
 
 func (n *netKeys) awaitWindowKeys(t *testing.T, what string) {

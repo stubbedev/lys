@@ -29,11 +29,9 @@ type dropdownRegistry struct {
 	hosts    map[string]app.Host
 	builders map[config.Dropdown]func(ctx ModuleContext) widget.Widget
 
-	mu      sync.Mutex
-	openPop map[string]*app.Popover
-	// openName is the dropdown each open popover shows, so a second
-	// module's click re-anchors instead of toggling off.
-	openName map[string]config.Dropdown
+	mu sync.Mutex
+	// opened is the dropdown last opened on each connector.
+	opened map[string]openDropdown
 	// mon is each connector's monitor size in logical pixels, the
 	// popover ceiling's input (GTK keeps a popover on its output).
 	mon map[string]widget.Size
@@ -62,6 +60,19 @@ type dropdownRegistry struct {
 	released uint64
 	look     dropdownLook
 }
+
+// openDropdown is an open popover, the dropdown it shows, so a second
+// module's click re-anchors instead of toggling off, and the button it
+// is anchored to.
+type openDropdown struct {
+	pop    *app.Popover
+	name   config.Dropdown
+	anchor widget.Widget
+}
+
+// up reports whether the popover still shows: the user can close one
+// without the registry.
+func (o openDropdown) up() bool { return o.pop != nil && !o.pop.Closed() }
 
 type dropdownLook struct {
 	style   barStyle
@@ -206,8 +217,7 @@ func newDropdownRegistry(application *app.Application, base ModuleContext, style
 		hosts:       make(map[string]app.Host),
 		revealHolds: make(map[string]func() func()),
 		builders:    dropdownBuilders(),
-		openPop:     make(map[string]*app.Popover),
-		openName:    make(map[string]config.Dropdown),
+		opened:      make(map[string]openDropdown),
 		mon:         make(map[string]widget.Size),
 
 		instances: make(map[config.Dropdown]dropdownInstance),
@@ -252,6 +262,18 @@ func (r *dropdownRegistry) setAnchor(module config.BarModule, connector string, 
 		r.anchors[module] = make(map[string]widget.Widget)
 	}
 	r.anchors[module][connector] = anchor
+}
+
+// dropAnchor forgets module's button in the bar on connector, which is
+// leaving it, and closes the dropdown open on it.
+func (r *dropdownRegistry) dropAnchor(module config.BarModule, connector string) {
+	r.mu.Lock()
+	anchor, held := r.anchors[module][connector]
+	delete(r.anchors[module], connector)
+	r.mu.Unlock()
+	if held {
+		r.closeWhere(func(o openDropdown) bool { return o.anchor == anchor })
+	}
 }
 
 // forgetAnchors drops the module buttons of connector's bar, which is
@@ -305,10 +327,16 @@ func (r *dropdownRegistry) toggleDashboard(connector, preferred string) error {
 
 // dropdownInstance is a dropdown readied for its popover: what the
 // popover shows, and the panel it sits in when the dropdown is sized
-// (nil when it is not).
+// (nil when it is not). What it follows runs in gen.
 type dropdownInstance struct {
 	content widget.Widget
 	panel   *panelBox
+	gen     *mountGen
+}
+
+func (i dropdownInstance) end() {
+	closeContent(i.content)
+	i.gen.retire()
 }
 
 // instance is name's dropdown, built on first use with the registry's
@@ -321,11 +349,14 @@ func (r *dropdownRegistry) instance(name config.Dropdown, build func(ModuleConte
 	if ok {
 		return inst, true
 	}
+	ctx.gen = ctx.gen.next()
 	content := build(ctx)
 	if content == nil {
+		ctx.gen.retire()
 		return dropdownInstance{}, false
 	}
 	inst = dropdownPanel(name, r.cfg, content)
+	inst.gen = ctx.gen
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if prev, raced := r.instances[name]; raced {
@@ -351,21 +382,48 @@ func dropdownPanel(name config.Dropdown, cfg *config.Config, content widget.Widg
 	return dropdownInstance{content: content}
 }
 
+// renew takes ctx, whose clients are not those the dropdowns names were
+// built around: those build again, the others stay.
+func (r *dropdownRegistry) renew(ctx ModuleContext, names []config.Dropdown) {
+	r.reconfigure(ctx)
+	r.closeWhere(func(o openDropdown) bool { return slices.Contains(names, o.name) })
+	r.mu.Lock()
+	r.endPrebuild()
+	var stale []dropdownInstance
+	for _, name := range names {
+		if inst, ok := r.instances[name]; ok {
+			stale = append(stale, inst)
+			delete(r.instances, name)
+		}
+	}
+	r.mu.Unlock()
+	for _, inst := range stale {
+		inst.end()
+	}
+	r.prebuild()
+}
+
+// endPrebuild stops a prebuild under way and lets another start; r.mu is
+// held.
+func (r *dropdownRegistry) endPrebuild() {
+	r.released++
+	r.prebuilt = false
+}
+
 // release closes every open dropdown and drops the cached instances,
 // stopping what each follows and ending the generation they ran in; the
 // next open, or the next prebuild, builds afresh.
 func (r *dropdownRegistry) release() {
 	r.closeAll()
 	r.mu.Lock()
-	r.released++
-	r.prebuilt = false
+	r.endPrebuild()
 	instances := r.instances
 	r.instances = make(map[config.Dropdown]dropdownInstance)
 	retired := r.ctx.gen
 	r.ctx.gen = retired.next()
 	r.mu.Unlock()
 	for _, inst := range instances {
-		closeContent(inst.content)
+		inst.end()
 	}
 	retired.retire()
 }
@@ -394,9 +452,9 @@ func (r *dropdownRegistry) reconfigure(ctx ModuleContext) {
 			panels[name] = inst.panel
 		}
 	}
-	open := make(map[*app.Popover]widget.Size, len(r.openPop))
-	for connector, pop := range r.openPop {
-		open[pop] = dropdownCeiling(dropdownRoom(r.openName[connector], ctx.Config, r.mon[connector]))
+	open := make(map[*app.Popover]widget.Size, len(r.opened))
+	for connector, o := range r.opened {
+		open[o.pop] = dropdownCeiling(dropdownRoom(o.name, ctx.Config, r.mon[connector]))
 	}
 	r.mu.Unlock()
 	if !stale {
@@ -529,8 +587,7 @@ func barDropdowns(cfg *config.Config, builders map[config.Dropdown]func(ModuleCo
 func (r *dropdownRegistry) detachHost(connector string) {
 	r.mu.Lock()
 	delete(r.hosts, connector)
-	delete(r.openPop, connector)
-	delete(r.openName, connector)
+	delete(r.opened, connector)
 	delete(r.mon, connector)
 	r.forgetAnchorsLocked(connector)
 	r.mu.Unlock()
@@ -590,13 +647,11 @@ func (r *dropdownRegistry) popup(connector string, name config.Dropdown, anchor 
 	mon := r.mon[connector]
 	// A popover that already went away (click-away, Esc) no longer
 	// counts as open: the next click opens instead of toggling off.
-	if prev := r.openPop[connector]; prev != nil && !prev.Closed() {
-		same := r.openName[connector] == name
-		delete(r.openPop, connector)
-		delete(r.openName, connector)
+	if prev := r.opened[connector]; prev.up() {
+		delete(r.opened, connector)
 		r.mu.Unlock()
-		prev.Dismiss()
-		if same {
+		prev.pop.Dismiss()
+		if prev.name == name {
 			return nil, nil
 		}
 		r.mu.Lock()
@@ -616,13 +671,12 @@ func (r *dropdownRegistry) popup(connector string, name config.Dropdown, anchor 
 	// The instance is shown in one popover at a time: open on another
 	// output, it moves here.
 	r.mu.Lock()
-	for other, shown := range r.openName {
-		if shown == name && other != connector {
-			if pop := r.openPop[other]; pop != nil && !pop.Closed() {
-				defer pop.Close()
+	for other, o := range r.opened {
+		if o.name == name && other != connector {
+			if o.up() {
+				defer o.pop.Close()
 			}
-			delete(r.openPop, other)
-			delete(r.openName, other)
+			delete(r.opened, other)
 		}
 	}
 	r.mu.Unlock()
@@ -666,8 +720,7 @@ func (r *dropdownRegistry) popup(connector string, name config.Dropdown, anchor 
 	attachContent(content, pop)
 	openContent(content)
 	r.mu.Lock()
-	r.openPop[connector] = pop
-	r.openName[connector] = name
+	r.opened[connector] = openDropdown{pop: pop, name: name, anchor: anchor}
 	r.mu.Unlock()
 	return pop, nil
 }
@@ -676,8 +729,8 @@ func (r *dropdownRegistry) popup(connector string, name config.Dropdown, anchor 
 func (r *dropdownRegistry) shown(name config.Dropdown) bool { //nolint:unparam // named as open and anchor name a dropdown
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for connector, shown := range r.openName {
-		if pop := r.openPop[connector]; shown == name && pop != nil && !pop.Closed() {
+	for _, o := range r.opened {
+		if o.name == name && o.up() {
 			return true
 		}
 	}
@@ -699,8 +752,7 @@ func (r *dropdownRegistry) dismiss(pop *app.Popover) {
 	r.mu.Lock()
 	connector, open := r.connectorOf(pop)
 	if open {
-		delete(r.openPop, connector)
-		delete(r.openName, connector)
+		delete(r.opened, connector)
 	}
 	r.mu.Unlock()
 	if open && !pop.Closed() {
@@ -711,8 +763,8 @@ func (r *dropdownRegistry) dismiss(pop *app.Popover) {
 // connectorOf is the output the registry holds pop open on, false for
 // none; r.mu is held.
 func (r *dropdownRegistry) connectorOf(pop *app.Popover) (string, bool) {
-	for connector, p := range r.openPop {
-		if p == pop {
+	for connector, o := range r.opened {
+		if o.pop == pop {
 			return connector, true
 		}
 	}
@@ -742,14 +794,21 @@ func holdDropdown(anchor widget.Widget, hold barview.LabelHold, content widget.W
 
 // closeAll dismisses every open dropdown, each playing its exit.
 func (r *dropdownRegistry) closeAll() {
+	r.closeWhere(func(openDropdown) bool { return true })
+}
+
+// closeWhere is closeAll for the open dropdowns which holds for.
+func (r *dropdownRegistry) closeWhere(which func(openDropdown) bool) {
 	r.mu.Lock()
 	var closing []*app.Popover
-	for connector, pop := range r.openPop {
-		if pop != nil && !pop.Closed() {
-			closing = append(closing, pop)
+	for connector, o := range r.opened {
+		if !which(o) {
+			continue
 		}
-		delete(r.openPop, connector)
-		delete(r.openName, connector)
+		if o.up() {
+			closing = append(closing, o.pop)
+		}
+		delete(r.opened, connector)
 	}
 	r.mu.Unlock()
 	for _, pop := range closing {

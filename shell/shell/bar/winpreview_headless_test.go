@@ -80,7 +80,7 @@ func TestHeadlessAClickBesideTheWorkspacePreviewReachesTheBar(t *testing.T) {
 		return func() error {
 			var got int
 			var name config.Dropdown
-			doOn(h.app, func() { got, name = h.bar.hide.holds, h.rt.ctx.Dropdowns.openName[h.output.Name] })
+			doOn(h.app, func() { got, name = h.bar.hide.holds, h.rt.ctx.Dropdowns.opened[h.output.Name].name })
 			if got != want || name != open {
 				return fmt.Errorf("%d reveal holds and dropdown %q open, want %d and %q", got, name, want, open)
 			}

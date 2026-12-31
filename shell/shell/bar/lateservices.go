@@ -5,31 +5,24 @@ import (
 	"log"
 	"sync"
 
-	"github.com/stubbedev/lys/desktop/service/bluetooth"
 	"github.com/stubbedev/lys/lib/dbusx"
-	"github.com/stubbedev/lys/lib/networkmanager"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
-	"github.com/stubbedev/lys/power/powerbus"
 )
-
-// lateServiceNames are the system services whose modules the bars
-// build only while they run. One can start after the shell: NixOS
-// starts NetworkManager without D-Bus activation, so a shell started
-// while it restarts finds it absent, and a switch can bring any of
-// them up later.
-var lateServiceNames = []string{networkmanager.BusName, bluetooth.BusName, powerbus.Name}
 
 // lateStart brings up a client the bars attach once it lands: apply
 // hands it to the module context on the UI loop, stop ends it with the
 // shell. ctx ends with the shell and bounds the start's calls.
 type lateStart func(ctx context.Context) (apply func(*ModuleContext), stop func(), err error)
 
-// lateServices starts the clients of lateServiceNames off the bars'
-// first frame, rebuilding the bars around each as it lands, and
-// rebuilds them each time one of the names gains an owner, first
-// starting that service's client when starts holds one the shell still
-// lacks. A start that fails is retried on the next appearance; one that
-// succeeded is not run again.
+// lateLanded hears of a service that appeared, or whose client started,
+// with the client to apply, nil when there is none.
+type lateLanded func(service lateService, apply func(*ModuleContext))
+
+// lateServices starts the clients of lateServiceTable off the bars'
+// first frame, telling of each as it lands, and tells of a service each
+// time its name gains an owner, first starting its client when starts
+// holds one the shell still lacks. A start that fails is retried on the
+// next appearance; one that succeeded is not run again.
 type lateServices struct {
 	mu        sync.Mutex
 	stops     []func()
@@ -44,17 +37,16 @@ type lateClient struct {
 }
 
 // watch follows the names on conn until ctx ends, and starts every
-// client of starts at once. landed hears each appearance, off the UI
-// loop, with the client to apply, nil when there is none.
-func (l *lateServices) watch(ctx context.Context, conn *dbus.Conn, starts map[string]lateStart, landed func(apply func(*ModuleContext))) error {
+// client of starts at once. landed runs off the UI loop.
+func (l *lateServices) watch(ctx context.Context, conn *dbus.Conn, starts map[string]lateStart, landed lateLanded) error {
 	clients := make(map[string]*lateClient, len(starts))
 	for name, start := range starts {
 		clients[name] = &lateClient{start: start}
 	}
-	for _, name := range lateServiceNames {
-		c := clients[name]
-		unwatch, err := dbusx.WatchOwner(ctx, conn, name, func(dbus.Sequence) {
-			landed(l.bring(ctx, name, c))
+	for _, service := range lateServiceTable {
+		c := clients[service.name]
+		unwatch, err := dbusx.WatchOwner(ctx, conn, service.name, func(dbus.Sequence) {
+			landed(service, l.bring(ctx, service.name, c))
 		})
 		if err != nil {
 			return err
@@ -63,14 +55,14 @@ func (l *lateServices) watch(ctx context.Context, conn *dbus.Conn, starts map[st
 		l.unwatches = append(l.unwatches, unwatch)
 		l.mu.Unlock()
 	}
-	for _, name := range lateServiceNames {
-		c := clients[name]
+	for _, service := range lateServiceTable {
+		c := clients[service.name]
 		if c == nil {
 			continue
 		}
 		l.starting.Go(func() {
-			if apply := l.bring(ctx, name, c); apply != nil {
-				landed(apply)
+			if apply := l.bring(ctx, service.name, c); apply != nil {
+				landed(service, apply)
 			}
 		})
 	}

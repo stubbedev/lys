@@ -302,7 +302,7 @@ type shellStart struct {
 	// systemUp is the system bus once it is up, which the portal hosts
 	// reach UDisks2 and Avahi on.
 	systemUp atomic.Pointer[dbus.Conn]
-	rebuild  func(apply func(*ModuleContext))
+	landed   lateLanded
 	// current is the live config snapshot the long-lived services read.
 	current *atomic.Pointer[config.Config]
 	// osdRef is the OSD once it exists; the recorder toasts through it.
@@ -646,19 +646,21 @@ func (s *shellStart) watchLateServices() {
 	s.down.add(late.stop)
 	lateCtx, stopLate := context.WithCancel(context.Background())
 	s.down.add(stopLate)
-	if err := late.watch(lateCtx, s.system, s.lateStarts, func(apply func(*ModuleContext)) { s.application.Invoke(func() { s.lateAppeared(apply) }) }); err != nil {
+	if err := late.watch(lateCtx, s.system, s.lateStarts, func(service lateService, apply func(*ModuleContext)) {
+		s.application.Invoke(func() { s.lateAppeared(service, apply) })
+	}); err != nil {
 		log.Printf("bar: %v; modules of services that start later will not appear", err)
 	}
 }
 
-func (s *shellStart) lateAppeared(apply func(*ModuleContext)) {
-	if s.rebuild == nil {
+func (s *shellStart) lateAppeared(service lateService, apply func(*ModuleContext)) {
+	if s.landed == nil {
 		if apply != nil {
 			apply(&s.ctx)
 		}
 		return
 	}
-	s.rebuild(apply)
+	s.landed(service, apply)
 }
 
 func (s *shellStart) mount() {
@@ -964,15 +966,15 @@ func (s *shellStart) mount() {
 		rebuildDayWidgets(cfg)
 	}
 	// A service that starts after the shell (or restarts) brings its
-	// modules back: its client starts if it could not before, and the
-	// bars rebuild around it.
-	s.rebuild = func(apply func(*ModuleContext)) {
+	// modules back: its client starts if it could not before, and only
+	// what is built from it is built again.
+	s.landed = func(service lateService, apply func(*ModuleContext)) {
 		if apply != nil {
 			apply(&rt.ctx)
-			rt.ctx.Dropdowns.release()
+			rt.ctx.Dropdowns.renew(rt.ctx, service.dropdowns)
 			prompts.follow(rt.ctx.Networking)
 		}
-		restyle(current.Load())
+		bars.renew(service.modules)
 	}
 	if svc != nil {
 		// A reload recompiles the stylesheet for the new snapshot,
@@ -1262,10 +1264,13 @@ func (r *barRuntime) mount(application *app.Application, cfg *config.Config) {
 
 // on is the module context of a surface on output, a generation of its own:
 // what it runs ends with the surface, whatever else is rebuilt.
-func (r *barRuntime) on(output *app.Output) ModuleContext {
+func (r *barRuntime) on(output *app.Output) ModuleContext { return r.in(output, r.ctx.gen.next()) }
+
+// in is the module context of a surface on output, in the surface's
+// generation gen.
+func (r *barRuntime) in(output *app.Output, gen *mountGen) ModuleContext {
 	ctx := r.ctx
-	ctx.Connector = output.Name
-	ctx.gen = ctx.gen.next()
+	ctx.Connector, ctx.gen = output.Name, gen
 	return ctx
 }
 
@@ -1284,6 +1289,7 @@ type barHost struct {
 func (h *barHost) context(output *app.Output) ModuleContext {
 	ctx := h.rt.on(output)
 	ctx.Attachers = &[]interface{ Attach(app.Host) }{}
+	ctx.Late = &lateModules{}
 	return ctx
 }
 
@@ -1291,7 +1297,7 @@ func (h *barHost) context(output *app.Output) ModuleContext {
 func (h *barHost) open(output *app.Output, layout config.BarLayout) (surfaceLayer[config.BarLayout], error) {
 	ctx := h.context(output)
 	bc := barConfigFor(ctx, layout, output)
-	w := &barWindow{host: h, output: output, bar: bc.Bar, gen: ctx.gen, layerKind: bc.Layer}
+	w := &barWindow{host: h, output: output, bar: bc.Bar, gen: ctx.gen, late: ctx.Late, layerKind: bc.Layer}
 	bc.OnPresented = w.presented
 	window, err := h.app.NewBar(bc)
 	if err != nil {
@@ -1316,6 +1322,7 @@ type barWindow struct {
 	layer     *app.BarWindow
 	bar       *widget.Bar
 	gen       *mountGen
+	late      *lateModules
 	layerKind app.Layer
 	// hide is the bar's reveal controller, the dock's too, and slide
 	// how it moves; stopGeom ends its following of the windows.
@@ -1337,11 +1344,24 @@ func (w *barWindow) presented() {
 // attach hands the window to what ctx's modules and the dropdowns
 // need it for.
 func (w *barWindow) attach(ctx ModuleContext) {
+	w.attachModules(ctx)
+	w.host.rt.ctx.Dropdowns.attachHost(w.output.Name, w.layer, logicalSize(w.output))
+	w.host.rt.ctx.Dropdowns.setRevealHold(w.output.Name, w.hide.hold)
+}
+
+func (w *barWindow) attachModules(ctx ModuleContext) {
 	for _, a := range *ctx.Attachers {
 		a.Attach(w.layer)
 	}
-	w.host.rt.ctx.Dropdowns.attachHost(w.output.Name, w.layer, logicalSize(w.output))
-	w.host.rt.ctx.Dropdowns.setRevealHold(w.output.Name, w.hide.hold)
+}
+
+// Renew builds the modules named again, each in its place, from the
+// current mount generation; the rest of the bar stays as it is.
+func (w *barWindow) Renew(modules []config.BarModule) {
+	ctx := w.host.rt.in(w.output, w.gen)
+	ctx.Attachers = &[]interface{ Attach(app.Host) }{}
+	w.late.rebuild(ctx, modules)
+	w.attachModules(ctx)
 }
 
 // Rebuild refills the bar from the current mount generation on its own
@@ -1371,7 +1391,7 @@ func (w *barWindow) Rebuild(layout config.BarLayout) error {
 	w.hide.setMode(cfg.Bar.AutoHideOn(layout), autoHideDelay(cfg.Bar.AutoHideDelayMs))
 	ctx := w.host.context(w.output)
 	w.gen.retire()
-	w.gen = ctx.gen
+	w.gen, w.late = ctx.gen, ctx.Late
 	fillBar(w.bar, ctx, layout)
 	w.attach(ctx)
 	return nil

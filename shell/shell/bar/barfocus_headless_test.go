@@ -111,7 +111,7 @@ func TestHeadlessPanelFocusWalksTheModules(t *testing.T) {
 		var checked []bool
 		doOn(h.app, func() {
 			h.rt.ctx.Dropdowns.mu.Lock()
-			name = h.rt.ctx.Dropdowns.openName[h.output.Name]
+			name = h.rt.ctx.Dropdowns.opened[h.output.Name].name
 			h.rt.ctx.Dropdowns.mu.Unlock()
 			for _, b := range buttons {
 				checked = append(checked, b.HasState(widget.StateChecked))
@@ -139,7 +139,7 @@ func TestHeadlessPanelFocusWalksTheModules(t *testing.T) {
 		var open bool
 		doOn(h.app, func() {
 			h.rt.ctx.Dropdowns.mu.Lock()
-			pop := h.rt.ctx.Dropdowns.openPop[h.output.Name]
+			pop := h.rt.ctx.Dropdowns.opened[h.output.Name].pop
 			h.rt.ctx.Dropdowns.mu.Unlock()
 			open = pop != nil && !pop.Closed()
 		})

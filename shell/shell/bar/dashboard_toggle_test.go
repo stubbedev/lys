@@ -36,7 +36,7 @@ func TestDashboardToggleHoldsTheKeyboard(t *testing.T) {
 	popover := func() *app.Popover {
 		rig.reg.mu.Lock()
 		defer rig.reg.mu.Unlock()
-		return rig.reg.openPop[dashboardRigOutput]
+		return rig.reg.opened[dashboardRigOutput].pop
 	}
 
 	toggle()
@@ -87,7 +87,7 @@ func TestADashboardOpenedByAClickLeavesTheKeyboard(t *testing.T) {
 	apptest.Until(t, rig.a, "the dashboard opened", func() bool {
 		rig.reg.mu.Lock()
 		defer rig.reg.mu.Unlock()
-		return rig.reg.openPop[dashboardRigOutput] != nil
+		return rig.reg.opened[dashboardRigOutput].pop != nil
 	})
 	apptest.Dispatched(t, rig.a)
 	if !apptest.On(rig.a, onWindow) {

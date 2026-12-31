@@ -371,7 +371,7 @@ func TestTheControlCenterModuleOpensItsDropdown(t *testing.T) {
 		rig.reg.mu.Lock()
 		defer rig.reg.mu.Unlock()
 		_, built := rig.reg.instances[config.DropdownControlCenter]
-		return rig.reg.openName[dashboardRigOutput] == config.DropdownControlCenter && built
+		return rig.reg.opened[dashboardRigOutput].name == config.DropdownControlCenter && built
 	})
 }
 

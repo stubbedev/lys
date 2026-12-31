@@ -203,9 +203,9 @@ func TestTheBarsMountWhileBlueZIsSilent(t *testing.T) {
 		if s.err != nil {
 			return false
 		}
-		rebuild := s.rebuild
-		s.rebuild = func(apply func(*ModuleContext)) {
-			rebuild(apply)
+		landed := s.landed
+		s.landed = func(service lateService, apply func(*ModuleContext)) {
+			landed(service, apply)
 			rebuilt <- apply != nil
 		}
 		return s.ctx.Bluetooth == nil

@@ -102,10 +102,10 @@ func TestDropdownToggleSemantics(t *testing.T) {
 	cfg := config.Defaults()
 	ctx := newTestContext(t, cfg)
 	r := newDropdownRegistry(nil, ctx, ctx.Style)
-	// Without an app the popover was never opened, so openPop stays
+	// Without an app the popover was never opened, so opened stays
 	// empty; exercise the map bookkeeping directly.
 	r.mu.Lock()
-	r.openPop["DP-1"] = nil
+	r.opened["DP-1"] = openDropdown{}
 	r.mu.Unlock()
 	// nil popover: the toggle branch does not fire (nil != non-nil).
 	anchor := widget.NewLabel(widget.TextFace{Font: ctx.Font, Px: 12}, "anchor", 0xFF000000)
