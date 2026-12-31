@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/model"
+	"github.com/stubbedev/lys/agents/model/access"
 	"github.com/stubbedev/lys/agents/model/catalogue"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -166,7 +167,7 @@ func (a *aiProviders) openForm(editing string, p *config.LauncherAIProvider) {
 		focus:    f.id,
 		apply:    t.Get("settings-launcher-ai-provider-save"),
 		submit:   func(closeDialog func()) { f.submit(closeDialog) },
-		onClosed: f.forgetKey,
+		onClosed: f.closed,
 	})
 	if err != nil {
 		a.outcome.Error(t.Get("settings-launcher-ai-save-failed"), err, nil)
@@ -189,7 +190,14 @@ func (a *aiProviders) remove(id string) {
 	}
 	a.outcome.Clear()
 	a.show()
-	async(a.k, func() error { return a.k.deleteAPIKey(aiProviderKey(id)) }, func(err error) {
+	a.forget(id)
+}
+
+// forget removes what the provider with id was asked with.
+func (a *aiProviders) forget(id string) {
+	async(a.k, func() error {
+		return a.k.changeAccess(func(ctx context.Context, to *access.Access) error { return to.Forget(ctx, id) })
+	}, func(err error) {
 		if err != nil {
 			a.outcome.Error(locale.T().Get("settings-launcher-ai-key-remove-failed"), err, nil)
 		}
@@ -197,13 +205,13 @@ func (a *aiProviders) remove(id string) {
 }
 
 func (a *aiProviders) test(id string, p config.LauncherAIProvider) {
-	if err := p.Validate(id); err != nil {
+	if err := usableAIProvider(id, p); err != nil {
 		a.outcome.Error(locale.T().Get("settings-launcher-ai-provider-invalid"), err, nil)
 		return
 	}
 	a.outcome.Loading(locale.T().Get("settings-launcher-ai-testing"))
 	timeout := a.k.aiProviderTimeout(p)
-	async(a.k, func() aiModelsResult { return aiProviderModels(p, a.k.storedAIProviderKey(id), timeout) }, func(r aiModelsResult) {
+	async(a.k, func() aiModelsResult { return aiProviderModels(p, a.k.accessTo(id, p), timeout) }, func(r aiModelsResult) {
 		if r.err != nil {
 			a.outcome.Error(locale.T().Get("settings-launcher-ai-test-failed"), r.err, nil)
 			return
@@ -360,6 +368,14 @@ type aiProviderForm struct {
 	kinds    []config.LauncherProviderType
 	region   *choicePick
 	inRegion *settingRow
+	// own are the entries that only the providers of one type have.
+	own      []aiOwnEntry
+	version  *widget.Entry
+	project  *widget.Entry
+	location *widget.Entry
+	signing  *aiSignIn
+	// saved is the id that the provider was saved with, "" for not saved.
+	saved    string
 	baseURL  *widget.Entry
 	headers  *widget.TextArea
 	discover *widget.Switch
@@ -388,12 +404,20 @@ func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIP
 	f.root = rootBox{gapBox(widget.Column), owned{f}}
 	f.root.AddClass("ai-provider-form")
 	rows := widget.NewItemGroup()
-	text := func(labelKey, value string) *widget.Entry {
+	field := func(labelKey, value string) (*widget.Entry, *settingRow) {
 		e := k.entry()
 		e.SetAccessibleName(t.Get(labelKey))
 		e.SetText(value)
-		rows.Append(dialogField(k.row(t.Get(labelKey), ""), e))
+		row := dialogField(k.row(t.Get(labelKey), ""), e)
+		rows.Append(row)
+		return e, row
+	}
+	text := func(labelKey, value string) *widget.Entry {
+		e, _ := field(labelKey, value)
 		return e
+	}
+	if p == nil {
+		rows.Append(f.readyRow())
 	}
 	f.id = text("settings-launcher-ai-provider-id", editing)
 	if editing != "" {
@@ -426,10 +450,21 @@ func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIP
 	f.inRegion = dialogField(k.row(t.Get("settings-launcher-ai-region"), ""), f.region)
 	rows.Append(f.inRegion)
 
-	base := ""
+	was := config.LauncherAIProvider{}
 	if p != nil {
-		base = p.BaseURL
+		was = *p
 	}
+	ownText := func(of config.LauncherProviderType, labelKey, value string) *widget.Entry {
+		e, row := field(labelKey, value)
+		f.own = append(f.own, aiOwnEntry{of: of, entry: e, row: row})
+		return e
+	}
+	f.version = ownText(config.ProviderAzure, "settings-launcher-ai-api-version", was.APIVersion)
+	f.project = ownText(config.ProviderVertex, "settings-launcher-ai-project", was.Project)
+	f.location = ownText(config.ProviderVertex, "settings-launcher-ai-location", was.Location)
+	f.location.SetPlaceholder("global")
+
+	base := was.BaseURL
 	f.baseURL = text("settings-launcher-ai-base-url", base)
 	f.baseURL.SetPlaceholder(t.Get("settings-launcher-ai-base-url-placeholder"))
 
@@ -495,6 +530,8 @@ func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIP
 		f.key.SetPlaceholder(t.Get("settings-launcher-ai-api-key-kept"))
 	}
 	rows2.Append(f.keyRow)
+	f.signing = newAISignIn(f)
+	rows2.Append(f.signing.row)
 	f.root.Append(rows2, false)
 
 	f.testBtn = k.secondaryButton(t.Get("settings-launcher-ai-test"), f.test)
@@ -517,19 +554,48 @@ func newAIProviderForm(owner *aiProviders, editing string, p *config.LauncherAIP
 		f.showKnown()
 	}
 	f.region.OnSelect = func(int) { f.showKnown() }
-	f.baseURL.OnChanged = func(string) { f.showKnown() }
+	f.baseURL.OnChanged = func(string) {
+		f.showKind()
+		f.showKnown()
+	}
 	return f
+}
+
+// aiOwnEntry is an entry that only the providers of one type have.
+type aiOwnEntry struct {
+	of    config.LauncherProviderType
+	entry *widget.Entry
+	row   *settingRow
+}
+
+// ownText is what is written into e, "" for a provider of another type.
+func (f *aiProviderForm) ownText(e *widget.Entry) string {
+	for _, own := range f.own {
+		if own.entry == e && own.of == f.kindValue() {
+			return strings.TrimSpace(e.Text())
+		}
+	}
+	return ""
 }
 
 // known is the provider as far as it says whose models are meant.
 func (f *aiProviderForm) known() config.LauncherAIProvider {
-	return config.LauncherAIProvider{Type: f.kindValue(), Region: f.regionValue(), BaseURL: strings.TrimSpace(f.baseURL.Text())}
+	return config.LauncherAIProvider{
+		Type: f.kindValue(), Region: f.regionValue(), BaseURL: strings.TrimSpace(f.baseURL.Text()),
+		APIVersion: f.ownText(f.version), Project: f.ownText(f.project), Location: f.ownText(f.location),
+	}
 }
 
 // showKind shows what only some types of provider are asked for.
 func (f *aiProviderForm) showKind() {
-	bedrock := f.kindValue() == config.ProviderBedrock
+	kind := f.kindValue()
+	bedrock := kind == config.ProviderBedrock
 	f.inRegion.SetVisible(bedrock)
+	for _, own := range f.own {
+		own.row.SetVisible(own.of == kind)
+	}
+	f.keyRow.SetVisible(access.TakesKey(f.known()))
+	f.signing.show()
 	hint := ""
 	if bedrock {
 		hint = locale.T().Get("settings-launcher-ai-api-key-bedrock")
@@ -546,12 +612,21 @@ func (f *aiProviderForm) regionValue() config.BedrockRegion {
 	return ""
 }
 
-// apiKey is the key typed into the form, else the one stored for id.
-func (f *aiProviderForm) apiKey(id string) apiKeySource {
-	if typed := f.key.Text(); typed != "" {
-		return func(context.Context) (string, error) { return typed, nil }
+// access is what the provider p with id is asked with: the key typed into the
+// form, else what is kept for id.
+func (f *aiProviderForm) access(id string, p config.LauncherAIProvider) model.CredentialSource {
+	if typed := f.typedKey(p); typed != "" {
+		return access.Typed(typed)
 	}
-	return f.k.storedAIProviderKey(id)
+	return f.k.accessTo(id, p)
+}
+
+// typedKey is the key typed into the form, "" for a provider that takes none.
+func (f *aiProviderForm) typedKey(p config.LauncherAIProvider) string {
+	if !access.TakesKey(p) {
+		return ""
+	}
+	return f.key.Text()
 }
 
 func (f *aiProviderForm) showKnown() {
@@ -568,8 +643,8 @@ func (f *aiProviderForm) offerModels() {
 		return
 	}
 	p := f.known()
-	known := catalogue.At(p.BaseURLOrDefault())
-	if p.BaseURLOrDefault() == "" || p.Type.NeedsKey() && f.key.Text() == "" && f.editing == "" {
+	known := catalogue.At(catalogue.AddressOf(p))
+	if p.BaseURLOrDefault() == "" || access.Takes(p, agentsapi.SignInKey) && f.typedKey(p) == "" && f.keptAs() == "" {
 		f.offer(known)
 		return
 	}
@@ -581,8 +656,8 @@ func (f *aiProviderForm) offerModels() {
 	p.Headers, p.HTTP1Only = headers, f.http1.On()
 	t := locale.T()
 	f.wait(t.Get("settings-launcher-ai-models-asked"))
-	key, timeout := f.apiKey(f.editing), f.k.aiProviderTimeout(p)
-	async(f.k, func() aiModelsResult { return aiProviderModels(p, key, timeout) }, func(r aiModelsResult) {
+	source, timeout := f.access(f.keptAs(), p), f.k.aiProviderTimeout(p)
+	async(f.k, func() aiModelsResult { return aiProviderModels(p, source, timeout) }, func(r aiModelsResult) {
 		f.waited()
 		if r.err != nil {
 			f.messages.Error(t.Get("settings-launcher-ai-models-failed"), r.err, nil)
@@ -657,7 +732,17 @@ func aiModelFacts(m catalogue.Model) string {
 // rateDigits are how many digits a rate has after its point at most.
 const rateDigits = 4
 
-func (f *aiProviderForm) forgetKey() { f.key.SetText("") }
+// closed forgets the key and a sign-in to a provider that was not saved, and
+// gives up one that nobody finished.
+func (f *aiProviderForm) closed() {
+	f.key.SetText("")
+	f.signing.leave()
+	if as := f.signing.as; as != "" && as != f.saved {
+		if _, kept := f.owner.slot.shown()[as]; !kept {
+			f.owner.forget(as)
+		}
+	}
+}
 
 func (f *aiProviderForm) appendModel(m config.LauncherAIModel) {
 	t := locale.T()
@@ -819,19 +904,10 @@ func (f *aiProviderForm) input() (string, config.LauncherAIProvider, formProblem
 			recent = append(recent, r)
 		}
 	}
-	p := config.LauncherAIProvider{
-		Type:           f.kindValue(),
-		Region:         f.regionValue(),
-		BaseURL:        strings.TrimSpace(f.baseURL.Text()),
-		Headers:        headers,
-		DiscoverModels: f.discover.On(),
-		Models:         models,
-		DefaultModel:   f.defaultM,
-		RecentModels:   recent,
-		TimeoutSeconds: timeout,
-		HTTP1Only:      f.http1.On(),
-	}
-	if err := p.Validate(id); err != nil {
+	p := f.known()
+	p.Headers, p.DiscoverModels, p.HTTP1Only = headers, f.discover.On(), f.http1.On()
+	p.Models, p.DefaultModel, p.RecentModels, p.TimeoutSeconds = models, f.defaultM, recent, timeout
+	if err := usableAIProvider(id, p); err != nil {
 		return "", config.LauncherAIProvider{}, "settings-launcher-ai-provider-invalid", err
 	}
 	return id, p, "", nil
@@ -858,8 +934,8 @@ func (f *aiProviderForm) test() {
 	t := locale.T()
 	f.wait(t.Get("settings-launcher-ai-testing"))
 	timeout := f.k.aiProviderTimeout(p)
-	key := f.apiKey(id)
-	async(f.k, func() aiModelsResult { return aiProviderModels(p, key, timeout) }, func(r aiModelsResult) {
+	source := f.access(id, p)
+	async(f.k, func() aiModelsResult { return aiProviderModels(p, source, timeout) }, func(r aiModelsResult) {
 		f.waited()
 		if r.err != nil {
 			f.messages.Error(t.Get("settings-launcher-ai-test-failed"), r.err, nil)
@@ -882,17 +958,20 @@ func (f *aiProviderForm) submit(closeDialog func()) {
 		return
 	}
 	t := locale.T()
-	key := []byte(f.key.Text())
-	if len(key) == 0 {
-		if err := f.owner.commitProvider(f.editing, id, p, closeDialog); err != nil {
+	saved := func() {
+		f.saved = id
+		closeDialog()
+	}
+	key := f.typedKey(p)
+	if key == "" {
+		if err := f.owner.commitProvider(f.editing, id, p, saved); err != nil {
 			f.messages.Error(t.Get("settings-launcher-ai-save-failed"), err, nil)
 		}
 		return
 	}
 	f.wait(t.Get("settings-launcher-ai-saving"))
 	async(f.k, func() error {
-		defer clear(key)
-		return f.k.storeAPIKey(aiProviderKey(id), key)
+		return f.k.changeAccess(func(ctx context.Context, to *access.Access) error { return to.KeepKey(ctx, id, key) })
 	}, func(err error) {
 		f.waited()
 		if err != nil {
@@ -900,7 +979,7 @@ func (f *aiProviderForm) submit(closeDialog func()) {
 			return
 		}
 		f.key.SetText("")
-		if err := f.owner.commitProvider(f.editing, id, p, closeDialog); err != nil {
+		if err := f.owner.commitProvider(f.editing, id, p, saved); err != nil {
 			f.messages.Error(t.Get("settings-launcher-ai-save-failed"), err, nil)
 			return
 		}
@@ -944,26 +1023,11 @@ func formatAIHeaders(headers map[string]string) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// apiKeySource reads the API key of a provider.
-type apiKeySource func(context.Context) (string, error)
-
-// storedAIProviderKey is the key that the Secret Service keeps for a provider.
-func (k *kit) storedAIProviderKey(id string) apiKeySource {
-	return func(ctx context.Context) (string, error) {
-		kr, release, err := k.keyring(ctx)
-		if err != nil {
-			return "", fmt.Errorf("provider %q: cannot open the Secret Service: %w", id, err)
-		}
-		defer release()
-		return config.LookupAIProviderKey(ctx, kr, id)
-	}
-}
-
 // aiProviderModels asks the provider for its model list, testing its address,
 // headers and API key.
-func aiProviderModels(p config.LauncherAIProvider, key apiKeySource, timeout time.Duration) aiModelsResult {
+func aiProviderModels(p config.LauncherAIProvider, source model.CredentialSource, timeout time.Duration) aiModelsResult {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	models, err := model.Models(ctx, p, model.Options{Key: key, Silence: timeout})
+	models, err := model.Models(ctx, p, model.Options{Credential: source, Silence: timeout})
 	return aiModelsResult{models: models, err: err}
 }

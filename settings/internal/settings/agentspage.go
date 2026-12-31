@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/agentsock"
+	"github.com/stubbedev/lys/agents/models"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -163,20 +164,10 @@ func agentModelRow(none string) rowOpt {
 
 // aiModelChoices are the models of every provider, each with whose it is.
 func aiModelChoices(ai config.LauncherAIConfig) []choice {
-	var out []choice
-	for _, id := range ai.ProviderIDs() {
-		p, _ := ai.ProviderByID(id)
-		models := make([]string, 0, len(p.Models)+1)
-		for _, m := range p.Models {
-			models = append(models, m.ID)
-		}
-		if usual := p.DefaultModelID(); usual != "" && !slices.Contains(models, usual) {
-			models = append(models, usual)
-		}
-		for _, m := range models {
-			ref := agentsapi.ModelRef{Provider: id, Model: m}
-			out = append(out, choice{value: ref.String(), label: i18n.Detail(ref.Name(), id)})
-		}
+	all := models.New(func() models.Settings { return models.Settings{AI: ai} }, nil).List()
+	out := make([]choice, len(all))
+	for i, m := range all {
+		out[i] = choice{value: m.Ref.String(), label: i18n.Detail(m.Ref.Name(), m.Ref.Provider)}
 	}
 	return out
 }

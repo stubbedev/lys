@@ -40,8 +40,6 @@ type Options struct {
 	// Credential is what each request is authorized with. It may be nil for a
 	// provider that needs none.
 	Credential CredentialSource
-	// Key reads an API key, for a caller that has no Credential.
-	Key func(context.Context) (string, error)
 	// Silence is how long the provider may send nothing before a request
 	// fails, 0 for DefaultSilence.
 	Silence time.Duration
@@ -135,12 +133,6 @@ func New(cfg config.LauncherAIProvider, model string, o Options) (*HTTP, error) 
 
 // open is the client of a provider, whose model may be "" to ask for no answer.
 func open(cfg config.LauncherAIProvider, model string, o Options) (*HTTP, error) {
-	if o.Credential == nil && o.Key != nil {
-		o.Credential = func(ctx context.Context, _ string) (Credential, error) {
-			key, err := o.Key(ctx)
-			return Credential{Key: key}, err
-		}
-	}
 	kind := cfg.Protocol()
 	if !slices.Contains(config.LauncherProviderTypes(), kind) {
 		return nil, fmt.Errorf("unknown provider type %q", cfg.Type)

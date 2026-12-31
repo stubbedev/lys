@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"math"
+	"net/http"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/colors"
@@ -125,15 +126,19 @@ type kit struct {
 	themes            func(configDir string) []config.ThemeEntry
 	grants            func() (grantStore, func(), error)
 	keyring           func(ctx context.Context) (*client.Client, func(), error)
-	userManager       func() (userManager, func(), error)
-	fingers           func() (int, error)
-	connectDisplays   func(onHeads func([]outputs.Head)) (displayManager, error)
-	greeter           greeterTarget
-	host              host
-	lists             map[string]lister
-	scanApps          appScanner
-	defaults          defaultsWriter
-	screenShares      func() (shareSource, func(), error)
+	// signInOver carries the requests of a sign-in to an AI provider, and getenv
+	// says where other programs keep theirs.
+	signInOver      http.RoundTripper
+	getenv          func(name string) string
+	userManager     func() (userManager, func(), error)
+	fingers         func() (int, error)
+	connectDisplays func(onHeads func([]outputs.Head)) (displayManager, error)
+	greeter         greeterTarget
+	host            host
+	lists           map[string]lister
+	scanApps        appScanner
+	defaults        defaultsWriter
+	screenShares    func() (shareSource, func(), error)
 	// iconCache is the icon theme cache the window's icons are drawn
 	// from, which the icon editors ask whether an icon has states.
 	iconCache *icons.Cache

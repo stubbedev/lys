@@ -10,7 +10,7 @@ Type a question into the [launcher](/shell/guide/launcher) and press `Tab` to as
 
 ## Set it up {#ai}
 
-Open **AI** in [Settings](/settings/), press **Add Provider** and enter its key. **Add Model** then asks the provider which models it has and lets you pick one; to have them all, turn on **Discover Models** and press **Test**.
+Open **AI** in [Settings](/settings/), press **Add Provider**, choose one that is ready-made and enter its key. **Add Model** then asks the provider which models it has and lets you pick one; to have them all, turn on **Discover Models** and press **Test**.
 
 <Shot name="settings-ai" alt="The AI page of Settings with one provider" />
 
@@ -81,6 +81,42 @@ launcher:
             - id: eu.anthropic.claude-sonnet-5-5
 ```
 
+```yaml [Azure OpenAI]
+launcher:
+  search:
+    ai:
+      provider: azure
+      providers:
+        azure:
+          type: azure
+          base-url: https://my-resource.openai.azure.com
+          models:
+            - id: my-deployment
+```
+
+```yaml [Vertex AI]
+launcher:
+  search:
+    ai:
+      provider: cloud
+      providers:
+        cloud:
+          type: vertex
+          project: my-project
+          location: global
+```
+
+```yaml [GitHub Copilot]
+launcher:
+  search:
+    ai:
+      provider: copilot
+      providers:
+        copilot:
+          type: openai-compat
+          base-url: https://api.githubcopilot.com
+```
+
 ```yaml [Another server]
 launcher:
   search:
@@ -96,7 +132,7 @@ launcher:
 
 :::
 
-Ollama needs no key. The key of another provider is kept in the Secret Service, never in the config. Without Settings, store it with:
+A server on this machine needs no key. The key of another provider is kept in the Secret Service, never in the config. Without Settings, store it with:
 
 ```sh
 secret-tool store --label='lys-shell AI: claude' \
@@ -110,18 +146,24 @@ For Amazon Bedrock the key is one of:
 - an API key of Bedrock;
 - an access key of AWS as `ID:secret`, or `ID:secret:token` for one that expires. Profiles of the AWS command line are not read.
 
-Many models of Bedrock have an id that begins with a part of the world, as `eu.`; **Add Model** lists those of your region. GitHub Copilot cannot be added.
+Many models of Bedrock have an id that begins with a part of the world, as `eu.`; **Add Model** lists those of your region.
+
+Vertex AI is asked as you are signed in to Google Cloud: run `gcloud auth application-default login`, or name the file of a service account in `GOOGLE_APPLICATION_CREDENTIALS`.
+
+GitHub Copilot, and OpenCode where you have no key, are signed in to with a code: **Sign In** in the provider's dialog in Settings shows it. A sign-in to Copilot of an editor on this machine can be taken over there.
 
 ### Options of a provider
 
 | Key | Meaning |
 | --- | --- |
-| `type` | `anthropic`, `openai`, `gemini`, `bedrock`, `openai-compat` or `ollama` |
+| `type` | `anthropic`, `openai`, `gemini`, `bedrock`, `azure`, `vertex`, `openai-compat`, or a server on this machine: `ollama`, `lmstudio`, `llamacpp`, `litellm` or `omlx` |
 | `region` | The AWS region that Bedrock is asked in, which `bedrock` needs and no other type has |
-| `base-url` | The server. It has a default for every type but `openai-compat`; that of `ollama` is `http://127.0.0.1:11434`. `http://` is taken only for a server on this machine |
-| `models` | [The models](#options-of-a-model) |
+| `project`, `location` | The project of Google Cloud and where it is asked, as `global` or `europe-west1`. `vertex` needs both, and no other type has them |
+| `api-version` | The version of Azure's API, as `2025-04-01-preview`. Without it the one that has no versions is asked |
+| `base-url` | The server. It has a default for every type but `azure` and `openai-compat`; that of `ollama` is `http://127.0.0.1:11434`. `http://` is taken only for a server on this machine |
+| `models` | [The models](#options-of-a-model). Without any, the provider has those that lys knows, or those that it lists |
 | `default-model` | The model asked first; else the first listed |
-| `discover-models` | Have **Test** in Settings add the models the provider has |
+| `discover-models` | Ask the provider for its models, and have **Test** in Settings add them |
 | `headers` | Extra headers. A value that is `$NAME` alone is read from that [environment variable](/shell/guide/editing-config#keep-secrets-out-of-the-config) |
 | `timeout-seconds` | How long the provider may be silent before the request fails, 60 by default. An answer being written goes on as long as it takes |
 | `http1-only` | Speak HTTP/1.1 and never HTTP/2, off by default. Set it when a gateway answers long requests with 413 |

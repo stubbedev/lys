@@ -870,8 +870,3 @@ func joinErrors(problems []error) error {
 	}
 	return out
 }
-
-// NeedsKey reports whether a request in the protocol carries an API key.
-func (t LauncherProviderType) NeedsKey() bool {
-	return LauncherAIProvider{Type: t}.KeyUse() == KeyRequired
-}

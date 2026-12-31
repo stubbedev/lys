@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"slices"
 	"time"
@@ -120,6 +121,8 @@ func Run(page, setting string) error {
 		themes:            loadThemes,
 		grants:            openGrants,
 		keyring:           openKeyring,
+		signInOver:        http.DefaultTransport,
+		getenv:            os.Getenv,
 		userManager:       openUserManager,
 		fingers:           func() (int, error) { return fingersEnrolled(dialSystemBus) },
 		defaults:          portalDefaults{dial: dialSessionBus},

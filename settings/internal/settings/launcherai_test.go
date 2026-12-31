@@ -13,10 +13,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/model"
+	"github.com/stubbedev/lys/agents/model/access"
 	"github.com/stubbedev/lys/agents/model/catalogue"
+	"github.com/stubbedev/lys/agents/model/copilot"
+	"github.com/stubbedev/lys/agents/models"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/dbustest"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
+	"github.com/stubbedev/lys/lib/urischeme"
 	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/secrets/secretstest"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -227,7 +233,7 @@ func TestParsingAndFormattingAIHeaders(t *testing.T) {
 
 func TestTheProviderTestListsModelsWithTheStoredKeyAndExtraHeaders(t *testing.T) {
 	k, _ := keyringKit(t)
-	if err := k.storeAPIKey(aiProviderKey("claude"), []byte("sk-ant")); err != nil {
+	if err := k.changeAccess(func(ctx context.Context, to *access.Access) error { return to.KeepKey(ctx, "claude", "sk-ant") }); err != nil {
 		t.Fatal(err)
 	}
 	var gotPath, gotKey, gotTitle string
@@ -238,7 +244,7 @@ func TestTheProviderTestListsModelsWithTheStoredKeyAndExtraHeaders(t *testing.T)
 	defer srv.Close()
 	p := config.LauncherAIProvider{Type: config.ProviderAnthropic, BaseURL: srv.URL, Headers: map[string]string{"X-Title": "lys"}}
 	ask := func(id string) ([]string, error) {
-		r := aiProviderModels(p, k.storedAIProviderKey(id), time.Second)
+		r := aiProviderModels(p, k.accessTo(id, p), time.Second)
 		return r.models, r.err
 	}
 	models, err := ask("claude")
@@ -283,7 +289,7 @@ func TestTheProviderTestListsOllamaModelsWithoutAKeyAndReportsHTTPErrors(t *test
 	defer srv.Close()
 	p := config.LauncherAIProvider{Type: config.ProviderOllama, BaseURL: srv.URL}
 	ask := func(id string) ([]string, error) {
-		r := aiProviderModels(p, k.storedAIProviderKey(id), time.Second)
+		r := aiProviderModels(p, k.accessTo(id, p), time.Second)
 		return r.models, r.err
 	}
 	models, err := ask("local")
@@ -439,7 +445,7 @@ func TestTheModelsOfferedAreThoseThatTheProviderLists(t *testing.T) {
 	}))
 	defer srv.Close()
 	f := newAIProviderForm(aiProvidersControl(t, testKit(t, "")), "", nil)
-	choose(f.kind, slices.Index(f.kinds, config.ProviderOpenAICompat))
+	choose(f.kind, slices.Index(f.kinds, config.ProviderOpenAI))
 	f.baseURL.SetText(srv.URL)
 	f.offerModels()
 	if key != "" || len(f.entries) != 1 {
@@ -461,4 +467,82 @@ func TestTheModelsOfferedAreThoseThatTheProviderLists(t *testing.T) {
 func choose(p *choicePick, i int) {
 	p.show(i)
 	p.OnSelect(i)
+}
+
+type carrier func(*http.Request) string
+
+func (c carrier) RoundTrip(r *http.Request) (*http.Response, error) {
+	w := httptest.NewRecorder()
+	_, _ = w.WriteString(c(r))
+	return w.Result(), nil
+}
+
+func atGitHub(r *http.Request) string {
+	switch r.URL.Path {
+	case "/login/device/code":
+		return `{"device_code":"d","user_code":"AB-CD","verification_uri":"https://github.com/login/device","expires_in":900,"interval":1}`
+	case "/login/oauth/access_token":
+		return `{"access_token":"gho","token_type":"bearer"}`
+	}
+	return `{"token":"tid","expires_at":4000000000}`
+}
+
+func TestAReadyMadeProviderFillsInTheForm(t *testing.T) {
+	f := newAIProviderForm(aiProvidersControl(t, testKit(t, "")), "", nil)
+	for id, want := range map[string]struct {
+		kind         config.LauncherProviderType
+		key, signsIn bool
+		project      bool
+	}{
+		"github-copilot": {config.ProviderOpenAICompat, false, true, false},
+		"opencode":       {config.ProviderOpenAICompat, true, true, false},
+		"google-vertex":  {config.ProviderVertex, false, true, true},
+		"anthropic":      {config.ProviderAnthropic, true, false, false},
+		"ollama":         {config.ProviderOllama, false, false, false},
+	} {
+		all := models.Ready()
+		p := all[slices.IndexFunc(all, func(p agentsapi.ReadyProvider) bool { return p.ID == id })]
+		f.fill(p)
+		if got := f.known(); f.id.Text() != id || got.Type != want.kind || got.BaseURL != p.Settings.BaseURL {
+			t.Errorf("%s fills in %q, %+v", id, f.id.Text(), got)
+		}
+		if f.keyRow.Visible() != want.key || f.signing.row.Visible() != want.signsIn || f.own[1].row.Visible() != want.project || f.own[0].row.Visible() {
+			t.Errorf("%s is asked for a key %v, a sign-in %v, a project %v", id, f.keyRow.Visible(), f.signing.row.Visible(), f.own[1].row.Visible())
+		}
+	}
+	if edit := newAIProviderForm(f.owner, "x", &config.LauncherAIProvider{Type: config.ProviderVertex, Project: "p", Location: "eu"}); edit.known().Project != "p" || edit.known().Location != "eu" {
+		t.Errorf("it is edited as %+v", edit.known())
+	}
+}
+
+func TestTheUserSignsInToCopilotInTheForm(t *testing.T) {
+	k, conn := keyringKit(t)
+	k.signInOver = carrier(atGitHub)
+	var opened string
+	k.openURI = func(address string) error { opened = address; return nil }
+	f := newAIProviderForm(aiProvidersControl(t, k), "", nil)
+	choose(f.kind, slices.Index(f.kinds, config.ProviderOpenAICompat))
+	f.baseURL.SetText(urischeme.HTTPS + copilot.Host)
+	f.signing.start()
+	if !strings.Contains(f.messages.Text(), locale.T().Get("settings-launcher-ai-provider-no-id")) || opened != "" {
+		t.Errorf("without an id it says %q", f.messages.Text())
+	}
+	f.id.SetText("pilot")
+	f.signing.start()
+	if opened != "https://github.com/login/device" || f.keptAs() != "pilot" || f.busy || !strings.Contains(f.messages.Text(), locale.T().Get("settings-launcher-ai-sign-in-done")) {
+		t.Fatalf("opened %q, and it says %q", opened, f.messages.Text())
+	}
+	with, err := access.New(access.Effects{Keyring: client.NewKeychain(conn), Over: carrier(atGitHub), Now: time.Now, Env: func(string) string { return "" }}).
+		Source(config.LauncherAIProvider{Name: "pilot", Type: config.ProviderOpenAICompat, BaseURL: urischeme.HTTPS + copilot.Host})(t.Context(), "")
+	if err != nil || with.Key != "tid" {
+		t.Errorf("the launcher asks it with %+v, %v", with, err)
+	}
+	f.closed()
+	if _, err := k.accessTo("pilot", f.known())(t.Context(), ""); !errors.Is(err, model.ErrKeyMissing) {
+		t.Errorf("a sign-in to a provider that was not saved stays: %v", err)
+	}
+	f.signing.importCopilot()
+	if !strings.Contains(f.messages.Text(), locale.T().Get("settings-launcher-ai-sign-in-failed")) || f.busy {
+		t.Errorf("where nobody is signed in it says %q", f.messages.Text())
+	}
 }

@@ -15,10 +15,6 @@ type apiKey struct {
 	attributes map[string]string
 }
 
-func aiProviderKey(id string) apiKey {
-	return apiKey{config.AIProviderKeyLabel(id), config.AIProviderKeyAttributes(id)}
-}
-
 func agentSearchKey(p config.AgentSearchProvider) apiKey {
 	return apiKey{config.AgentSearchKeyLabel(p), config.AgentSearchKeyAttributes(p)}
 }

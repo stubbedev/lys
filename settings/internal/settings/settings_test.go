@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"math"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -103,6 +104,8 @@ func testKit(t *testing.T, configYAML string) *kit {
 		currentAccount:    fakeCurrentAccount(t),
 		changeAccount:     func(context.Context, accounts.Request) error { return errors.New("no lys-users in the tests") },
 		openURI:           func(string) error { return errors.New("no default apps in the tests") },
+		signInOver:        noNetwork{},
+		getenv:            func(string) string { return "" },
 		i2c:               func() i2cAccess { return i2cAccess{} },
 		hibernation:       func() ([]hibernate.Blocker, error) { return nil, errors.New("no hibernation probe in the tests") },
 		onlineAccounts:    func() (accountsControl, error) { return nil, errors.New("no lys-accounts in the tests") },
@@ -2961,4 +2964,11 @@ func TestCamerasThatCannotBeListedSayWhyBesideAutomatic(t *testing.T) {
 	if n := len(partsIn[*inlineState](ok.widget())); n != 0 {
 		t.Errorf("a listing that worked shows %d problem lines", n)
 	}
+}
+
+// noNetwork is what a sign-in goes over in the tests that have none.
+type noNetwork struct{}
+
+func (noNetwork) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("no network in the tests")
 }
