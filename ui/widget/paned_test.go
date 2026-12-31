@@ -379,6 +379,43 @@ func TestPanedSeparatorNode(t *testing.T) {
 	}
 }
 
+// A stylesheet styles the separator by the pointer on its divider: :hover
+// under it, :active while it drags, and neither while the pointer is over a
+// pane, which has the Paned :hover alone.
+func TestPanedSeparatorFollowsThePointer(t *testing.T) {
+	const rest, hovered, pressed = 0x010203, 0x0a0b0c, 0x1a1b1c
+	loadCSS(t, `paned > separator { background-color: #010203; }
+		paned > separator:hover { background-color: #0a0b0c; }
+		paned > separator:active { background-color: #1a1b1c; }`)
+	const w, h = 100, 40
+	p := NewPaned(Row, NewBox(Row, 0, 0), NewBox(Row, 0, 0))
+	p.SetPosition(w / 2)
+	host := NewBox(Row, 0, 0)
+	host.Append(p, true)
+	frame(t, host, w, h)
+	line := p.sepRect()
+	on, pane := Point{X: line.X, Y: h / 2}, Point{X: w / 4, Y: h / 2}
+	r := &Router{Root: host}
+	paints := func(when string, want uint32) {
+		t.Helper()
+		got := render.ColorFromBytes(paintTree(host, w, h)[on.Y*render.Stride(w)+on.X*4:])
+		if want := render.RGB(uint8(want>>16), uint8(want>>8), uint8(want)); got != want {
+			t.Errorf("%s the separator paints %#08x, want %#08x", when, uint32(got), uint32(want))
+		}
+	}
+	paints("with the pointer away", rest)
+	r.Move(pane)
+	paints("with the pointer over a pane", rest)
+	r.Move(on)
+	paints("with the pointer on it", hovered)
+	r.Press(evdev.BTNLeft, on, 0, NoInputTime)
+	paints("while pressed", pressed)
+	r.Release(evdev.BTNLeft, on, NoInputTime)
+	paints("released", hovered)
+	r.Move(pane)
+	paints("with the pointer over a pane again", rest)
+}
+
 // Unstyled, the divider is the 6px theme handle it always was.
 func TestPanedSeparatorDefaults(t *testing.T) {
 	p := NewPaned(Column, squeezable(30, 20), squeezable(30, 20))

@@ -22,6 +22,12 @@ type divider struct {
 	hovered, pressed bool
 }
 
+// hoverState is the :hover and :active of the node that shows the
+// divider.
+func (d divider) hoverState() style.State {
+	return stateIf(d.hovered, style.Hover) | stateIf(d.pressed, style.Active)
+}
+
 // hover tracks the pointer on the divider, and reports a change: a
 // repaint its owner owes.
 func (d *divider) hover(on bool) (changed bool) {
@@ -118,16 +124,12 @@ type Paned struct {
 	fromEnd     bool
 	arranged    int
 	arrangedSet bool
-	// handle is the divider between the panes.
-	handle divider
 	// moved is whether the drag under way moved the divider.
 	moved bool
 	// maxPos caps the position (SetMaxPosition); zero is no cap.
 	maxPos int
-	// sep is the divider's `separator` node (`paned > separator`): its
-	// min size slots the divider and its margin shifts it inside the
-	// slot; its box layers paint it.
-	sep stylePart
+	// sep is the divider between the panes.
+	sep panedSeparator
 
 	// OnPositionChanged fires after every applied position change —
 	// drag, keyboard, SetPosition, or a resize that clamped or freed
@@ -137,6 +139,17 @@ type Paned struct {
 	// did ends, or after a key. It is when to remember where it stands.
 	OnMoved func()
 }
+
+// panedSeparator is the divider's `separator` node (`paned >
+// separator`), :hover and :active as the divider is: its min size slots
+// the divider and its margin shifts it inside the slot; its box layers
+// paint it.
+type panedSeparator struct {
+	stylePart
+	held divider
+}
+
+func (s *panedSeparator) hoverState() style.State { return s.held.hoverState() }
 
 // NewPaned returns a paned along axis with the two children; either
 // may be nil, or hidden (SetVisible false), in which case the other
@@ -413,7 +426,7 @@ func (p *Paned) Paint(cv *render.Canvas) {
 	}
 	rect := p.sepRect()
 	ArrangeOwn(&p.sep, rect)
-	p.handle.paint(cv, p.sep.style(&p.sep), rect, IsEnabled(p))
+	p.sep.held.paint(cv, p.sep.style(&p.sep), rect, IsEnabled(p))
 }
 
 // sepRect is the divider's painted box: the separator's min size
@@ -486,17 +499,24 @@ func (p *Paned) AppendChildren(buf []Widget) []Widget {
 
 // SetHovered tracks the handle's hover shade.
 func (p *Paned) SetHovered(on bool) {
-	if p.handle.hover(on) {
-		p.invalidateStyle()
+	if p.sep.held.hover(on) {
+		p.invalidateDivider(style.Hover)
 	}
 }
 
 // SetPressed tracks the drag's pressed shade and reports the press the
 // divider follows.
 func (p *Paned) SetPressed(on bool) {
-	if p.handle.press(on) {
-		p.invalidateStyle()
+	if p.sep.held.press(on) {
+		p.invalidateDivider(style.Active)
 	}
+}
+
+// invalidateDivider restyles the paned and its separator, which hold the
+// divider's state alike.
+func (p *Paned) invalidateDivider(changed style.State) {
+	p.invalidateState(changed)
+	p.sep.invalidateState(changed)
 }
 
 // PressEnd implements PressEnder: the drag moving the divider is over.
@@ -556,8 +576,6 @@ func (p *Paned) CursorName() string {
 	return xcursor.ShapeColResize
 }
 
-func (p *Paned) hoverState() style.State {
-	return stateIf(p.handle.hovered, style.Hover) | stateIf(p.handle.pressed, style.Active)
-}
+func (p *Paned) hoverState() style.State { return p.sep.held.hoverState() }
 
 func (p *Paned) elementName() (Widget, string) { return p, "paned" }
