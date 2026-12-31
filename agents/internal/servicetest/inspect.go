@@ -12,6 +12,7 @@ import (
 type Inspected struct {
 	History   []agentsapi.PastPrompt
 	Languages []agentsapi.LanguageServer
+	Found     []agentsapi.FileDiagnostics
 	Contexts  []agentsapi.ContextServer
 	Resources []agentsapi.Resource
 	// Contents are what the resources hold.
@@ -71,6 +72,13 @@ func (s *Service) RestartLanguageServer(_ context.Context, req agentsapi.NamedSe
 	defer s.Mu.Unlock()
 	s.Inspected.Restarted = append(s.Inspected.Restarted, req)
 	return agentsapi.None{}, s.Refused
+}
+
+// FileDiagnostics implements agentsapi.Service.
+func (s *Service) FileDiagnostics(context.Context, agentsapi.SessionID) ([]agentsapi.FileDiagnostics, error) {
+	s.Mu.Lock()
+	defer s.Mu.Unlock()
+	return slices.Clone(s.Inspected.Found), s.Refused
 }
 
 // ContextServers implements agentsapi.Service.

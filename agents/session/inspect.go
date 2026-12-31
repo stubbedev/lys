@@ -28,6 +28,11 @@ func (s *Service) RestartLanguageServer(context.Context, agentsapi.NamedServer) 
 	return agentsapi.None{}, errUnsupported
 }
 
+// FileDiagnostics implements agentsapi.Inspections.
+func (s *Service) FileDiagnostics(context.Context, agentsapi.SessionID) ([]agentsapi.FileDiagnostics, error) {
+	return nil, errUnsupported
+}
+
 // ContextServers implements agentsapi.Inspections.
 func (s *Service) ContextServers(context.Context, agentsapi.SessionID) ([]agentsapi.ContextServer, error) {
 	return nil, errUnsupported

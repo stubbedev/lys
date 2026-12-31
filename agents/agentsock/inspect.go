@@ -11,6 +11,7 @@ var (
 	promptHistory         = call[agentsapi.HistoryOf, []agentsapi.PastPrompt]{"prompt-history", agentsapi.Service.PromptHistory}
 	languageServers       = call[agentsapi.SessionID, []agentsapi.LanguageServer]{"language-servers", agentsapi.Service.LanguageServers}
 	restartLanguageServer = call[agentsapi.NamedServer, agentsapi.None]{"restart-language-server", agentsapi.Service.RestartLanguageServer}
+	fileDiagnostics       = call[agentsapi.SessionID, []agentsapi.FileDiagnostics]{"file-diagnostics", agentsapi.Service.FileDiagnostics}
 	contextServers        = call[agentsapi.SessionID, []agentsapi.ContextServer]{"context-servers", agentsapi.Service.ContextServers}
 	reconnectServer       = call[agentsapi.NamedServer, agentsapi.None]{"reconnect-server", agentsapi.Service.ReconnectServer}
 	switchServer          = call[agentsapi.SwitchServer, agentsapi.None]{"switch-server", agentsapi.Service.SwitchServer}
@@ -21,7 +22,7 @@ var (
 )
 
 func inspections() []server {
-	return []server{recordCommand, promptHistory, languageServers, restartLanguageServer, contextServers, reconnectServer, switchServer, resources, readResource, changedFiles, agentKinds}
+	return []server{recordCommand, promptHistory, languageServers, restartLanguageServer, fileDiagnostics, contextServers, reconnectServer, switchServer, resources, readResource, changedFiles, agentKinds}
 }
 
 // RecordCommand implements agentsapi.Inspections.
@@ -42,6 +43,11 @@ func (c *Client) LanguageServers(ctx context.Context, req agentsapi.SessionID) (
 // RestartLanguageServer implements agentsapi.Inspections.
 func (c *Client) RestartLanguageServer(ctx context.Context, req agentsapi.NamedServer) (agentsapi.None, error) {
 	return ask(ctx, c, restartLanguageServer, req)
+}
+
+// FileDiagnostics implements agentsapi.Inspections.
+func (c *Client) FileDiagnostics(ctx context.Context, req agentsapi.SessionID) ([]agentsapi.FileDiagnostics, error) {
+	return ask(ctx, c, fileDiagnostics, req)
 }
 
 // ContextServers implements agentsapi.Inspections.

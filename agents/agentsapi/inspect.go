@@ -71,6 +71,15 @@ type LanguageServer struct {
 	Since time.Time `json:"since,omitzero"`
 }
 
+// FileDiagnostics is how many problems the language servers find in a file.
+type FileDiagnostics struct {
+	Path     string `json:"path"`
+	Errors   int    `json:"errors,omitempty"`
+	Warnings int    `json:"warnings,omitempty"`
+	Infos    int    `json:"infos,omitempty"`
+	Hints    int    `json:"hints,omitempty"`
+}
+
 // ContextServer is an MCP server that a session may use.
 type ContextServer struct {
 	Name  string      `json:"name"`
@@ -157,6 +166,9 @@ type Inspections interface {
 	LanguageServers(ctx context.Context, id SessionID) ([]LanguageServer, error)
 	// RestartLanguageServer has one that ran begin anew.
 	RestartLanguageServer(ctx context.Context, req NamedServer) (None, error)
+	// FileDiagnostics are the files in which the language servers that run find
+	// problems, by their paths, summed over the servers. It starts none.
+	FileDiagnostics(ctx context.Context, id SessionID) ([]FileDiagnostics, error)
 	// ContextServers are the MCP servers that the session may use.
 	ContextServers(ctx context.Context, id SessionID) ([]ContextServer, error)
 	// ReconnectServer ends an MCP server if it runs, and starts it. When it
