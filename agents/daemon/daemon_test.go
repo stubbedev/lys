@@ -83,7 +83,7 @@ func TestEveryToolIsAmongTheNames(t *testing.T) {
 	settings := configtest.Main(t, "agents: {mcp-servers: {mine: {command: [serve]}}, search: {provider: searxng, url: 'https://search.example.org'}}")
 	set, err := Kits(env, settings, notes, nil, nil)(t.Context(), tool.Place{
 		Root: filepath.Join(home, "work"), Workspace: filepath.Join(home, "work"), Scratch: filepath.Join(home, "scratch"), Trusted: func() bool { return false },
-		Agents: struct{ tool.Agents }{}, Peers: struct{ tool.Peers }{},
+		Host: struct{ tool.Host }{}, Agents: struct{ tool.Agents }{}, Peers: struct{ tool.Peers }{},
 	})
 	if err != nil {
 		t.Fatal(err)

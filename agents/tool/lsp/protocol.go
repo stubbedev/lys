@@ -84,6 +84,7 @@ type severity int
 const (
 	severityError   severity = 1
 	severityWarning severity = 2
+	severityInfo    severity = 3
 )
 
 func (s severity) String() string {
@@ -92,7 +93,7 @@ func (s severity) String() string {
 		return "error"
 	case severityWarning:
 		return "warning"
-	case 3:
+	case severityInfo:
 		return "info"
 	}
 	return "hint"

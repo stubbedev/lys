@@ -68,7 +68,7 @@ func (l logger) Logf(format string, args ...any) { l.logf(format, args...) }
 // Kits are the tools of every session.
 func Kits(env xdg.Env, settings *config.Service, notes memory.Store, key web.Key, signer *signin.Signer) tool.Kit {
 	all := files.New(env)
-	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net, func() config.AgentSearchConfig { return settings.Config().Agents.Search }, key), lsp.Kit(lsp.OwnOf(settings), env, all, process.StartServer), mcpserver.Kit(mcpserver.OwnOf(settings), process.StartServer, http.DefaultTransport, signer), memory.Kit(notes, time.Now, newID), skill.Kit(library.New(env), env), subagent.Kit(library.New(env)), peer.Kit(), dialog.Kit())
+	return tool.Join(all.Kit, shell.Kit(env, time.Now), web.Kit(web.Net, func() config.AgentSearchConfig { return settings.Config().Agents.Search }, key), lsp.Kit(lsp.OwnOf(settings), env, all, lsp.Effects{Start: process.StartServer, Now: time.Now}), mcpserver.Kit(mcpserver.OwnOf(settings), process.StartServer, http.DefaultTransport, signer), memory.Kit(notes, time.Now, newID), skill.Kit(library.New(env), env), subagent.Kit(library.New(env)), peer.Kit(), dialog.Kit())
 }
 
 func signerWith(keyring credential.Keyring) *signin.Signer {

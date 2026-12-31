@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -17,8 +18,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/internal/process"
+	"github.com/stubbedev/lys/agents/internal/standing"
 	"github.com/stubbedev/lys/agents/internal/steer"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
@@ -58,13 +61,21 @@ type args struct {
 	Name   string `json:"new_name,omitempty" doc:"The name that rename gives the symbol."`
 }
 
-// Kit makes the tool for the user of env, who has own. Its renames change all
-// through
-// all. Servers are started by start.
-func Kit(own Own, env xdg.Env, all *files.Files, start process.Starter) tool.Kit {
+// Effects are what the servers are started by and told the time with.
+type Effects struct {
+	Start process.Starter
+	Now   func() time.Time
+}
+
+// Kit makes the tool for the user of env, who has own. Its renames change
+// files through all.
+func Kit(own Own, env xdg.Env, all *files.Files, with Effects) tool.Kit {
 	return func(_ context.Context, place tool.Place) (tool.Set, error) {
-		s := &servers{own: own, place: place, bounds: files.NewBounds(place, env), files: all, start: start, running: map[key]*client{}}
-		return tool.Set{Tools: []tool.Tool{s.tool()}, Closers: []io.Closer{s}, Wrote: []func(string){s.wrote}}, nil
+		s := &servers{
+			own: own, place: place, bounds: files.NewBounds(place, env), files: all, start: with.Start,
+			board: standing.New[key](with.Now, place.Host.ServersChanged), running: map[key]*client{},
+		}
+		return tool.Set{Tools: []tool.Tool{s.tool()}, Languages: []tool.LanguageServers{s}, Closers: []io.Closer{s}, Wrote: []func(string){s.wrote}}, nil
 	}
 }
 
@@ -78,10 +89,15 @@ type servers struct {
 	bounds files.Bounds
 	files  *files.Files
 	start  process.Starter
+	board  *standing.Board[key]
 
 	// beside is what goes on beside the calls: servers that are told of a
 	// change, and those that are being ended.
 	beside sync.WaitGroup
+
+	// changing is held while a server is started or ended, before mu, which is
+	// held for no longer than it takes to look.
+	changing sync.Mutex
 
 	mu      sync.Mutex
 	running map[key]*client
@@ -96,6 +112,10 @@ type wanted struct {
 	start   steer.Start
 }
 
+func (w wanted) claim() tool.Claim {
+	return w.start.Claim(ruleLSP + config.MCPNounSeparator + w.name)
+}
+
 func (s *servers) tool() tool.Tool {
 	return tool.Define(tool.Spec{
 		Name: ruleLSP, Description: "Ask a language server about code: more exact than a search by text for where a name is defined or used, and the safe way to rename. " +
@@ -106,7 +126,7 @@ func (s *servers) tool() tool.Tool {
 
 func (s *servers) plan(ctx context.Context, a args) (tool.Plan, error) {
 	if !s.place.Trusted() {
-		return tool.Plan{}, errors.New("a language server may run code of the project, and the user has not trusted this one")
+		return tool.Plan{}, errUntrusted
 	}
 	path, err := files.Resolve(s.place.Root, a.Path)
 	if err != nil {
@@ -125,7 +145,7 @@ func (s *servers) plan(ctx context.Context, a args) (tool.Plan, error) {
 	}
 	plan := tool.Plan{
 		Action: locale.Text(message, i18n.Str("server", w.name), i18n.Str("path", s.shown(path)), i18n.Str("dir", w.root)),
-		Claims: []tool.Claim{w.start.Claim(ruleLSP + config.MCPNounSeparator + w.name), s.bounds.ReadClaim(path)},
+		Claims: []tool.Claim{w.claim(), s.bounds.ReadClaim(path)},
 	}
 	do, err := s.action(a, path)
 	if err != nil {
@@ -159,7 +179,15 @@ func (s *servers) want(ctx context.Context, path string) (wanted, error) {
 	if err != nil {
 		return wanted{}, err
 	}
-	w := wanted{key: key{k.Name, k.rootOf(s.place.Root, path)}, kind: k}
+	return s.wantIn(ctx, k, k.rootOf(s.place.Root, path))
+}
+
+// wantIn is the server k for the project at root.
+func (s *servers) wantIn(ctx context.Context, k kind, root string) (w wanted, err error) {
+	if s.place.Off(k.Name) {
+		return wanted{}, tool.SwitchedOff(k.Name)
+	}
+	w = wanted{key: key{k.Name, root}, kind: k}
 	if w.program, err = k.program(s.place.Root, s.place.Environ); err != nil {
 		return wanted{}, err
 	}
@@ -171,37 +199,72 @@ func (s *servers) want(ctx context.Context, path string) (wanted, error) {
 
 // server is the server w, which the user has let start.
 func (s *servers) server(ctx context.Context, w wanted, anew bool) (*client, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
+	s.changing.Lock()
+	defer s.changing.Unlock()
+	c, others, closed := s.look(w.key)
+	if closed {
 		return nil, errors.New("the session has ended")
+	}
+	if s.place.Off(w.name) {
+		return nil, tool.SwitchedOff(w.name)
 	}
 	if err := w.start.Allowed(ctx); err != nil {
 		return nil, err
 	}
-	if c := s.running[w.key]; c != nil {
+	if c != nil {
 		if !anew && !c.ended() && c.steered == w.start.Digest {
 			return c, nil
 		}
-		delete(s.running, w.key)
-		s.end(c)
+		s.drop(w.key, c, agentsapi.ServerIdle, "")
 	}
-	if len(s.running) >= maxServers {
+	if others >= maxServers {
 		return nil, fmt.Errorf("%d language servers run already, the most a session may have", maxServers)
 	}
-	c, err := dial(ctx, s.start, process.Command{
-		Path: w.program, Args: w.kind.Command[1:], Dir: w.root, Env: append(slices.Clone(s.place.Environ), w.kind.Env...),
-	}, w.kind, s.place.Host.Note, s.shown)
+	s.board.Set(w.key, agentsapi.ServerStarting, "")
+	c, err := s.dial(ctx, w)
 	if err != nil {
+		s.board.Set(w.key, agentsapi.ServerFailed, err.Error())
 		return nil, err
 	}
-	c.steered = w.start.Digest
+	s.mu.Lock()
 	s.running[w.key] = c
+	s.mu.Unlock()
+	s.board.Set(w.key, agentsapi.ServerReady, "")
+	s.beside.Go(func() { s.watch(w.key, c) })
 	return c, nil
 }
 
-// end ends c beside the caller, which holds s.mu.
-func (s *servers) end(c *client) { s.beside.Go(func() { _ = c.Close() }) }
+// look is the server at if it runs, how many others do, and whether the
+// session has ended.
+func (s *servers) look(at key) (c *client, others int, closed bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, others = s.running[at], len(s.running)
+	if c != nil {
+		others--
+	}
+	return c, others, s.closed
+}
+
+// drop ends c, which runs as at and then stands as told, unless it was dropped
+// before.
+func (s *servers) drop(at key, c *client, state agentsapi.ServerState, problem string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running[at] != c {
+		return
+	}
+	delete(s.running, at)
+	s.board.Set(at, state, problem)
+	s.beside.Go(func() { _ = c.Close() })
+}
+
+// watch waits until c, which runs as at, has ended. One that nobody ended has
+// failed.
+func (s *servers) watch(at key, c *client) {
+	<-c.conn.Done()
+	s.drop(at, c, agentsapi.ServerFailed, c.failed(fmt.Errorf("it ended: %w", c.conn.Err())).Error())
+}
 
 // telling is how long a server may take to hear of a change.
 const telling = 10 * time.Second
@@ -210,39 +273,56 @@ const telling = 10 * time.Second
 // steers a server ends it, for the user to be asked again before it reads
 // that.
 func (s *servers) wrote(path string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for at, c := range s.running {
+	s.changing.Lock()
+	defer s.changing.Unlock()
+	for at, c := range s.runs() {
 		if !files.Within(at.root, path) && !files.Within(filepath.Dir(path), at.root) {
 			continue
 		}
 		if slices.ContainsFunc(c.kind.Steers, func(name string) bool { return path == filepath.Join(filepath.Dir(path), filepath.Base(name)) }) {
-			delete(s.running, at)
-			s.end(c)
+			s.drop(at, c, agentsapi.ServerIdle, "")
 			continue
 		}
-		if _, ok := c.kind.Language(path); !ok || !files.Within(at.root, path) || s.closed {
+		if _, ok := c.kind.Language(path); !ok || !files.Within(at.root, path) {
 			continue
 		}
-		s.beside.Go(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), telling)
-			defer cancel()
-			if err := c.changed(ctx, path); err != nil && !c.ended() {
-				s.place.Host.Note(fmt.Sprintf("%s was not told of the change of %s: %v", c.kind.Name, s.shown(path), err))
-			}
-		})
+		s.tellOf(c, path)
 	}
+}
+
+// tellOf tells c beside the caller that a tool wrote the file at path.
+func (s *servers) tellOf(c *client, path string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
+	s.beside.Go(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), telling)
+		defer cancel()
+		if err := c.changed(ctx, path); err != nil && !c.ended() {
+			s.place.Host.Note(fmt.Sprintf("%s was not told of the change of %s: %v", c.kind.Name, s.shown(path), err))
+		}
+	})
+}
+
+// runs are the servers that run.
+func (s *servers) runs() map[key]*client {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.running)
 }
 
 // Close implements io.Closer: the servers end with the session.
 func (s *servers) Close() error {
+	s.changing.Lock()
 	s.mu.Lock()
 	s.closed = true
-	for at, c := range s.running {
-		delete(s.running, at)
-		s.end(c)
-	}
 	s.mu.Unlock()
+	for at, c := range s.runs() {
+		s.drop(at, c, agentsapi.ServerIdle, "")
+	}
+	s.changing.Unlock()
 	s.beside.Wait()
 	return nil
 }

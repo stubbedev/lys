@@ -14,8 +14,10 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/process"
@@ -33,7 +35,11 @@ type host struct {
 	mu    sync.Mutex
 	seen  map[string]string
 	notes []string
+	// changes is how often a server changed.
+	changes atomic.Int64
 }
+
+func (h *host) ServersChanged() { h.changes.Add(1) }
 
 func (h *host) Seen(_ context.Context, path string) (string, error) { return h.seen[path], nil }
 
@@ -145,6 +151,7 @@ type project struct {
 	root, bin string
 	host      *host
 	trusted   bool
+	off       map[string]bool
 	consents  tooltest.Consents
 	answers   map[string]any
 	started   []*fake
@@ -162,7 +169,7 @@ func newProject(t *testing.T, held map[string]string) *project {
 	}
 	p := &project{
 		T: t, root: filepath.Join(top, "w"), bin: filepath.Join(top, "bin"), trusted: true,
-		host: &host{seen: map[string]string{}}, consents: tooltest.Consents{}, answers: map[string]any{},
+		host: &host{seen: map[string]string{}}, consents: tooltest.Consents{}, answers: map[string]any{}, off: map[string]bool{},
 	}
 	for name, text := range held {
 		p.write(name, text)
@@ -184,8 +191,8 @@ func (p *project) open(environ []string) {
 	p.Helper()
 	env := func(name string) string { return map[string]string{"HOME": filepath.Dir(p.root)}[name] }
 	p.files = files.New(env)
-	set, err := tool.Join(p.files.Kit, Kit(func() (map[string]config.AgentLanguageServer, error) { return OwnOf(p.settings)() }, env, p.files, p.start))(p.Context(), tool.Place{
-		Root: p.root, Host: p.host, Consents: p.consents, Environ: environ, Trusted: func() bool { return p.trusted },
+	set, err := tool.Join(p.files.Kit, Kit(func() (map[string]config.AgentLanguageServer, error) { return OwnOf(p.settings)() }, env, p.files, Effects{p.start, time.Now}))(p.Context(), tool.Place{
+		Root: p.root, Host: p.host, Consents: p.consents, Environ: environ, Trusted: func() bool { return p.trusted }, Off: func(name string) bool { return p.off[name] },
 	})
 	if err != nil {
 		p.Fatal(err)

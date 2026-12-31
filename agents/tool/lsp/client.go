@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/tool/files"
 	"github.com/stubbedev/lys/lib/jsonrpc"
@@ -50,6 +51,8 @@ type client struct {
 	conn    *jsonrpc.Conn
 	note    func(text string)
 	shown   func(path string) string
+	// found hears that a file has more or fewer problems of a kind.
+	found func()
 
 	// syncing keeps what the server is told of files in order.
 	syncing sync.Mutex
@@ -66,14 +69,15 @@ type client struct {
 
 var _ jsonrpc.Handler = (*client)(nil)
 
-// dial starts a server and has it begin.
-func dial(ctx context.Context, start process.Starter, command process.Command, k kind, note func(string), shown func(string) string) (*client, error) {
-	server, err := start(command)
+// dial starts the server w and has it begin.
+func (s *servers) dial(ctx context.Context, w wanted) (*client, error) {
+	server, err := s.start(process.Command{Path: w.program, Args: w.kind.Command[1:], Dir: w.root, Env: append(slices.Clone(s.place.Environ), w.kind.Env...)})
 	if err != nil {
 		return nil, err
 	}
+	k := w.kind
 	c := &client{
-		kind: k, root: command.Dir, server: server, note: note, shown: shown,
+		steered: w.start.Digest, kind: k, root: w.root, server: server, note: s.place.Host.Note, shown: s.shown, found: s.place.Host.ServersChanged,
 		open: map[string]*document{}, published: map[string][]diagnostic{}, news: make(chan struct{}),
 	}
 	c.conn = jsonrpc.Open(context.WithoutCancel(ctx), jsonrpc.Headers(server, server, maxMessage), c, func(id int64) (string, any) {
@@ -195,11 +199,43 @@ func (c *client) Notified(method string, params json.RawMessage) {
 	c.news = make(chan struct{})
 	tell := c.wrote
 	c.mu.Unlock()
+	if counted(path, before) != counted(path, p.Diagnostics) {
+		c.found()
+	}
 	if tell {
 		if text := c.problems(path, added(before, p.Diagnostics)); text != "" {
 			c.note(fmt.Sprintf("%s finds what was not there before:\n%s", c.kind.Name, text))
 		}
 	}
+}
+
+// counted is how many problems of each kind found has for the file at path.
+func counted(path string, found []diagnostic) agentsapi.FileDiagnostics {
+	out := agentsapi.FileDiagnostics{Path: path}
+	for _, d := range found {
+		switch d.Severity {
+		case severityError:
+			out.Errors++
+		case severityWarning:
+			out.Warnings++
+		case severityInfo:
+			out.Infos++
+		default:
+			out.Hints++
+		}
+	}
+	return out
+}
+
+// diagnostics are the files in which it finds problems.
+func (c *client) diagnostics() []agentsapi.FileDiagnostics {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]agentsapi.FileDiagnostics, 0, len(c.published))
+	for path, found := range c.published {
+		out = append(out, counted(path, found))
+	}
+	return out
 }
 
 // added are the errors and warnings in now that were not in before, wherever
