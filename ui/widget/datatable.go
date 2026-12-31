@@ -26,7 +26,7 @@ const (
 
 // dataTableCheckID is the selection column's; the data columns' are their
 // indexes.
-const dataTableCheckID = "check"
+const dataTableCheckID = "selection-column"
 
 // DataTable is a data table on a ColumnView: a text filter
 // over the rows, a Columns menu that hides and shows columns, sorting
