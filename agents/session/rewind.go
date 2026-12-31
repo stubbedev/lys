@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/checkpoint"
+	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/store"
 )
 
@@ -122,7 +123,7 @@ func alone[T any](ctx context.Context, s *Service, id agentsapi.SessionID, do fu
 	}
 	switch {
 	case failed != nil:
-		return none, turnError(failed)
+		return none, model.Coded(failed)
 	case t.outcome.Error != nil:
 		return none, t.outcome.Error
 	}

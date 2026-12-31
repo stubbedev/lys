@@ -62,8 +62,8 @@ type Provider struct {
 	// Name is that of the ReadyProvider at its address, else its ID.
 	Name  string        `json:"name"`
 	State ProviderState `json:"state"`
-	// Problem is why it is ProviderFaulty or whether it is signed in cannot be
-	// told, "" for neither.
+	// Problem is why it is ProviderFaulty, why whether it is signed in cannot be
+	// told, or why it did not list its models, "" for none.
 	Problem string `json:"problem,omitempty"`
 	// SignIns are the ways to give it access, and SignedIn the one that was
 	// used, "" for none.

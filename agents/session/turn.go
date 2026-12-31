@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"net/http"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -63,7 +62,7 @@ func (t *turn) perform(do func(context.Context, *turn) error) {
 	case errors.Is(err, errCancelled):
 		t.outcome.Cancelled = true
 	case err != nil:
-		t.outcome.Error = turnError(err)
+		t.outcome.Error = model.Coded(err)
 	}
 	t.live.ended(t)
 }
@@ -77,28 +76,6 @@ func (t *turn) contained(do func() error) (err error) {
 		}
 	}()
 	return do()
-}
-
-// turnError is err with the code that says what the user can do about it.
-func turnError(err error) *agentsapi.Error {
-	code := agentsapi.CodeInternal
-	if refused, ok := errors.AsType[*model.Error](err); ok {
-		if code = agentsapi.CodeModel; refused.Status == http.StatusUnauthorized || refused.Status == http.StatusForbidden {
-			code = agentsapi.CodeSignIn
-		}
-	}
-	switch _, again := model.Retryable(err); {
-	case errors.Is(err, model.ErrKeyMissing):
-		code = agentsapi.CodeSignIn
-	case model.TooLarge(err):
-		code = agentsapi.CodeTooLarge
-	case again:
-		code = agentsapi.CodeModel
-	}
-	if known, ok := errors.AsType[*agentsapi.Error](err); ok {
-		code = known.Code
-	}
-	return agentsapi.Errorf(code, "%v", err)
 }
 
 func (t *turn) phase(phase agentsapi.Phase, retry *agentsapi.Retry) {

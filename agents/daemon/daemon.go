@@ -27,6 +27,7 @@ import (
 	"github.com/stubbedev/lys/agents/internal/signin"
 	"github.com/stubbedev/lys/agents/internal/steer"
 	"github.com/stubbedev/lys/agents/library"
+	"github.com/stubbedev/lys/agents/model/access"
 	"github.com/stubbedev/lys/agents/models"
 	"github.com/stubbedev/lys/agents/prompt"
 	"github.com/stubbedev/lys/agents/session"
@@ -113,12 +114,14 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 		return errors.New("find the home folder: HOME is not set")
 	}
 	signer, scratch, vars := signerWith(keyring{bus}), filepath.Join(dir, "scratch"), environ()
+	allowed := access.New(access.Effects{Keyring: keyring{bus}, Over: http.DefaultTransport, Now: time.Now, Env: env})
+	offered := models.New(func() models.Settings {
+		c := settings.Config()
+		return models.Settings{AI: c.Launcher.Search.AI, Agents: c.Agents}
+	}, allowed.Source)
 	service, err := session.Open(ctx, session.Deps{
-		Store: stored,
-		Models: models.New(func() models.Settings {
-			c := settings.Config()
-			return models.Settings{AI: c.Launcher.Search.AI, Agents: c.Agents}
-		}, keys.lookup),
+		Store:  stored,
+		Models: offered,
 		Defaults: func() session.Defaults {
 			c := settings.Config().Agents
 			return session.Defaults{
@@ -162,10 +165,12 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 			logf("agents: notifications: %v", err)
 		}
 	})
+	setUp := providers.New(providers.Deps{Settings: settings, Access: allowed, Models: offered, Changed: service.ProvidersChanged, Now: time.Now, NewID: newID})
+	tells.Go(func() { setUp.Run(telling) })
 	agentsock.NewServer(struct {
 		*session.Service
 		agentsapi.Providers
-	}{service, providers.Service{}}, logf).Serve(ctx, ln)
+	}{service, setUp}, logf).Serve(ctx, ln)
 	return nil
 }
 
@@ -228,16 +233,8 @@ type bus struct {
 	conn *dbus.Conn
 }
 
-// keys reads the API keys from the Secret Service.
+// keys reads the keys of the tools from the Secret Service.
 type keys struct{ bus *bus }
-
-func (k keys) lookup(ctx context.Context, provider string) (string, error) {
-	conn, err := k.bus.connect()
-	if err != nil {
-		return "", err
-	}
-	return config.LookupAIProviderKey(ctx, client.NewKeychain(conn), provider)
-}
 
 // read is the secret with attrs.
 func (k keys) read(ctx context.Context, attrs map[string]string) (string, error) {
