@@ -115,9 +115,9 @@ func askInTerminal(w *window, root string) {
 	t := w.d.t
 	t.Helper()
 	person, program := ptytest.Open(t, unix.Winsize{Col: 100, Row: 30})
-	client := exec.CommandContext(t.Context(), agentsapi.CLIProgram)
+	client := exec.CommandContext(t.Context(), filepath.Join(w.d.programs(), agentsapi.CLIProgram))
 	client.Dir, client.Env = root, append(os.Environ(), "TERM=xterm-256color")
-	client.Stdin, client.Stdout = program, program
+	client.Stdin, client.Stdout, client.Stderr = program, program, program
 	if err := client.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -151,15 +151,14 @@ func askInTerminal(w *window, root string) {
 		}
 		w.d.until(func() bool { return strings.Contains(text()[before:], word) }, fmt.Sprintf("%q in the terminal", word), text)
 	}
-	const sessions, enter, interrupt = "\x13", "\r", "\x03"
+	const sessions, enter, interrupt, turnEnds = "\x13", "\r", "\x03", " via local in "
 	shows(project, "")
-	shows("Projects and sessions", sessions)
-	shows("Reply", flower+enter)
-	if _, err := person.WriteString(more + enter); err != nil {
-		t.Fatal(err)
-	}
+	shows("Filter sessions", sessions)
+	shows(question, flower+enter)
+	shows(turnEnds, more+enter)
 	sessionsSay(w, question, answer, more)
 	w.find("paragraph", more)
+	shows("again to quit", interrupt)
 	if _, err := person.WriteString(interrupt); err != nil {
 		t.Fatal(err)
 	}
