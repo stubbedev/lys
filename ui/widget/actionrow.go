@@ -72,16 +72,37 @@ func NewActionRow(tf TextFace, title, subtitle string) *ActionRow {
 	r.middle.Append(r.title, false)
 	r.middle.Append(r.subtitle, false)
 	r.initPacks(r, th.Px(6))
-	r.line = NewBox(Row, th.Px(10), th.Px(6))
+	r.line = NewBox(Row, th.Px(10), 0)
+	r.line.SetPadding(render.Insets{Top: th.Px(6), Right: th.Px(16), Bottom: th.Px(6), Left: th.Px(16)})
 	r.line.Append(r.start, false)
 	r.line.AppendAligned(r.middle, true, AlignCenter)
 	r.line.Append(r.end, false)
+	r.fitPacks()
 	r.column = NewBox(Column, 0, 0)
 	r.column.Append(r.line, false)
 	r.initComposite(r, r.column)
 	r.SetHExpand(true)
 	r.surfaceRadius = th.Px(4)
 	return r
+}
+
+// fitPacks leaves an empty slot, and the gap beside it, out of the row, so
+// that its text and its control stand as far from its edges.
+func (r *ActionRow) fitPacks() {
+	r.start.SetVisible(len(r.start.Children()) > 0)
+	r.end.SetVisible(len(r.end.Children()) > 0)
+}
+
+// PackStart adds w to the leading slot.
+func (r *ActionRow) PackStart(w Widget) {
+	r.packs.PackStart(w)
+	r.fitPacks()
+}
+
+// PackEnd adds w to the trailing slot.
+func (r *ActionRow) PackEnd(w Widget) {
+	r.packs.PackEnd(w)
+	r.fitPacks()
 }
 
 // SetTitle sets the title; SetSubtitle the line under it (empty
@@ -127,6 +148,7 @@ func (r *ActionRow) ShowChevron(on bool) {
 	} else if i := r.endChildIndex(r.chevron); i >= 0 {
 		r.end.RemoveAt(i)
 		r.chevron = nil
+		r.fitPacks()
 	}
 	r.InvalidateLayout()
 }

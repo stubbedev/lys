@@ -281,3 +281,22 @@ func TestActionRowWithoutDisclosureReportsNoExpansion(t *testing.T) {
 		t.Errorf("a navigation row's chevron = %v, want SymbolChevronRight", got)
 	}
 }
+
+func TestAnActionRowKeepsItsTextAndControlAsFarFromItsEdges(t *testing.T) {
+	const width = 320
+	r := NewSwitchRow(TextFace{Font: rowFace(t), Px: 14}, "Large text", "", nil)
+	arrange := func() (left, right int) {
+		SizeWithin(r, Size{W: width, H: 200})
+		r.Arrange(render.Rect{W: width, H: 40})
+		end := r.end.Bounds()
+		return r.middle.Bounds().X, width - end.X - end.W
+	}
+	if left, right := arrange(); left != right {
+		t.Errorf("the title is %d px from the left edge and the switch %d px from the right one", left, right)
+	}
+	plain, _ := arrange()
+	r.PackStart(NewSymbol(SymbolCheck, 14))
+	if left, _ := arrange(); left <= plain {
+		t.Errorf("the title stands at %d beside an icon and at %d without one", left, plain)
+	}
+}
