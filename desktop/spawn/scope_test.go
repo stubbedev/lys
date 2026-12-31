@@ -366,3 +366,24 @@ func TestSettleReturnsOnceEveryStartedCommandIsInItsScope(t *testing.T) {
 		t.Error("Settle returned before the scope of the started command was made")
 	}
 }
+
+func TestAppOfNamesTheAppOfAUnit(t *testing.T) {
+	const manager = "0::/user.slice/user-1000.slice/user@1000.service/"
+	own := Scope{Name: "org.example.Text-Editor", Launcher: identity.Name, Slice: AppSlice, PID: 42}
+	for cgroup, want := range map[string]string{
+		manager + "app.slice/" + own.unit() + "\n":                              "org.example.Text-Editor",
+		manager + "app.slice/app-gnome-org.gnome.Ptyxis-4711.scope\n":           "org.gnome.Ptyxis",
+		manager + "app.slice/app-org.example.Mail@a1b2.service\n":               "org.example.Mail",
+		manager + `app.slice/app-gnome\x2dsession-one\x2dtwo.service` + "\n":    "one-two",
+		manager + "session.slice/session-lys\\x2dshell-lys\\x2dlogin-7.scope\n": "",
+		manager + "app.slice/lys-agentd.service\n":                              "",
+		manager + "app.slice/app-.scope\n":                                      "",
+		"0::/system.slice/udisks2.service\n":                                    "",
+		"0::/\n":                                                                "",
+		"":                                                                      "",
+	} {
+		if got := AppOf(cgroup); got != want {
+			t.Errorf("AppOf(%q) = %q, want %q", cgroup, got, want)
+		}
+	}
+}

@@ -153,6 +153,7 @@ func run() error {
 		SessionUser: polkit.UID(uid),
 		Actions:     actions,
 		ProcessName: proc.System.Name,
+		ProcessApp:  proc.System.App,
 		Messages:    locale.T(),
 		Authorized:  track.Refresh,
 	})

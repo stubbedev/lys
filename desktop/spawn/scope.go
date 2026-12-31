@@ -2,6 +2,7 @@ package spawn
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -17,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/isolation"
+	"github.com/stubbedev/lys/lib/lazy"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -221,6 +223,29 @@ func (sc Scope) unit() string {
 	return sliceStems[sc.Slice] + "-" + escapeUnit(sc.Launcher) + "-" + escapeUnit(filepath.Base(sc.Name)) + "-" + strconv.Itoa(sc.PID) + ".scope"
 }
 
+// AppOf is the app that a process belongs to, "" for none, from its
+// /proc/<pid>/cgroup: the id in the name of a unit that a desktop started an
+// app in, app-<launcher>-<id>-<random>.scope or app-<launcher>-<id>@<random>.service.
+func AppOf(cgroup string) string {
+	for line := range strings.Lines(cgroup) {
+		path, ok := strings.CutPrefix(strings.TrimSpace(line), "0::")
+		if !ok {
+			continue
+		}
+		unit := filepath.Base(path)
+		name, scope := strings.CutSuffix(unit, ".scope")
+		if scope {
+			name = name[:max(strings.LastIndexByte(name, '-'), 0)]
+		} else {
+			name, _, _ = strings.Cut(strings.TrimSuffix(unit, ".service"), "@")
+		}
+		if strings.HasPrefix(name, sliceStems[AppSlice]+"-") {
+			return unescapeUnit(name[strings.LastIndexByte(name, '-')+1:])
+		}
+	}
+	return ""
+}
+
 // Program is the program a shell command line names: its first word, or
 // "" for a blank line.
 func Program(command string) string {
@@ -242,4 +267,16 @@ func escapeUnit(s string) string {
 		}
 	}
 	return b.String()
+}
+
+var unitEscape = lazy.Regexp{Pattern: `\\x[0-9a-f]{2}`}
+
+func unescapeUnit(s string) string {
+	return unitEscape.Get().ReplaceAllStringFunc(s, func(escaped string) string {
+		b, err := hex.DecodeString(escaped[len(`\x`):])
+		if err != nil {
+			return escaped
+		}
+		return string(b)
+	})
 }

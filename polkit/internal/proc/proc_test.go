@@ -55,3 +55,23 @@ func TestNameFallsBackToComm(t *testing.T) {
 		t.Errorf("Name = %q, %v; want pkexec from comm when exe cannot be read", got, err)
 	}
 }
+
+func TestAppOfAProcess(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	dir := filepath.Join(root, "4242")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	unit := "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-lys-org.example.Disks-77.scope\n"
+	if err := os.WriteFile(filepath.Join(dir, "cgroup"), []byte(unit), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := proc.FS(root).App(4242); err != nil || got != "org.example.Disks" {
+		t.Errorf("App = %q, %v; want the id its unit names", got, err)
+	}
+	if got, err := proc.FS(root).App(4711); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("App of a gone process = %q, %v; want ErrNotExist", got, err)
+	}
+}

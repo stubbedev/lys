@@ -116,6 +116,15 @@ func processName(pid polkit.PID) (string, error) {
 	return "", fmt.Errorf("process %d: %w", pid, fs.ErrNotExist)
 }
 
+const callerApp = "org.example.Disks"
+
+func processApp(pid polkit.PID) (string, error) {
+	if pid == callerPID {
+		return callerApp, nil
+	}
+	return "", fmt.Errorf("process %d: %w", pid, fs.ErrNotExist)
+}
+
 func start(t *testing.T, s setup) *env {
 	t.Helper()
 	bus := dbustest.Start(t)
@@ -145,6 +154,7 @@ func start(t *testing.T, s setup) *env {
 		SessionUser: s.sessionUser,
 		Actions:     actions,
 		ProcessName: processName,
+		ProcessApp:  processApp,
 		Messages:    cmp.Or(s.messages, locale.T()),
 		Authorized:  func() { authorized.Add(1) },
 	})
@@ -263,8 +273,8 @@ func TestSuccess(t *testing.T) {
 	if !reflect.DeepEqual(c.req, want) {
 		t.Errorf("Authenticate %+v, want %+v", c.req, want)
 	}
-	if !strings.HasPrefix(c.caller.Handle, agent.HandleBase+"/") || !c.caller.Modal {
-		t.Errorf("caller %+v, want a modal request under the agent", c.caller)
+	if !strings.HasPrefix(c.caller.Handle, agent.HandleBase+"/") || !c.caller.Modal || c.caller.AppID != callerApp {
+		t.Errorf("caller %+v, want a modal request under the agent for %s", c.caller, callerApp)
 	}
 	e.reply(answer(helpertest.Password))
 	if err := result(t, done); err != nil {
@@ -538,6 +548,9 @@ func TestGoneCallerShowsItsPID(t *testing.T) {
 			polkittest.ExecAction.ActionID, "Authenticate to test", "", map[string]string{"polkit.caller-pid": "4711"}, "cookie-1", []polkit.Identity{unixUser(alice)}).Err
 	}()
 	c := e.expect("ShowAuthentication")
+	if c.caller.AppID != "" {
+		t.Errorf("a caller that is gone asks as the app %q", c.caller.AppID)
+	}
 	if last := c.req.Details[len(c.req.Details)-1]; last != (portaldialogs.AuthDetail{Label: "Caller", Value: "4711"}) {
 		t.Errorf("caller detail %+v, want the pid alone", last)
 	}

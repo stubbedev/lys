@@ -53,8 +53,10 @@ type Config struct {
 		Lookup(ctx context.Context, id string) (libpolkit.ActionDescription, error)
 	}
 	ProcessName func(polkit.PID) (string, error)
-	Messages    *i18n.Loader
-	Authorized  func()
+	// ProcessApp is the id of the app a process belongs to, "" for none.
+	ProcessApp func(polkit.PID) (string, error)
+	Messages   *i18n.Loader
+	Authorized func()
 }
 
 // Agent is the exported org.freedesktop.PolicyKit1.AuthenticationAgent.
@@ -119,7 +121,7 @@ func (a *Agent) BeginAuthentication(actionID, message, iconName string, details 
 	c := conversation{
 		cfg:    a.cfg,
 		cookie: cookie,
-		caller: portaldialogs.Caller{Handle: j.handle, Modal: true},
+		caller: portaldialogs.Caller{Handle: j.handle, AppID: a.app(shown.CallerPID), Modal: true},
 		base:   portaldialogs.AuthRequest{Message: message, Icon: iconName, Details: a.detailLines(j.ctx, actionID, shown)},
 	}
 	if err := c.identities(j.ctx, uids); err != nil {
@@ -219,14 +221,27 @@ func (a *Agent) detailLines(ctx context.Context, actionID string, d polkit.Detai
 
 func (a *Agent) caller(pid polkit.PID) string {
 	id := strconv.FormatUint(uint64(pid), 10)
-	name, err := a.cfg.ProcessName(pid)
-	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
-			slog.Error("name the polkit caller", "pid", pid, "err", err)
-		}
-		return id
+	if name := known(pid, a.cfg.ProcessName); name != "" {
+		return name + " (" + id + ")"
 	}
-	return name + " (" + id + ")"
+	return id
+}
+
+// app is the app that asks through the caller pid, "" for none.
+func (a *Agent) app(pid polkit.PID) string {
+	if pid == 0 {
+		return ""
+	}
+	return known(pid, a.cfg.ProcessApp)
+}
+
+// known is what read says of the caller pid, "" for one that is gone.
+func known(pid polkit.PID, read func(polkit.PID) (string, error)) string {
+	s, err := read(pid)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		slog.Error("describe the polkit caller", "pid", pid, "err", err)
+	}
+	return s
 }
 
 // conversation is one request's dialog and the helper sessions behind
