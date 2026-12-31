@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"math"
+	"reflect"
 	"sync"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -239,35 +240,53 @@ func sectionLabelPx() float64 { return widgets.TextPx(styling.Caption, 1) }
 // read runs coalesce into one more read after it. Results apply on the
 // loop in the order their reads started, so a read that started before
 // a newer one can never land last and undo the newer state, and the
-// state applied last is never older than the last request. Once its life is
+// state applied last is never older than the last request. A tick's read
+// that equals the one shown is not applied (shownRead). Once its life is
 // done it reads nothing more: a closed dropdown's requests cost nothing.
 type refresher[T any] struct {
 	mc    ModuleContext
 	life  context.Context
 	read  func(context.Context) T
-	apply func(T)
+	shown shownRead[T]
 
 	mu      sync.Mutex
 	running bool
 	again   bool
+	// asked is set while the next read to start has a request to answer.
+	asked bool
 	// thens run on the loop after the apply of the next read to start.
 	thens []func()
 }
 
 func newRefresher[T any](mc ModuleContext, life context.Context, read func(context.Context) T, apply func(T)) *refresher[T] {
-	return &refresher[T]{mc: mc, life: life, read: read, apply: apply}
+	return &refresher[T]{mc: mc, life: life, read: read, shown: shownRead[T]{apply: apply}}
 }
 
-// request asks for a fresh read; safe from any goroutine.
+// request asks for a fresh read, applied whatever it holds; safe from
+// any goroutine.
 func (r *refresher[T]) request() { r.requestThen(nil) }
 
 // requestThen asks for a fresh read and runs then on the loop once it
 // has been applied (nil: nothing).
 func (r *refresher[T]) requestThen(then func()) {
 	r.mu.Lock()
+	r.asked = true
 	if then != nil {
 		r.thens = append(r.thens, then)
 	}
+	r.start()
+}
+
+// tick reads again for a source that may have changed; safe from any
+// goroutine.
+func (r *refresher[T]) tick() {
+	r.mu.Lock()
+	r.start()
+}
+
+// start has the read asked for run, now or after the one running; it
+// takes r.mu held and releases it.
+func (r *refresher[T]) start() {
 	if r.running {
 		r.again = true
 		r.mu.Unlock()
@@ -280,7 +299,7 @@ func (r *refresher[T]) requestThen(then func()) {
 
 func (r *refresher[T]) first() {
 	if r.mc.App == nil {
-		r.apply(r.read(r.life))
+		r.shown.show(r.read(r.life))
 		return
 	}
 	r.request()
@@ -293,8 +312,8 @@ func (r *refresher[T]) loop() {
 			return
 		}
 		r.mu.Lock()
-		thens := r.thens
-		r.thens = nil
+		thens, asked := r.thens, r.asked
+		r.thens, r.asked = nil, false
 		r.mu.Unlock()
 		value := r.read(r.life)
 		if r.life.Err() != nil {
@@ -302,7 +321,11 @@ func (r *refresher[T]) loop() {
 			return
 		}
 		r.mc.Invoke(func() {
-			r.apply(value)
+			if asked {
+				r.shown.show(value)
+			} else {
+				r.shown.follow(value)
+			}
 			for _, fn := range thens {
 				fn()
 			}
@@ -323,8 +346,104 @@ func (r *refresher[T]) loop() {
 // dropped with it.
 func (r *refresher[T]) stop() {
 	r.mu.Lock()
-	r.running, r.again, r.thens = false, false, nil
+	r.running, r.again, r.asked, r.thens = false, false, false, nil
 	r.mu.Unlock()
+}
+
+// shownRead is the read a view shows. A source's tick says only that
+// something may have changed: a read after it that equals the one shown,
+// field for field however deep, is not applied. It lives on the loop.
+type shownRead[T any] struct {
+	apply func(T)
+	value T
+	held  bool
+	// moved reports that the view left the read it was given by itself,
+	// as a control does under the user's hand, so an equal one still
+	// applies; nil for a view that never does.
+	moved func() bool
+}
+
+// show applies v, which someone asked for.
+func (s *shownRead[T]) show(v T) {
+	s.value, s.held = v, true
+	s.apply(v)
+}
+
+// follow applies v, read for a tick, unless the view shows it.
+func (s *shownRead[T]) follow(v T) {
+	if s.held && reflect.DeepEqual(v, s.value) && (s.moved == nil || !s.moved()) {
+		return
+	}
+	s.show(v)
+}
+
+// keyedRows are the rows of a list by what makes each one that row: a
+// value whose key the list holds keeps its row, a new key gets build's,
+// and the row of a key that is gone goes. A key carries everything build
+// reads and the row cannot change in place.
+type keyedRows[K comparable, V, R any] struct {
+	key   func(V) K
+	build func(V) R
+	held  map[nthKey[K]]R
+}
+
+// nthKey is a key and how many values before it in the list have the
+// same: two things alike in every way are still two rows.
+type nthKey[K comparable] struct {
+	key K
+	nth int
+}
+
+// hold makes the held rows those of values, returned in their order.
+func (k *keyedRows[K, V, R]) hold(values []V) []R {
+	rows, held, seen := make([]R, len(values)), make(map[nthKey[K]]R, len(values)), make(map[K]int, len(values))
+	for i, v := range values {
+		id := k.key(v)
+		key := nthKey[K]{key: id, nth: seen[id]}
+		seen[id]++
+		row, ok := k.held[key]
+		if !ok {
+			row = k.build(v)
+		}
+		rows[i], held[key] = row, row
+	}
+	k.held = held
+	return rows
+}
+
+// at is the first row held for id, the zero R for none.
+func (k *keyedRows[K, V, R]) at(id K) R { return k.held[nthKey[K]{key: id}] }
+
+// listRow is a row of a dropdown's list: its widget, and what puts a
+// value's changing parts on it, nil for a row its key says whole.
+type listRow[V any] struct {
+	root widget.Widget
+	set  func(V)
+}
+
+// listRows are the rows of a dropdown's list, by key.
+type listRows[K comparable, V any] struct{ keyedRows[K, V, listRow[V]] }
+
+func newListRows[K comparable, V any](key func(V) K, build func(V) listRow[V]) *listRows[K, V] {
+	return &listRows[K, V]{keyedRows[K, V, listRow[V]]{key: key, build: build}}
+}
+
+// wholeRows are rows that show nothing but their value, so a changed
+// value is another row.
+func wholeRows[V comparable](build func(V) widget.Widget) *listRows[V, V] {
+	return newListRows(func(v V) V { return v }, func(v V) listRow[V] { return listRow[V]{root: build(v)} })
+}
+
+// widgets are the rows of values, in order, each showing its value.
+func (l *listRows[K, V]) widgets(values []V) []widget.Widget {
+	out := make([]widget.Widget, len(values))
+	for i, row := range l.hold(values) {
+		if row.set != nil {
+			row.set(values[i])
+		}
+		out[i] = row.root
+	}
+	return out
 }
 
 func followInto[T any](life context.Context, what string, subscribe sourceSubscription, r *refresher[T]) {
@@ -346,7 +465,7 @@ func followInto[T any](life context.Context, what string, subscribe sourceSubscr
 						return
 					}
 				}
-				r.request()
+				r.tick()
 			}
 		})
 	}
@@ -426,6 +545,13 @@ func iconButton(icon *widget.Icon, label string, onClick func(), classes ...stri
 	b := flatButton(icon, onClick, classes)
 	b.SetTooltip(label)
 	return b
+}
+
+// follow has b, key's button on a row that outlives its press, take one
+// again once the stop it ran is over.
+func (s *stopButtons[K]) follow(b *widget.Button, key K) {
+	_, running := s.pending[key]
+	b.SetEnabled(!running)
 }
 
 // buttonItems are the context menu entries of buttons, in order: each

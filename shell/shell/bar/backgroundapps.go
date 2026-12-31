@@ -66,6 +66,7 @@ type backgroundAppsView struct {
 	*widget.Box
 	pages *widget.Stack
 	list  *widget.ItemGroup
+	rows  *listRows[backgroundapps.App, backgroundapps.App]
 	stops *stopButtons[backgroundapps.InstanceID]
 
 	*openFollow
@@ -83,6 +84,7 @@ func backgroundAppsDropdown(ctx ModuleContext) widget.Widget {
 	card, list := itemCard()
 	card.AddClass("background-apps-dropdown-list")
 	v.list = list
+	v.rows = newListRows(backgroundAppKey, v.row)
 	v.pages = pageStack()
 	v.pages.Add("apps", growingScroll(scrolledCard(card, "")))
 	v.pages.Add("empty", widgets.EmptyState(widget.TextFace{Font: font, Px: px}, icon, shelllocale.T("dropdown-background-apps-empty"), ""))
@@ -94,24 +96,28 @@ func backgroundAppsDropdown(ctx ModuleContext) widget.Widget {
 
 // rebuild lists the apps running in the background now.
 func (v *backgroundAppsView) rebuild() {
-	v.list.Clear()
 	var apps []backgroundapps.App
 	if v.src != nil {
 		apps = v.src.List()
 	}
+	v.list.SetItems(v.rows.widgets(apps)...)
 	if len(apps) == 0 {
 		v.pages.Show("empty")
 		return
 	}
-	for _, a := range apps {
-		v.list.Append(v.row(a))
-	}
 	v.pages.Show("apps")
 }
 
+// backgroundAppKey is a without its status message, which its row sets
+// in place.
+func backgroundAppKey(a backgroundapps.App) backgroundapps.App {
+	a.Message = ""
+	return a
+}
+
 // row is one app: its icon, its name over its status message, and Stop.
-func (v *backgroundAppsView) row(a backgroundapps.App) widget.Widget {
-	row := widget.NewItem(v.font, a.Name, a.Message)
+func (v *backgroundAppsView) row(a backgroundapps.App) listRow[backgroundapps.App] {
+	row := widget.NewItem(v.font, a.Name, "")
 	row.SetSmall(true)
 	row.SetEllipsize(true)
 	row.AddClass("background-apps-dropdown-row")
@@ -125,7 +131,13 @@ func (v *backgroundAppsView) row(a backgroundapps.App) widget.Widget {
 		shelllocale.T("dropdown-background-apps-stop-failed", i18n.Str("app", name)),
 		func(ctx context.Context) error { return v.src.Stop(ctx, instance) })
 	row.AddAction(stop)
-	return widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(stop) })
+	return listRow[backgroundapps.App]{
+		root: widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(stop) }),
+		set: func(a backgroundapps.App) {
+			row.SetDescription(a.Message)
+			v.stops.follow(stop, instance)
+		},
+	}
 }
 
 func (v *backgroundAppsView) follow(life context.Context) {

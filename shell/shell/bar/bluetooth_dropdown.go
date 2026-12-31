@@ -2,9 +2,7 @@ package bar
 
 import (
 	"context"
-	"fmt"
 	"log"
-	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
@@ -68,9 +66,8 @@ type btDropdown struct {
 	scanGen  int
 	pending  map[dbus.ObjectPath]btPending
 	// shownPairing is the request the card was last given.
-	shownPairing bluetooth.PairingRequest
-	myKeys       []string
-	availKeys    []string
+	shownPairing      bluetooth.PairingRequest
+	myRows, availRows *listRows[btRowKey, btRow]
 	*openFollow
 }
 
@@ -147,6 +144,7 @@ func newBtDropdown(ctx ModuleContext, src bluetooth.Source) *btDropdown {
 		ctx: ctx, src: src, font: font, px: px,
 		pending: make(map[dbus.ObjectPath]btPending),
 	}
+	d.myRows, d.availRows = newListRows(btRow.key, d.buildRow), newListRows(btRow.key, d.buildRow)
 	// The header: icon, title, scan button, switch. The
 	// template's `.dropdown-title` box lets the stylesheet ink the icon
 	// and title.
@@ -251,8 +249,8 @@ func (d *btDropdown) sync() {
 	}
 	mine, avail := splitDeviceLists(st.Devices)
 	d.settlePending(mine, avail)
-	d.myKeys = d.rebuildList(d.myList, mine, d.myKeys)
-	d.availKeys = d.rebuildList(d.availList, avail, d.availKeys)
+	d.myList.SetItems(d.myRows.widgets(d.rowsOf(mine))...)
+	d.availList.SetItems(d.availRows.widgets(d.rowsOf(avail))...)
 	d.render()
 }
 
@@ -290,24 +288,48 @@ func (d *btDropdown) settlePending(lists ...[]deviceSnapshot) {
 	}
 }
 
-// rebuildList re-renders a list when a row's view changed; unchanged
-// lists keep their rows, so RSSI churn does not reset a hovered row.
-func (d *btDropdown) rebuildList(list *widget.ItemGroup, snaps []deviceSnapshot, old []string) []string {
-	keys := make([]string, len(snaps))
+// btRow is a device as its row shows it.
+type btRow struct {
+	deviceSnapshot
+	pending btPending
+}
+
+// btRowKey is what makes a row its device's: its battery and an action
+// in flight are set in place.
+type btRowKey struct {
+	path                dbus.ObjectPath
+	name, icon, typeKey string
+	connected, paired   bool
+	category            deviceCategory
+	// ringed rows carry their battery around the icon, slotted ones
+	// their status and actions.
+	ringed, slotted bool
+}
+
+func (r btRow) key() btRowKey {
+	return btRowKey{
+		path: r.path, name: r.name, icon: r.icon, typeKey: r.typeKey,
+		connected: r.connected, paired: r.paired, category: r.category,
+		ringed:  r.connected && r.battery != nil,
+		slotted: r.category != categoryAvailable || r.pending != 0,
+	}
+}
+
+// detail is the device's type and its battery, where it reports one.
+func (r btRow) detail() string {
+	detail := btText(r.typeKey)
+	if r.battery != nil {
+		detail += " " + btDetailSeparator + " " + batteryText(r.battery)
+	}
+	return detail
+}
+
+func (d *btDropdown) rowsOf(snaps []deviceSnapshot) []btRow {
+	rows := make([]btRow, len(snaps))
 	for i, s := range snaps {
-		keys[i] = fmt.Sprintf("%s|%s|%s|%s|%v|%v|%v|%d|%d", s.path, s.name, s.icon, s.typeKey,
-			batteryText(s.battery), s.connected, s.paired, s.category, d.pending[s.path])
+		rows[i] = btRow{deviceSnapshot: s, pending: d.pending[s.path]}
 	}
-	if slices.Equal(keys, old) {
-		return old
-	}
-	list.Clear()
-	for _, s := range snaps {
-		row := d.buildRow(s)
-		list.Append(widget.NewContextMenuFunc(d.font, row, func() []widget.MenuItem { return row.menu }))
-	}
-	list.InvalidateLayout()
-	return keys
+	return rows
 }
 
 func batteryText(battery *uint8) string {
@@ -323,15 +345,10 @@ func batteryText(battery *uint8) string {
 // and the status or actions slot as the row's action. The text
 // ellipsizes so a long name never holds the row past the dropdown;
 // activating the row is the device click.
-func (d *btDropdown) buildRow(s deviceSnapshot) *btDeviceRow {
+func (d *btDropdown) buildRow(s btRow) listRow[btRow] {
 	font, px := d.font, d.px
-	pending := d.pending[s.path]
-	detail := btText(s.typeKey)
-	if s.battery != nil {
-		detail += " " + btDetailSeparator + " " + batteryText(s.battery)
-	}
-	row := &btDeviceRow{hoverSwaps: s.category != categoryAvailable, pending: pending != 0}
-	row.revealItem = newRevealItem(widget.NewItem(font, s.name, detail), row.syncSlot)
+	row := &btDeviceRow{hoverSwaps: s.category != categoryAvailable}
+	row.revealItem = newRevealItem(widget.NewItem(font, s.name, ""), row.syncSlot)
 	row.SetSmall(true)
 	row.SetEllipsize(true)
 	row.AddClass("bluetooth-device")
@@ -343,20 +360,18 @@ func (d *btDropdown) buildRow(s deviceSnapshot) *btDeviceRow {
 	case categoryPaired:
 		row.AddClass("paired")
 	}
-	if pending != 0 {
-		row.AddClass("pending")
-	}
 	toggleKey, toggleIcon := "dropdown-bluetooth-connect", symbolic.PlugZap
 	if s.connected {
 		toggleKey, toggleIcon = "dropdown-bluetooth-disconnect", symbolic.Unplug
 	}
-	toggle := widget.MenuItem{Label: btText(toggleKey), OnClick: func() { d.onDeviceClick(s) }, Disabled: pending != 0}
-	forget := widget.MenuItem{Label: btText("dropdown-bluetooth-forget"), OnClick: func() { d.onForget(s) }, Disabled: pending != 0}
+	toggle := widget.MenuItem{Label: btText(toggleKey), OnClick: func() { d.onDeviceClick(s.deviceSnapshot) }}
+	forget := widget.MenuItem{Label: btText("dropdown-bluetooth-forget"), OnClick: func() { d.onForget(s.deviceSnapshot) }}
 	row.menu = []widget.MenuItem{toggle}
 	row.onClick = toggle.OnClick
 	row.SetOnActivate(func() { row.onClick() })
-	if s.connected && s.battery != nil {
-		ring := newGlyphRing(s.icon, *s.battery)
+	var ring *glyphRing
+	if s.key().ringed {
+		ring = newGlyphRing(s.icon, 0)
 		ring.glyph.AddClass("bluetooth-icon")
 		row.SetMedia(ring, widget.MediaBare)
 	} else {
@@ -365,10 +380,10 @@ func (d *btDropdown) buildRow(s deviceSnapshot) *btDeviceRow {
 		row.SetMedia(icon, widget.MediaTile)
 	}
 
-	if s.category != categoryAvailable || pending != 0 {
-		status := widget.NewLabel(widget.TextFace{Font: font, Px: px * styling.Caption.Ratio()}, statusLabel(s, pending), 0)
+	var buttons []*widget.Button
+	if s.key().slotted {
+		status := widget.NewLabel(widget.TextFace{Font: font, Px: px * styling.Caption.Ratio()}, "", 0)
 		status.AddClass("bluetooth-device-status", css.Caption, css.DimLabel)
-		row.statusShown = s.connected || s.paired || pending != 0
 		row.status = status
 		// The status sits at the slot's end and middle: the slot is as
 		// wide as the actions, so the status hugs the row's edge.
@@ -385,7 +400,7 @@ func (d *btDropdown) buildRow(s deviceSnapshot) *btDeviceRow {
 			icon, class string
 		}{{toggle, toggleIcon, "bluetooth-action-toggle"}, {forget, symbolic.Delete, "bluetooth-forget"}} {
 			b := ghostIconButton(widget.NewThemeIcon(a.icon, int(px)), a.item.Label, a.item.OnClick, a.class)
-			b.SetEnabled(a.item.Enabled())
+			buttons = append(buttons, b)
 			actions.Append(b, false)
 		}
 		row.actions = actions
@@ -396,9 +411,29 @@ func (d *btDropdown) buildRow(s deviceSnapshot) *btDeviceRow {
 		row.slot.Add(btSlotStatus, statusPage)
 		row.slot.Add(btSlotActions, actions)
 		row.AddAction(row.slot)
-		row.syncSlot()
 	}
-	return row
+	return listRow[btRow]{
+		root: widget.NewContextMenuFunc(font, row, func() []widget.MenuItem { return row.menu }),
+		set: func(s btRow) {
+			row.SetDescription(s.detail())
+			if ring != nil {
+				ring.setPercent(*s.battery)
+			}
+			row.pending = s.pending != 0
+			row.SetClass("pending", row.pending)
+			for i := range row.menu {
+				row.menu[i].Disabled = row.pending
+			}
+			for _, b := range buttons {
+				b.SetEnabled(!row.pending)
+			}
+			if row.status != nil {
+				row.status.SetText(statusLabel(s.deviceSnapshot, s.pending))
+				row.statusShown = s.connected || s.paired || row.pending
+			}
+			row.syncSlot()
+		},
+	}
 }
 
 // statusLabel is the pending action, else connected or
@@ -430,11 +465,7 @@ func (d *btDropdown) render() {
 	d.headerIcon.SetThemeName(icon)
 	d.scanBtn.SetVisible(d.available && d.enabled)
 	d.scanBtn.SetEnabled(!d.scanning)
-	if d.scanning {
-		d.scanBtn.AddClass("scanning")
-	} else {
-		d.scanBtn.RemoveClass("scanning")
-	}
+	d.scanBtn.SetClass("scanning", d.scanning)
 	// A state sync is not a user toggle.
 	onChanged := d.toggle.OnChanged
 	d.toggle.OnChanged = nil
@@ -442,7 +473,7 @@ func (d *btDropdown) render() {
 	d.toggle.OnChanged = onChanged
 	d.toggle.SetVisible(d.available)
 
-	haveMine, haveAvail := len(d.myKeys) > 0, len(d.availKeys) > 0
+	haveMine, haveAvail := len(d.myRows.held) > 0, len(d.availRows.held) > 0
 	d.mySection.SetVisible(d.enabled && haveMine)
 	d.availSection.SetVisible(d.enabled && (haveAvail || d.scanning))
 	d.availCard.SetVisible(d.enabled && haveAvail)

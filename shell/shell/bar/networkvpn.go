@@ -89,6 +89,9 @@ func vpnLookOf(state network.VPNState) vpnLook {
 	return vpnLook{icon: symbolic.Unplug, caption: "dropdown-network-vpn-disconnected", mark: config.VpnUnmarked, toggle: "dropdown-network-connect"}
 }
 
+// vpnStateClasses are the classes a row's state puts on it.
+var vpnStateClasses = []string{vpnLookOf(network.VPNConnected).class, vpnLookOf(network.VPNConnecting).class}
+
 // vpnRowCaption is the row's second line: the failure reason as a
 // sentence when there is one, the state otherwise.
 func vpnRowCaption(row network.VPN) string {
@@ -114,14 +117,15 @@ func sentence(reason string) string {
 // the "Add VPN" row that gives a machine with none its first.
 type netVPNs struct {
 	*widget.Box
-	v      *networkView
-	rows   *widget.ItemGroup
-	add    *widget.Item
-	listed []network.VPN
+	v        *networkView
+	rows     *widget.ItemGroup
+	profiles *listRows[string, network.VPN]
+	add      *widget.Item
 }
 
 func newNetVPNs(v *networkView) *netVPNs {
 	s := &netVPNs{v: v}
+	s.profiles = newListRows(func(r network.VPN) string { return r.UUID }, s.row)
 	card, rows := itemCard()
 	card.AddClass("network-list")
 	s.rows = rows
@@ -137,55 +141,45 @@ func newNetVPNs(v *networkView) *netVPNs {
 	return s
 }
 
-// apply rebuilds the rows from one read of the profiles, the add row
-// last; a read that changes no row keeps them.
-func (s *netVPNs) apply(rows []network.VPN) {
-	if slices.Equal(rows, s.listed) {
-		return
-	}
-	s.listed = slices.Clone(rows)
-	s.rows.Clear()
-	for _, row := range rows {
-		s.rows.Append(s.menuRow(row))
-	}
-	s.rows.Append(s.add)
+// apply lists the profiles, the add row last.
+func (s *netVPNs) apply(profiles []network.VPN) {
+	s.rows.SetItems(append(s.profiles.widgets(profiles), s.add)...)
 }
 
 // row is a VPN on lys-ui's Item: the state glyph as the media, the
 // name over the state or the gateway's reason, and the edit button as
 // the action. Activating the row toggles the tunnel; the edit button keeps its own click. The name and a
 // reason keep to one line each, the tooltip holding the reason whole.
-func (s *netVPNs) row(r network.VPN) *widget.Item {
-	v := s.v
-	uuid := r.UUID
-	row := widget.NewItem(v.font, r.Name, vpnRowCaption(r))
+// Its context menu does as the row and its edit button do.
+func (s *netVPNs) row(r network.VPN) listRow[network.VPN] {
+	v, uuid := s.v, r.UUID
+	row := widget.NewItem(v.font, "", "")
 	row.SetSmall(true)
 	row.SetEllipsize(true)
 	row.AddClass("vpn-item")
-	row.SetOnActivate(func() { v.vpnToggle(uuid) })
-	look := vpnLookOf(r.State)
-	icon := widget.NewThemeIcon(look.icon, itemIconPx)
+	toggle := func() { v.vpnToggle(uuid) }
+	row.SetOnActivate(toggle)
+	icon := widget.NewThemeIcon("", itemIconPx)
 	icon.AddClass("vpn-state-icon")
-	if look.class != "" {
-		row.AddClass(look.class)
-	}
 	row.SetMedia(icon, widget.MediaTile)
-	if r.Detail != "" {
-		row.AddClass("failed")
-		row.SetTooltip(r.Detail)
-	}
 	edit := vpnEditItem(v, uuid)
 	gear := widget.NewThemeIcon(symbolic.Settings, int(v.px))
 	row.AddAction(iconButton(gear, edit.Label, edit.OnClick, "network-vpn-edit", css.Ghost, css.Icon, css.Small))
-	return row
-}
-
-// menuRow is r's row with its context menu: toggling the tunnel and
-// editing the profile, as the row and its edit button do.
-func (s *netVPNs) menuRow(r network.VPN) widget.Widget {
-	v, uuid := s.v, r.UUID
-	toggle := widget.MenuItem{Label: shelllocale.T(vpnLookOf(r.State).toggle), OnClick: func() { v.vpnToggle(uuid) }}
-	return widget.NewContextMenuFunc(v.font, s.row(r), func() []widget.MenuItem { return []widget.MenuItem{toggle, vpnEditItem(v, uuid)} })
+	var look vpnLook
+	return listRow[network.VPN]{
+		root: widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem {
+			return []widget.MenuItem{{Label: shelllocale.T(look.toggle), OnClick: toggle}, edit}
+		}),
+		set: func(r network.VPN) {
+			look = vpnLookOf(r.State)
+			row.SetTitle(r.Name)
+			row.SetDescription(vpnRowCaption(r))
+			icon.SetThemeName(look.icon)
+			row.SetOneClass(vpnStateClasses, look.class)
+			row.SetClass("failed", r.Detail != "")
+			row.SetTooltip(r.Detail)
+		},
+	}
 }
 
 func vpnEditItem(v *networkView, uuid string) widget.MenuItem {

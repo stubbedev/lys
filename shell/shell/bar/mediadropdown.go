@@ -172,7 +172,8 @@ type mediaView struct {
 	// carries it, like every other stateful widget here).
 	check *widget.Icon
 
-	pickerRows []mediaPickerRow
+	pickerList *widget.ItemGroup
+	pickerRows *listRows[mediaPickerRow, mediaPickerRow]
 
 	lyrics       *lyricsPanel
 	lyricsButton *widget.Button
@@ -203,6 +204,7 @@ func mediaDropdown(ctx ModuleContext) widget.Widget {
 	v.AddClass("dropdown", "media-dropdown")
 	v.main = widget.NewStack()
 	v.sources = widget.NewBox(widget.Column, 0, 0)
+	v.sources.Append(v.pickerPage(font, px), true)
 	v.pages = pageStack()
 	pageSlide(v.pages, ctx.Config)
 	v.pages.Add("main", v.main)
@@ -502,20 +504,10 @@ func (v *mediaView) pickerRowsNow() []mediaPickerRow {
 	return rows
 }
 
-// buildPicker lists every player as an Item in an item card under the
-// back and title row; picking one makes it active and returns to the
-// player view. A refresh that changes no row keeps the rows.
-func (v *mediaView) buildPicker() {
-	rows := v.pickerRowsNow()
-	if v.pickerRows != nil && slices.Equal(rows, v.pickerRows) {
-		v.pages.Show("sources")
-		return
-	}
-	v.pickerRows = rows
-	font, px := dropdownFont(v.ctx)
-	th := widget.Current()
+// pickerPage is the back and title row over the players' card.
+func (v *mediaView) pickerPage(font render.Font, px float64) widget.Widget {
 	col := dropdownContent("media-source-picker")
-	header := widget.NewBox(widget.Row, th.Spacing, 0)
+	header := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 	header.AddClass("picker-header")
 	back := iconButton(widget.NewThemeIcon(symbolic.ArrowLeft, itemIconPx), shelllocale.T("dropdown-media-back"), func() { v.mode = ""; v.refresh() }, "picker-back", css.Ghost, css.Icon, css.Small)
 	header.AppendAligned(back, false, widget.AlignCenter)
@@ -525,38 +517,48 @@ func (v *mediaView) buildPicker() {
 	col.Append(header, false)
 	card, list := itemCard()
 	card.AddClass("media-source-list")
+	v.pickerList = list
+	v.pickerRows = wholeRows(func(p mediaPickerRow) widget.Widget { return v.pickerRow(font, p) })
 	col.Append(scrolledCard(card, "picker-body"), true)
-	v.check = nil
-	for _, p := range rows {
-		// The row shows the identity as-is.
-		row := widget.NewItem(font, p.identity, "")
-		row.SetSmall(true)
-		row.SetEllipsize(true)
-		row.AddClass("media-source-option")
-		row.SetMedia(widget.NewThemeIcon(p.icon, itemIconPx), widget.MediaTile)
-		setClass(row, "selected", p.selected)
-		if p.selected {
-			v.check = widget.NewThemeIcon(symbolic.Check, itemIconPx)
-			v.check.AddClass("media-source-option-check")
-			row.AddAction(v.check)
-		}
-		bus := p.bus
-		choose := func() {
-			err := v.src.SetActive(bus)
-			if err != nil {
-				err = fmt.Errorf("select %s: %w", bus, err)
-			}
-			v.controlled(err)
-			v.mode = ""
-			v.refresh()
-		}
-		row.SetOnActivate(choose)
-		chosen := widget.MenuItem{Label: shelllocale.T("dropdown-media-control-source"), Kind: widget.ItemRadio, Checked: p.selected, OnClick: choose}
-		list.Append(widget.NewContextMenu(font, row, chosen))
+	return col
+}
+
+// buildPicker shows every player as an Item in the picker's card;
+// picking one makes it active and returns to the player view.
+func (v *mediaView) buildPicker() {
+	rows := v.pickerRowsNow()
+	if !slices.ContainsFunc(rows, func(p mediaPickerRow) bool { return p.selected }) {
+		v.check = nil
 	}
-	v.sources.Clear()
-	v.sources.Append(col, true)
+	v.pickerList.SetItems(v.pickerRows.widgets(rows)...)
 	v.pages.Show("sources")
+}
+
+func (v *mediaView) pickerRow(font render.Font, p mediaPickerRow) widget.Widget {
+	// The row shows the identity as-is.
+	row := widget.NewItem(font, p.identity, "")
+	row.SetSmall(true)
+	row.SetEllipsize(true)
+	row.AddClass("media-source-option")
+	row.SetMedia(widget.NewThemeIcon(p.icon, itemIconPx), widget.MediaTile)
+	setClass(row, "selected", p.selected)
+	if p.selected {
+		v.check = widget.NewThemeIcon(symbolic.Check, itemIconPx)
+		v.check.AddClass("media-source-option-check")
+		row.AddAction(v.check)
+	}
+	choose := func() {
+		err := v.src.SetActive(p.bus)
+		if err != nil {
+			err = fmt.Errorf("select %s: %w", p.bus, err)
+		}
+		v.controlled(err)
+		v.mode = ""
+		v.refresh()
+	}
+	row.SetOnActivate(choose)
+	chosen := widget.MenuItem{Label: shelllocale.T("dropdown-media-control-source"), Kind: widget.ItemRadio, Checked: p.selected, OnClick: choose}
+	return widget.NewContextMenu(font, row, chosen)
 }
 
 // follow keeps the view current while open: service ticks refresh,

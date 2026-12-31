@@ -178,6 +178,7 @@ type batteryView struct {
 
 	devicesSection *widget.Box
 	devices        *widget.Box
+	deviceRows     *listRows[peripheralKey, powersupply.Peripheral]
 
 	energy *energySection
 	paused *pausedSection
@@ -235,17 +236,13 @@ func (v *batteryView) label(classes ...string) *widget.Label {
 // labels and the health-dot box alike.
 type classed interface {
 	widget.Widget
-	AddClass(names ...string)
-	RemoveClass(names ...string)
+	SetOneClass(set []string, name string)
 }
 
 // setVariant swaps w's variant class to class ("" for none); the
 // variant's ink is the stylesheet's state rule.
 func (v *batteryView) setVariant(w classed, class string) {
-	w.RemoveClass(batteryVariants...)
-	if class != "" {
-		w.AddClass(class)
-	}
+	w.SetOneClass(batteryVariants, class)
 }
 
 // batterySection builds the battery content on lys-ui's parts: the hero's
@@ -418,8 +415,7 @@ func (v *batteryView) applyDevice(device *powersupply.Device) {
 	v.heroInput.SetVisible(charging && dev.EnergyRate > 0)
 
 	v.gauge.SetValue(min(max(dev.Percentage, 0), 100) / 100)
-	v.gauge.RemoveClass(batteryVariants...)
-	v.gauge.AddClass(batteryLevelClass(dev, "good"))
+	v.setVariant(v.gauge, batteryLevelClass(dev, "good"))
 
 	v.drawValue.SetText(formatWatts(dev.EnergyRate))
 	v.capacityValue.SetText(formatWattHours(dev.EnergyFull))
@@ -600,6 +596,7 @@ func (v *batteryView) follow(life context.Context) {
 // there are none.
 func (v *batteryView) deviceSection() widget.Widget {
 	v.devices = widget.NewBox(widget.Column, 0, 0)
+	v.deviceRows = newListRows(peripheralKeyOf, v.deviceRow)
 	v.devices.AddClass(css.Card)
 	v.devicesSection = dropdownSection(sectionLabel(v.font, shelllocale.T("dropdown-battery-devices")), v.devices)
 	return v.devicesSection
@@ -614,18 +611,32 @@ func (v *batteryView) readPeripherals(ctx context.Context) []powersupply.Periphe
 	return list
 }
 
-// applyPeripherals rebuilds the device rows: each peripheral's icon
-// ringed by its charge, its name and its percentage.
+// peripheralKey is what makes a row its peripheral's: its charge is set
+// in place.
+type peripheralKey struct{ id, title, icon string }
+
+func peripheralKeyOf(p powersupply.Peripheral) peripheralKey {
+	return peripheralKey{id: p.Name, title: batteryalert.PeripheralName(p), icon: batteryalert.PeripheralIcon(p)}
+}
+
+// applyPeripherals lists the devices.
 func (v *batteryView) applyPeripherals(list []powersupply.Peripheral) {
-	v.devices.Clear()
-	for _, p := range list {
-		percent := uint8(min(max(math.Round(p.Percentage), 0), 100))
-		row := widget.NewItem(v.font, batteryalert.PeripheralName(p), strconv.Itoa(int(percent))+"%")
-		row.SetSmall(true)
-		row.SetEllipsize(true)
-		row.AddClass("battery-device")
-		row.SetMedia(newGlyphRing(batteryalert.PeripheralIcon(p), percent), widget.MediaBare)
-		v.devices.Append(row, false)
-	}
+	v.devices.SetChildren(v.deviceRows.widgets(list)...)
 	v.devicesSection.SetVisible(len(list) > 0)
+}
+
+// deviceRow is a peripheral's icon ringed by its charge, its name and
+// its percentage.
+func (v *batteryView) deviceRow(p powersupply.Peripheral) listRow[powersupply.Peripheral] {
+	row := widget.NewItem(v.font, batteryalert.PeripheralName(p), "")
+	row.SetSmall(true)
+	row.SetEllipsize(true)
+	row.AddClass("battery-device")
+	ring := newGlyphRing(batteryalert.PeripheralIcon(p), 0)
+	row.SetMedia(ring, widget.MediaBare)
+	return listRow[powersupply.Peripheral]{root: row, set: func(p powersupply.Peripheral) {
+		percent := uint8(min(max(math.Round(p.Percentage), 0), 100))
+		ring.setPercent(percent)
+		row.SetDescription(strconv.Itoa(int(percent)) + "%")
+	}}
 }

@@ -106,6 +106,7 @@ func (v *bitwardenView) buildSends() widget.Widget {
 	page.Append(v.sendStatus, false)
 	card, list := itemCard()
 	v.sendList = list
+	v.sends = wholeRows(v.sendRow)
 	v.sendSt = pageStack()
 	v.sendSt.Add("sends", scrolledCard(card, ""))
 	v.sendSt.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Send, shelllocale.T("dropdown-bitwarden-send-none"), ""))
@@ -143,22 +144,33 @@ func (v *bitwardenView) loadSends() {
 	})
 }
 
+// bwSendFace is a Send as its row shows it.
+type bwSendFace struct {
+	id                  vault.SendID
+	name, caption, icon string
+}
+
 // listSends shows sends, each with a delete button.
 func (v *bitwardenView) listSends(sends []vault.Send) {
-	v.sendList.Clear()
-	for _, s := range sends {
-		row := widget.NewItem(v.font, bwSendName(s), bwSendCaption(s))
-		row.SetSmall(true)
-		row.SetEllipsize(true)
-		row.SetMedia(widget.NewThemeIcon(bwSendIcon(s.Type), int(v.px*1.2)), widget.MediaTile)
-		row.AddAction(ghostIconButton(widget.NewThemeIcon(symbolic.Delete, int(v.px)), shelllocale.T("dropdown-bitwarden-send-delete", i18n.Str("name", bwSendName(s))), func() { v.deleteSend(s.ID) }))
-		v.sendList.Append(row)
+	faces := make([]bwSendFace, len(sends))
+	for i, s := range sends {
+		faces[i] = bwSendFace{id: s.ID, name: bwSendName(s), caption: bwSendCaption(s), icon: bwSendIcon(s.Type)}
 	}
+	v.sendList.SetItems(v.sends.widgets(faces)...)
 	if len(sends) == 0 {
 		v.sendSt.Show("empty")
 		return
 	}
 	v.sendSt.Show("sends")
+}
+
+func (v *bitwardenView) sendRow(s bwSendFace) widget.Widget {
+	row := widget.NewItem(v.font, s.name, s.caption)
+	row.SetSmall(true)
+	row.SetEllipsize(true)
+	row.SetMedia(widget.NewThemeIcon(s.icon, int(v.px*1.2)), widget.MediaTile)
+	row.AddAction(ghostIconButton(widget.NewThemeIcon(symbolic.Delete, int(v.px)), shelllocale.T("dropdown-bitwarden-send-delete", i18n.Str("name", s.name)), func() { v.deleteSend(s.id) }))
+	return row
 }
 
 // newTextSend is the form as a Send deleted after the chosen delay.

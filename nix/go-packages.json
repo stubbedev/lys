@@ -27690,6 +27690,7 @@
       "desktop/service/clipboard/historybudget",
       "desktop/service/lyswm/lyswmtest",
       "desktop/service/notifications/notifypolicy",
+      "desktop/service/powersupply/powersupplytest",
       "desktop/shell/treetest",
       "desktop/shell/windowtest",
       "desktop/styling/material",

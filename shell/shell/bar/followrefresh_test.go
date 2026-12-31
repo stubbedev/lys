@@ -52,15 +52,15 @@ func TestFollowReadsLogsALaterFailure(t *testing.T) {
 	ticks := make(chan struct{})
 	var fail atomic.Pointer[error]
 	var reads atomic.Int32
-	read := func(context.Context) (int, error) {
-		reads.Add(1)
+	read := func(context.Context) (int32, error) {
+		n := reads.Add(1)
 		if err := fail.Load(); err != nil {
 			return 0, *err
 		}
-		return 1, nil
+		return n, nil
 	}
 	renders := 0
-	followReads(ctx, "probe", &firstRead{}, readFollow[int]{subscribe: tickSource(ticks), read: read, apply: func(int) { renders++ }})
+	followReads(ctx, "probe", &firstRead{}, readFollow[int32]{subscribe: tickSource(ticks), read: read, apply: func(int32) { renders++ }})
 	ticks <- struct{}{}
 	waitHeadless(t, ctx.loop, "the healthy tick renders", func() bool { return renders == 2 })
 	if got := logged(); got != "" {

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -142,7 +143,10 @@ type treemanView struct {
 	query     string
 	detail    string
 	collapsed map[string]bool
-	cards     map[string]*treemanCard
+	cards     *keyedRows[string, treeman.Repo, *treemanCard]
+	chips     *listRows[treeman.Bucket, treemanChip]
+	// detailed is what the detail page was built for.
+	detailed treemanDetail
 
 	*openFollow
 	reads *refresher[*treeman.Status]
@@ -150,7 +154,9 @@ type treemanView struct {
 
 func treemanDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
-	v := &treemanView{ctx: ctx, font: font, px: px, collapsed: map[string]bool{}, cards: map[string]*treemanCard{}}
+	v := &treemanView{ctx: ctx, font: font, px: px, collapsed: map[string]bool{}}
+	v.cards = &keyedRows[string, treeman.Repo, *treemanCard]{key: func(r treeman.Repo) string { return r.Repo }, build: func(r treeman.Repo) *treemanCard { return v.newCard(r.Repo) }}
+	v.chips = newListRows(func(c treemanChip) treeman.Bucket { return c.bucket }, v.summaryChip)
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.reads = newRefresher(ctx, v.life, v.read, v.apply)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
@@ -303,66 +309,67 @@ func (v *treemanView) worktreeItem(wt treeman.Worktree) *widget.Item {
 // summary over the matching repos' cards, each card and row kept from
 // the last render while its repo and worktree are unchanged.
 func (v *treemanView) renderList() {
-	if v.status == nil || len(v.status.Repos) == 0 {
-		v.syncCards(nil)
+	var repos []treeman.Repo
+	if v.status != nil {
+		repos = v.status.Repos
+	}
+	cards := v.cards.hold(repos)
+	children := make([]widget.Widget, len(cards))
+	for i, c := range cards {
+		children[i] = c
+	}
+	v.repos.SetChildren(children...)
+	if len(repos) == 0 {
 		v.listPage.Show(treemanListNone)
 		return
 	}
 	shown := treemanFilter(v.status, v.query)
-	v.syncCards(v.status.Repos)
 	if len(shown.repos) == 0 {
 		v.listPage.Show(treemanListNoMatch)
 		return
 	}
 	v.renderSummary(shown.counts)
-	visible := make(map[string]bool, len(shown.repos))
+	visible := make(map[*treemanCard]bool, len(shown.repos))
 	for _, r := range shown.repos {
-		visible[r.repo.Repo] = true
-		v.cards[r.repo.Repo].sync(v, r)
+		c := v.cards.at(r.repo.Repo)
+		visible[c] = true
+		c.sync(v, r)
 	}
-	for name, c := range v.cards {
-		c.SetVisible(visible[name])
+	for _, c := range cards {
+		c.SetVisible(visible[c])
 	}
 	v.listPage.Show(treemanListRepos)
 }
 
-// syncCards makes repos' cards the list's, in their order: a repo
-// keeps its card, a new one gets one, a gone one's card goes.
-func (v *treemanView) syncCards(repos []treeman.Repo) {
-	want := make([]widget.Widget, 0, len(repos))
-	keep := make(map[string]*treemanCard, len(repos))
-	for _, repo := range repos {
-		c, ok := v.cards[repo.Repo]
-		if !ok {
-			c = v.newCard(repo.Repo)
-		}
-		keep[repo.Repo] = c
-		want = append(want, c)
-	}
-	v.cards = keep
-	if slices.Equal(v.repos.Children(), want) {
-		return
-	}
-	v.repos.Clear()
-	for _, w := range want {
-		v.repos.Append(w, false)
-	}
+// treemanChip is one bucket of the summary and its count.
+type treemanChip struct {
+	bucket treeman.Bucket
+	count  uint32
+}
+
+func (c treemanChip) text() string {
+	return strconv.FormatUint(uint64(c.count), 10) + " " + treemanTerm("bucket", c.bucket)
 }
 
 // renderSummary is the per-bucket chip row, treeman's buckets in their
 // order, then any it reported that this client does not know.
 func (v *treemanView) renderSummary(counts map[treeman.Bucket]uint32) {
-	th := widget.Current()
-	v.summary.Clear()
-	for _, bucket := range treemanBucketOrder(counts) {
-		chip := widget.NewBox(widget.Row, th.Spacing/2, 0)
-		chip.AddClass("treeman-stat")
-		chip.AppendAligned(statusDot(treemanLookOf(bucket).variant), false, widget.AlignCenter)
-		label := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, strconv.FormatUint(uint64(counts[bucket]), 10)+" "+treemanTerm("bucket", bucket), 0)
-		label.AddClass("treeman-stat-label", css.Caption, css.DimLabel)
-		chip.AppendAligned(label, false, widget.AlignCenter)
-		v.summary.Append(chip, false)
+	order := treemanBucketOrder(counts)
+	chips := make([]treemanChip, len(order))
+	for i, bucket := range order {
+		chips[i] = treemanChip{bucket: bucket, count: counts[bucket]}
 	}
+	v.summary.SetChildren(v.chips.widgets(chips)...)
+}
+
+func (v *treemanView) summaryChip(c treemanChip) listRow[treemanChip] {
+	chip := widget.NewBox(widget.Row, widget.Current().Spacing/2, 0)
+	chip.AddClass("treeman-stat")
+	chip.AppendAligned(statusDot(treemanLookOf(c.bucket).variant), false, widget.AlignCenter)
+	label := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, c.text(), 0)
+	label.AddClass("treeman-stat-label", css.Caption, css.DimLabel)
+	chip.AppendAligned(label, false, widget.AlignCenter)
+	return listRow[treemanChip]{root: chip, set: func(c treemanChip) { label.SetText(c.text()) }}
 }
 
 func treemanBucketOrder(counts map[treeman.Bucket]uint32) []treeman.Bucket {
@@ -387,7 +394,14 @@ type treemanCard struct {
 	count   *widget.Badge
 	fold    *widget.Revealer
 	group   *widget.ItemGroup
-	rows    map[treeman.Worktree]widget.Widget
+	rows    *keyedRows[treeman.Worktree, treeman.Worktree, widget.Widget]
+}
+
+// treemanFace is wt without when its state changed, which nothing here
+// shows.
+func treemanFace(wt treeman.Worktree) treeman.Worktree {
+	wt.StateChangedAt = time.Time{}
+	return wt
 }
 
 // newCard builds name's card, folded as the fold was left. A click on
@@ -395,7 +409,7 @@ type treemanCard struct {
 // refreshes; while a query holds every matching card open, a click
 // leaves the kept fold alone.
 func (v *treemanView) newCard(name string) *treemanCard {
-	c := &treemanCard{Box: widget.NewBox(widget.Column, 0, 0), group: widget.NewItemGroup(), rows: map[treeman.Worktree]widget.Widget{}}
+	c := &treemanCard{Box: widget.NewBox(widget.Column, 0, 0), group: widget.NewItemGroup(), rows: &keyedRows[treeman.Worktree, treeman.Worktree, widget.Widget]{key: treemanFace, build: v.worktreeRow}}
 	c.AddClass(css.Card, "treeman-repo")
 	expanded := !v.collapsed[name]
 	c.fold = widget.NewRevealer(c.group)
@@ -438,18 +452,10 @@ func (c *treemanCard) setOpen(open bool) {
 // only for a worktree it has not shown as it stands, and its fold
 // open while a query holds, else as it was left, without a slide.
 func (c *treemanCard) sync(v *treemanView, r treemanRepoShown) {
-	rows := make(map[treeman.Worktree]widget.Widget, len(r.repo.Worktrees))
-	for _, wt := range r.repo.Worktrees {
-		row, ok := c.rows[wt]
-		if !ok {
-			row = v.worktreeRow(wt)
-		}
-		rows[wt] = row
-	}
-	c.rows = rows
+	c.rows.hold(r.repo.Worktrees)
 	items := make([]widget.Widget, len(r.worktrees))
 	for i, wt := range r.worktrees {
-		items[i] = rows[wt]
+		items[i] = c.rows.at(treemanFace(wt))
 	}
 	c.group.SetItems(items...)
 	c.count.SetText(strconv.FormatUint(uint64(r.total), 10))
@@ -549,10 +555,21 @@ func (v *treemanView) confirmReset(path string) {
 	})
 }
 
+// treemanDetail is everything the detail page shows.
+type treemanDetail struct {
+	repo     string
+	worktree treeman.Worktree
+}
+
 // renderDetail is an item card with the worktree as its
 // subject (its dot, branch and badges) over a row per field, and the
 // actions under it at the end.
 func (v *treemanView) renderDetail(repo treeman.Repo, wt treeman.Worktree) {
+	detail := treemanDetail{repo: repo.Repo, worktree: treemanFace(wt)}
+	if detail == v.detailed {
+		return
+	}
+	v.detailed = detail
 	v.details.Clear()
 	card, group := itemCard()
 	card.AddClass("treeman-detail-fields")

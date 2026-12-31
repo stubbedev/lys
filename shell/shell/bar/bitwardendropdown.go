@@ -3,6 +3,7 @@ package bar
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"slices"
 	"strconv"
@@ -190,6 +191,7 @@ type bitwardenView struct {
 	totpCode    vault.Value
 	totpReading bool
 	list        *widget.ItemGroup
+	items       *listRows[bwRowKey, vault.Item]
 	listSt      *widget.Stack
 	more        *widget.Label
 	status      *widget.Label
@@ -200,6 +202,7 @@ type bitwardenView struct {
 	genList   *widget.ItemGroup
 	genSt     *widget.Stack
 	genRows   []*widget.Item
+	presets   []bwPreset
 	genStatus *widget.Label
 
 	// sending is whether the Sends page is open.
@@ -213,6 +216,7 @@ type bitwardenView struct {
 	sendPw     *secretEntry
 	sendStatus *widget.Label
 	sendList   *widget.ItemGroup
+	sends      *listRows[bwSendFace, bwSendFace]
 	sendSt     *widget.Stack
 }
 
@@ -509,6 +513,7 @@ func (v *bitwardenView) buildVault() widget.Widget {
 	page.Append(v.totpSt, false)
 	card, list := itemCard()
 	v.list = list
+	v.items = newListRows(bwRowKeyOf, v.row)
 	v.listSt = pageStack()
 	v.listSt.Add("items", scrolledCard(card, ""))
 	v.listSt.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.ShieldCheck, shelllocale.T("dropdown-bitwarden-no-items"), ""))
@@ -801,10 +806,7 @@ func (v *bitwardenView) rebuildList() {
 		return
 	}
 	shown, total := bwMatches(v.vault.Items(), v.search.Text(), bitwardenListMax)
-	v.list.Clear()
-	for _, it := range shown {
-		v.list.Append(v.row(it))
-	}
+	v.list.SetItems(v.items.widgets(shown)...)
 	if total == 0 {
 		v.listSt.Show("empty")
 	} else {
@@ -817,9 +819,21 @@ func (v *bitwardenView) rebuildList() {
 	setCaption(v.more, more)
 }
 
+// bwRowKey is what makes a row its item's: the glyph and the copy
+// buttons do not change in place.
+type bwRowKey struct {
+	id     string
+	kind   vault.ItemType
+	fields string
+}
+
+func bwRowKeyOf(it vault.Item) bwRowKey {
+	return bwRowKey{id: it.ID, kind: it.Type, fields: fmt.Sprint(it.Fields)}
+}
+
 // row is one item: its type's glyph, name and caption, a copy button
 // per field; a click copies the primary field.
-func (v *bitwardenView) row(it vault.Item) widget.Widget {
+func (v *bitwardenView) row(it vault.Item) listRow[vault.Item] {
 	row := widget.NewItem(v.font, it.Name, bwItemCaption(it))
 	row.SetSmall(true)
 	row.SetEllipsize(true)
@@ -832,7 +846,14 @@ func (v *bitwardenView) row(it vault.Item) widget.Widget {
 		buttons[i] = ghostIconButton(widget.NewThemeIcon(bwFieldIcon(f), int(v.px)), shelllocale.T("dropdown-bitwarden-copy-field", i18n.Str("field", bwFieldName(f))), func() { v.copyField(it, f) })
 		row.AddAction(buttons[i])
 	}
-	return widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(buttons...) })
+	return listRow[vault.Item]{
+		root: widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(buttons...) }),
+		set: func(now vault.Item) {
+			it = now
+			row.SetTitle(it.Name)
+			row.SetDescription(bwItemCaption(it))
+		},
+	}
 }
 
 // copyField copies one field, asking for the master password first when

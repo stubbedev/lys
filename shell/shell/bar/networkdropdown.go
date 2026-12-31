@@ -87,7 +87,7 @@ type networkView struct {
 	state        netListState
 	cur          netState
 	cache        []apSnapshot
-	listed       []apSnapshot
+	rows         *listRows[apRowKey, apSnapshot]
 	selection    *apSnapshot
 	signIn       eapTarget
 	pendingSSID  string
@@ -186,6 +186,7 @@ func newNetworkView(ctx ModuleContext, deps netDeps) *networkView {
 	v := &networkView{ctx: ctx, font: font, px: px, netDeps: deps}
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.reads = newRefresher(ctx, v.life, v.read, v.apply)
+	v.reads.shown.moved = v.answered
 	// The popover frame: the header strip full width over the content.
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "network-dropdown")
@@ -215,6 +216,7 @@ func newNetworkView(ctx ModuleContext, deps netDeps) *networkView {
 	v.password = newNetPasswordForm(v)
 	v.enterprise = newNetEnterpriseForm(v)
 	v.list = widget.NewItemGroup()
+	v.rows = newListRows(apRowKeyOf, v.row)
 	v.listCard = widget.NewBox(widget.Column, 0, 0)
 	v.listCard.AddClass(css.Card, "network-list")
 	v.listCard.Append(dropdownScroll(v.list, "network-list-scroll"), true)
@@ -282,6 +284,13 @@ func (v *networkView) read(ctx context.Context) netState {
 	return s
 }
 
+// answered reports a card the last read put up and the user has since
+// closed: the agent asking the same again is to show again.
+func (v *networkView) answered() bool {
+	req, offer := v.cur.request, v.cur.offer
+	return req != nil && v.secret.showing != secretRequestKey(*req) || offer != nil && v.saveLogin != nil && v.saveOffer.showing.UUID != offer.UUID
+}
+
 // apply pushes one read into every part.
 func (v *networkView) apply(s netState) {
 	v.cur = s
@@ -297,11 +306,7 @@ func (v *networkView) apply(s netState) {
 	v.wifiSwitch.SetVisible(wifiAvail)
 	v.scanBtn.SetVisible(wifiAvail && s.snap.WifiEnabled)
 	v.scanBtn.SetEnabled(v.state != netScanning)
-	if v.state == netScanning {
-		v.scanBtn.AddClass("scanning")
-	} else {
-		v.scanBtn.RemoveClass("scanning")
-	}
+	v.scanBtn.SetClass("scanning", v.state == netScanning)
 	if s.snap.Wifi == network.StatusConnected {
 		v.progress = netProgress{}
 	}
@@ -331,13 +336,7 @@ func (v *networkView) rebuildList() {
 	if len(live) > 0 || len(v.cache) == 0 || v.state != netScanning {
 		v.cache = mergeWithCache(live, v.cache, connected, v.cur.known)
 	}
-	if !slices.Equal(v.cache, v.listed) {
-		v.listed = slices.Clone(v.cache)
-		v.list.Clear()
-		for _, ap := range v.cache {
-			v.list.Append(v.row(ap))
-		}
-	}
+	v.list.SetItems(v.rows.widgets(v.cache)...)
 	v.availSection.SetVisible(wifiAvail)
 	v.password.SetVisible(wifiAvail && v.state == netPasswordEntry)
 	v.enterprise.SetVisible(wifiAvail && v.state == netEnterpriseEntry)
@@ -401,12 +400,24 @@ func (v *networkView) settleKeys() {
 // dropdown closed takes the keyboard again as it reopens.
 func (v *networkView) dropdownFocus() widget.Widget { return v.typing }
 
+// apRowKey is what makes a row its network's: its signal is set in
+// place.
+type apRowKey struct {
+	ssid         string
+	security     network.SecurityType
+	known, stale bool
+}
+
+func apRowKeyOf(ap apSnapshot) apRowKey {
+	return apRowKey{ssid: ap.ssid, security: ap.security, known: ap.known, stale: ap.stale}
+}
+
 // row is a network on lys-ui's Item: the signal icon as the media,
 // the name over the security, and on a saved network the forget
 // button, shown while hovered or focused, as the action. Activating the
 // row - any part of it but the forget button, which keeps its own
 // click - selects the network.
-func (v *networkView) row(ap apSnapshot) widget.Widget {
+func (v *networkView) row(ap apSnapshot) listRow[apSnapshot] {
 	ssid := ap.ssid
 	row := widget.NewItem(v.font, ap.ssid, rowSecurityLabel(ap))
 	row.SetSmall(true)
@@ -417,9 +428,11 @@ func (v *networkView) row(ap apSnapshot) widget.Widget {
 	}
 	connect := widget.MenuItem{Label: shelllocale.T("dropdown-network-connect"), OnClick: func() { v.selectNetwork(ssid) }}
 	row.SetOnActivate(connect.OnClick)
-	row.SetMedia(newGlyphRing(symbolic.Wifi, ap.strength), widget.MediaBare)
+	ring := newGlyphRing(symbolic.Wifi, 0)
+	row.SetMedia(ring, widget.MediaBare)
+	set := func(ap apSnapshot) { ring.setPercent(signalStep(ap.strength)) }
 	if !ap.known {
-		return widget.NewContextMenu(v.font, row, connect)
+		return listRow[apSnapshot]{root: widget.NewContextMenu(v.font, row, connect), set: set}
 	}
 	forget := widget.MenuItem{Label: shelllocale.T("dropdown-network-forget"), OnClick: func() { v.askForget(ssid, v.forget) }}
 	forgetBtn := v.ghostText(forget.Label, "network-item-forget", forget.OnClick)
@@ -430,7 +443,7 @@ func (v *networkView) row(ap apSnapshot) widget.Widget {
 	trailing.Add("actions", forgetBtn)
 	trailing.Show("idle")
 	row.AddAction(trailing)
-	return widget.NewContextMenu(v.font, newRevealSlot(row, trailing, "idle", "actions"), connect, forget)
+	return listRow[apSnapshot]{root: widget.NewContextMenu(v.font, newRevealSlot(row, trailing, "idle", "actions"), connect, forget), set: set}
 }
 
 // find is the cached entry for ssid.
@@ -689,7 +702,7 @@ func (v *networkView) follow(life context.Context) {
 		ch := feed(life)
 		v.ctx.Go(func() {
 			for range ch {
-				v.reads.request()
+				v.reads.tick()
 			}
 		})
 	}
@@ -810,6 +823,9 @@ func (v *networkView) errorLabel() *widget.Label {
 	return l
 }
 
+// netBadgeClasses color the wifi row's badge.
+var netBadgeClasses = []string{css.Error, css.Warning}
+
 // apply updates the cards from the snapshot and the progress.
 func (a *netActive) apply(s network.Snapshot, p netProgress) {
 	connecting := p.ssid != "" || s.Wifi == network.StatusConnecting
@@ -835,19 +851,15 @@ func (a *netActive) apply(s network.Snapshot, p netProgress) {
 
 	a.wifiRow.SetVisible(s.Wifi == network.StatusConnected || connecting || p.err != "")
 	if a.wifiErr {
-		// The row swaps wifi for error, it never wears both.
 		a.wifiSignal.glyph.SetThemeName(symbolic.WifiOff)
 		a.wifiSignal.SetValue(0)
-		a.wifiSignal.AddClass("error")
-		a.wifi.RemoveClass("wifi")
-		a.wifi.AddClass("error")
 	} else {
 		a.wifiSignal.glyph.SetThemeName(symbolic.Wifi)
 		a.wifiSignal.setPercent(s.WifiStrength)
-		a.wifiSignal.RemoveClass("error")
-		a.wifi.RemoveClass("error")
-		a.wifi.AddClass("wifi")
 	}
+	a.wifiSignal.SetClass(css.Error, a.wifiErr)
+	a.wifi.SetClass(css.Error, a.wifiErr)
+	a.wifi.SetClass("wifi", !a.wifiErr)
 	switch {
 	case s.WifiSSID != "":
 		a.wifi.SetTitle(s.WifiSSID)
@@ -877,14 +889,13 @@ func (a *netActive) apply(s network.Snapshot, p netProgress) {
 	a.wifi.SetTooltip(p.err)
 
 	a.wifiStatus.SetVisible(s.Wifi == network.StatusConnected && !connecting && p.err == "")
-	a.badge.RemoveClass("error", "warning")
 	switch {
 	case p.err != "":
 		a.badge.SetText(shelllocale.T("dropdown-network-error"))
-		a.badge.AddClass("error")
+		a.badge.SetOneClass(netBadgeClasses, css.Error)
 	case connecting:
 		a.badge.SetText(shelllocale.T("dropdown-network-connecting"))
-		a.badge.AddClass("warning")
+		a.badge.SetOneClass(netBadgeClasses, css.Warning)
 	}
 	a.badge.SetVisible(connecting || p.err != "")
 	a.syncTrailing()

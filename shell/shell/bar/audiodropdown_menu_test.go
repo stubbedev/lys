@@ -18,8 +18,8 @@ func TestAudioRowsContextMenus(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Pulse = svc
 	v := openView(t, ctx, audioDropdown).(*audioView)
-	waitHeadless(t, v.ctx.loop, "the output and its app", func() bool { return v.output.item.Visible() && len(v.apps.items) == 1 })
-	firefox := onHeadlessLoop(v.ctx.loop, func() *appVolumeItem { return v.apps.items[pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback}] })
+	waitHeadless(t, v.ctx.loop, "the output and its app", func() bool { return v.output.item.Visible() && len(v.apps.items.held) == 1 })
+	firefox := onHeadlessLoop(v.ctx.loop, func() *appVolumeItem { return v.apps.items.at(pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback}) })
 
 	var output, app, title []widget.MenuItem
 	doOnLoopOf(ctx, func() {

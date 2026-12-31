@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -355,6 +356,8 @@ type trayEntry struct {
 	// nil without one.
 	overlay trayGlyph
 	look    trayLook
+	// tint is the color icon was last given.
+	tint render.Color
 	// title is the item's title the button was last titled with.
 	title string
 	// leftAt is where the last left press on the button landed, in root
@@ -439,16 +442,18 @@ type systrayModule struct {
 }
 
 // trayMenu is an open menu: its item key, its popover (nil headless),
-// the rows last built, the right click that asked for it, and the
-// release of its change feed.
+// the rows last built and the layout they show, the right click that
+// asked for it, and the release of its change feed.
 type trayMenu struct {
 	key string
 	// at is the right click that asked for the menu, in root
 	// coordinates; the item's own ContextMenu falls back to it.
-	at    widget.Point
-	pop   *app.MenuPopover
-	items []widget.MenuItem
-	stop  func()
+	at  widget.Point
+	pop *app.MenuPopover
+	// layout is the layout items were built from.
+	layout []sni.MenuItem
+	items  []widget.MenuItem
+	stop   func()
 	// release ends the item's held button state (:checked), which marks
 	// the entry while its menu is open as a dropdown marks its module.
 	release func()
@@ -493,6 +498,7 @@ func newSystray(ctx ModuleContext) (Module, error) {
 	m.want()
 	ticks, stop := ctx.SNI.Subscribe()
 	m.reads = newOffLoopRead(ctx, "systray", m.read, m.apply)
+	m.reads.shown.moved = m.recolored
 	m.reads.first()
 	m.reads.on(ticks, stop)
 	ctx.Go(func() {
@@ -615,10 +621,11 @@ func (m *systrayModule) apply(views []trayView) {
 		}
 	}
 	if !slices.Equal(order, m.order) {
-		m.root.Clear()
-		for _, e := range order {
-			m.root.Append(e.button, false)
+		buttons := make([]widget.Widget, len(order))
+		for i, e := range order {
+			buttons[i] = e.button
 		}
+		m.root.SetChildren(buttons...)
 		m.order = order
 	}
 	m.shown = len(order) > 0
@@ -704,17 +711,28 @@ type trayScroll struct {
 // recolors the item's own icon but neither its attention icon nor its
 // overlay.
 func (m *systrayModule) updateIcon(e *trayEntry, look trayLook) {
-	cfg := m.ctx.Config.Systray
 	if e.icon == nil || !look.same(e.look) {
 		e.retireIcon()
 		m.buildLook(e, look)
-		e.look = look
 	}
-	var tint render.Color
-	if o, ok := cfg.Override(e.item.ID, e.item.Title); ok && o.Color != nil && !look.attention {
-		tint, _ = colors.Resolve(*o.Color, m.ctx.Style.palette)
+	e.look = look
+	e.tint = m.overrideTint(e)
+	e.icon.SetTint(e.tint)
+}
+
+// overrideTint is the override's color for the entry's icon, 0 for none.
+func (m *systrayModule) overrideTint(e *trayEntry) render.Color {
+	o, ok := m.ctx.Config.Systray.Override(e.item.ID, e.item.Title)
+	if !ok || o.Color == nil || e.look.attention {
+		return 0
 	}
-	e.icon.SetTint(tint)
+	tint, _ := colors.Resolve(*o.Color, m.ctx.Style.palette)
+	return tint
+}
+
+// recolored reports an icon tinted before the theme's palette changed.
+func (m *systrayModule) recolored() bool {
+	return slices.ContainsFunc(m.order, func(e *trayEntry) bool { return e.tint != m.overrideTint(e) })
 }
 
 // buildLook fills the entry's slot: the icon centered, and the overlay
@@ -864,7 +882,7 @@ func (m *systrayModule) showMenu(open *trayMenu, menu sni.MenuItem, err error) {
 	}
 	m.closeMenu()
 	it := e.item
-	open.items = m.menuRows(it, menu.Children)
+	open.layout, open.items = menu.Children, m.menuRows(it, menu.Children)
 	if m.ctx.App != nil && m.host != nil {
 		font, px := dropdownFont(m.ctx)
 		// Submenus open as their own popovers beside their rows.
@@ -915,10 +933,10 @@ func (m *systrayModule) reread(open *trayMenu, it sni.Item) {
 		return
 	}
 	m.ctx.Invoke(func() {
-		if m.menu != open {
+		if m.menu != open || reflect.DeepEqual(fresh.Children, open.layout) {
 			return
 		}
-		open.items = m.menuRows(it, fresh.Children)
+		open.layout, open.items = fresh.Children, m.menuRows(it, fresh.Children)
 		if open.pop != nil {
 			open.pop.SetItems(open.items...)
 		}

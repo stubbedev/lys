@@ -527,12 +527,11 @@ func TestVPNListKeepsItsRowsWhenNothingChanged(t *testing.T) {
 	vpn.mu.Unlock()
 	v.refresh()
 	settleNetReads(t, v)
-	after := rows()
-	if len(after) != 2 || after[0] == before[0] || !after[0].HasClass("connected") {
-		t.Error("a VPN coming up kept its old row")
+	if after := rows(); !slices.Equal(after, before) {
+		t.Error("a VPN coming up rebuilt the rows")
 	}
-	if after[1] != before[1] {
-		t.Error("the add row was replaced")
+	if !before[0].HasClass("connected") || itemText(before[0], "description") != vpnRowCaption(network.VPN{State: network.VPNConnected}) {
+		t.Errorf("the VPN that came up reads %q, want it connected", itemText(before[0], "description"))
 	}
 }
 

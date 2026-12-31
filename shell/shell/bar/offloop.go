@@ -69,20 +69,35 @@ type offLoopRead[T any] struct {
 	ctx    ModuleContext
 	module string
 	read   func(context.Context) (T, error)
-	apply  func(T)
+	shown  shownRead[T]
 
 	mu    sync.Mutex
 	busy  bool
 	again bool
+	// asked is set while the next read to start has a request to answer.
+	asked bool
 }
 
 func newOffLoopRead[T any](ctx ModuleContext, module string, read func(context.Context) (T, error), apply func(T)) *offLoopRead[T] {
-	return &offLoopRead[T]{ctx: ctx, module: module, read: read, apply: apply}
+	return &offLoopRead[T]{ctx: ctx, module: module, read: read, shown: shownRead[T]{apply: apply}}
 }
 
+// request asks for a fresh read, applied whatever it holds.
 func (r *offLoopRead[T]) request() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.asked = true
+	r.start()
+}
+
+// tick reads again for a source that may have changed.
+func (r *offLoopRead[T]) tick() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.start()
+}
+
+func (r *offLoopRead[T]) start() {
 	if r.busy {
 		r.again = true
 		return
@@ -103,10 +118,14 @@ func (r *offLoopRead[T]) first() {
 		log.Printf("%s: first read: %v", r.module, err)
 		return
 	}
-	r.apply(v)
+	r.shown.show(v)
 }
 
 func (r *offLoopRead[T]) run() {
+	r.mu.Lock()
+	asked := r.asked
+	r.asked = false
+	r.mu.Unlock()
 	life := r.ctx.Life()
 	ctx, cancel := context.WithTimeout(life, offLoopTimeout)
 	v, err := r.read(ctx)
@@ -115,18 +134,24 @@ func (r *offLoopRead[T]) run() {
 		return
 	}
 	r.ctx.Invoke(func() {
-		if err != nil {
+		switch {
+		case err != nil:
 			log.Printf("%s: refresh: %v", r.module, err)
-		} else {
-			r.apply(v)
+		case asked:
+			r.shown.show(v)
+		default:
+			r.shown.follow(v)
 		}
-		r.settle()
+		r.settle(asked && err != nil)
 	})
 }
 
-func (r *offLoopRead[T]) settle() {
+// settle ends a read, unanswered when it failed one that was asked for,
+// which the next then answers.
+func (r *offLoopRead[T]) settle(unanswered bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.asked = r.asked || unanswered
 	if !r.again {
 		r.busy = false
 		return
@@ -187,5 +212,5 @@ func followReads[T any](ctx ModuleContext, module string, gate *firstRead, follo
 }
 
 func (r *offLoopRead[T]) on(ch <-chan struct{}, stop func()) {
-	drain(r.ctx, ch, stop, func(struct{}) { r.request() })
+	drain(r.ctx, ch, stop, func(struct{}) { r.tick() })
 }

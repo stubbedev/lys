@@ -237,6 +237,18 @@ func TestBrightnessDropdownFollowsLevels(t *testing.T) {
 	}
 }
 
+func TestABrightnessTheDisplaysRefusedGoesBackOnATick(t *testing.T) {
+	ctx := newTestContext(t, config.Defaults())
+	display := brightness.Device{Name: "intel_backlight", Brightness: 20, Max: 100}
+	source := backlighttest.NewSource(display)
+	ctx.Brightness = source
+	v := openView(t, ctx, brightnessDropdown).(*brightnessView)
+	waitHeadless(t, ctx.loop, "the level", func() bool { return v.slider.Value() == 20 })
+	doOnLoopOf(ctx, func() { v.slider.Reset(90) })
+	source.Replug(display)
+	waitHeadless(t, ctx.loop, "the slider back at its level", func() bool { return v.slider.Value() == 20 })
+}
+
 // The device card hugs its rows: the page stack sizes each page on its
 // own, so the card does not grow to the empty state's height.
 func TestBrightnessCardHugsItsRows(t *testing.T) {

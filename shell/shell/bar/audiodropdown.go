@@ -1,6 +1,7 @@
 package bar
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -233,11 +234,11 @@ type audioDevice struct {
 // audioState is one read of the service: the physical devices of each
 // kind a user can pick (monitors dropped from the inputs, unplugged
 // devices from both unless one is the default), the defaults, and the
-// playback streams.
+// apps playing.
 type audioState struct {
 	outputs, inputs       []audioDevice
 	defaultOut, defaultIn *audioDevice
-	streams               []pulse.AudioStream
+	apps                  []appVolume
 	capture               captureState
 }
 
@@ -255,8 +256,8 @@ func inputEntry(d pulse.Device) audioDevice {
 	}
 }
 
-// readAudioState snapshots src.
-func readAudioState(ctx context.Context, src pulse.Source) audioState {
+// readAudioState snapshots src, its apps under the icons of source.
+func readAudioState(ctx context.Context, src pulse.Source, source config.AppIconSource) audioState {
 	var s audioState
 	out, err := src.DefaultSink(ctx)
 	hasOut := err == nil
@@ -276,7 +277,7 @@ func readAudioState(ctx context.Context, src pulse.Source) audioState {
 	for _, d := range pickableInputs(src.InputDevices(), in.Key, hasIn) {
 		s.inputs = append(s.inputs, inputEntry(d.Device))
 	}
-	s.streams = src.PlaybackStreams()
+	s.apps = appVolumeRows(src.PlaybackStreams(), source, widget.ThemeIconExists)
 	return s
 }
 
@@ -368,6 +369,7 @@ func newAudioView(ctx ModuleContext) *audioView {
 
 	v.apply(audioState{})
 	v.reads = newRefresher(ctx, v.life, v.read, v.apply)
+	v.reads.shown.moved = v.slid
 	return v
 }
 
@@ -375,7 +377,7 @@ func newAudioView(ctx ModuleContext) *audioView {
 func (v *audioView) read(ctx context.Context) audioState {
 	var s audioState
 	if src := v.ctx.Pulse; src != nil {
-		s = readAudioState(ctx, src)
+		s = readAudioState(ctx, src, v.ctx.Config.Audio.DropdownAppIcons)
 	}
 	s.capture = readCapture(v.ctx)
 	return s
@@ -391,9 +393,25 @@ func (v *audioView) apply(s audioState) {
 	} else {
 		v.main.Show("empty")
 	}
-	v.apps.apply(s.streams)
+	v.apps.apply(s.apps)
 	v.pickers[audioOutput].apply(s.outputs, s.defaultOut)
 	v.pickers[audioInput].apply(s.inputs, s.defaultIn)
+}
+
+// slid reports a slider standing elsewhere than its last read, as after
+// a drag the service refused.
+func (v *audioView) slid() bool {
+	for _, s := range []*volumeSection{v.output, v.input} {
+		if s.device != nil && s.slider.Value() != s.device.volume.AveragePercentage() {
+			return true
+		}
+	}
+	for _, it := range v.apps.items.held {
+		if it.slider.Value() != it.row.vol.AveragePercentage() {
+			return true
+		}
+	}
+	return false
 }
 
 // showPage switches the page stack ("main", "output", "input").
@@ -434,7 +452,7 @@ func (v *audioView) call(what string, fn func(context.Context, pulse.Source) err
 
 func (v *audioView) follow(life context.Context) {
 	for _, feed := range captureFeeds(v.ctx) {
-		followTicks(life, feed, v.reads.request)
+		followTicks(life, feed, v.reads.tick)
 	}
 	src := v.ctx.Pulse
 	if src == nil {
@@ -522,13 +540,8 @@ func (s *volumeSection) apply(dev *audioDevice, has bool) {
 }
 
 func (s *volumeSection) setMuted(muted bool) {
-	if muted {
-		s.AddClass("muted")
-		s.mute.AddClass("muted")
-	} else {
-		s.RemoveClass("muted")
-		s.mute.RemoveClass("muted")
-	}
+	s.SetClass("muted", muted)
+	s.mute.SetClass("muted", muted)
 	s.syncMuteIcon()
 }
 
@@ -622,12 +635,12 @@ type appVolumes struct {
 	*widget.Stack
 	view  *audioView
 	list  *widget.ItemGroup
-	rows  []appVolume
-	items map[pulse.StreamKey]*appVolumeItem
+	items *keyedRows[pulse.StreamKey, appVolume, *appVolumeItem]
 }
 
 func newAppVolumes(v *audioView) *appVolumes {
 	a := &appVolumes{view: v, Stack: pageStack()}
+	a.items = &keyedRows[pulse.StreamKey, appVolume, *appVolumeItem]{key: appVolume.id, build: func(r appVolume) *appVolumeItem { return newAppVolumeItem(v, r) }}
 	card, list := itemCard()
 	card.AddClass("audio-app-list")
 	a.list = list
@@ -636,27 +649,15 @@ func newAppVolumes(v *audioView) *appVolumes {
 	return a
 }
 
-// apply rebuilds when the rows' identity changed (the stream list),
-// otherwise pushes each stream's volume and mute into its row.
-func (a *appVolumes) apply(streams []pulse.AudioStream) {
-	rows := appVolumeRows(streams, a.view.ctx.Config.Audio.DropdownAppIcons, widget.ThemeIconExists)
-	same := a.items != nil && slices.EqualFunc(rows, a.rows, func(x, y appVolume) bool {
-		return slices.Equal(x.streams, y.streams) && x.name == y.name && x.icon == y.icon
-	})
-	a.rows = rows
-	if same {
-		for _, r := range rows {
-			a.items[r.id()].apply(r)
-		}
-		return
+// apply lists rows, an app's row kept while its first stream plays.
+func (a *appVolumes) apply(rows []appVolume) {
+	items := a.items.hold(rows)
+	widgets := make([]widget.Widget, len(items))
+	for i, it := range items {
+		it.apply(rows[i])
+		widgets[i] = it
 	}
-	a.list.Clear()
-	a.items = make(map[pulse.StreamKey]*appVolumeItem, len(rows))
-	for _, r := range rows {
-		item := newAppVolumeItem(a.view, r)
-		a.items[r.id()] = item
-		a.list.Append(item)
-	}
+	a.list.SetItems(widgets...)
 	if len(rows) == 0 {
 		a.Show("empty")
 	} else {
@@ -671,6 +672,7 @@ type appVolumeItem struct {
 	view     *audioView
 	row      appVolume
 	item     *widget.Item
+	icon     *widget.Icon
 	value    *widget.Label
 	mute     *widget.Button
 	muteIcon *widget.Icon
@@ -680,14 +682,11 @@ type appVolumeItem struct {
 func newAppVolumeItem(v *audioView, r appVolume) *appVolumeItem {
 	it := &appVolumeItem{view: v, row: r, Box: widget.NewBox(widget.Column, 0, 0)}
 	it.AddClass("audio-app-item")
-	iconName := r.icon
-	if iconName == "" {
-		iconName = symbolic.AppWindow
-	}
-	it.item = widget.NewItem(v.font, r.name, "")
+	it.item = widget.NewItem(v.font, "", "")
 	it.item.SetSmall(true)
 	it.item.SetEllipsize(true)
-	it.item.SetMedia(widget.NewThemeIcon(iconName, itemIconPx), widget.MediaTile)
+	it.icon = widget.NewThemeIcon("", itemIconPx)
+	it.item.SetMedia(it.icon, widget.MediaTile)
 	it.value = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, "", 0)
 	it.value.AddClass("audio-app-value", css.DimLabel, css.Numeric)
 	it.item.AddAction(it.value)
@@ -705,12 +704,13 @@ func newAppVolumeItem(v *audioView, r appVolume) *appVolumeItem {
 	body := itemBody()
 	body.Append(it.slider, false)
 	it.Append(body, false)
-	it.sync()
 	return it
 }
 
 func (it *appVolumeItem) apply(r appVolume) {
 	it.row = r
+	it.item.SetTitle(r.name)
+	it.icon.SetThemeName(cmp.Or(r.icon, symbolic.AppWindow))
 	it.slider.Set(r.vol.AveragePercentage())
 	it.sync()
 }
@@ -721,13 +721,8 @@ func (it *appVolumeItem) sync() {
 	it.value.SetText(strconv.FormatFloat(pct, 'f', 0, 64) + "%")
 	it.muteIcon.SetThemeName(audioVolumeIcon(pct, it.row.muted))
 	it.mute.SetTooltip(audioMuteLabel(it.row.muted))
-	if it.row.muted {
-		it.AddClass("audio-muted")
-		it.mute.AddClass("muted")
-	} else {
-		it.RemoveClass("audio-muted")
-		it.mute.RemoveClass("muted")
-	}
+	it.SetClass("audio-muted", it.row.muted)
+	it.mute.SetClass("muted", it.row.muted)
 }
 
 // volumeWrite is the write of every stream of the row the slider runs
@@ -767,12 +762,16 @@ type devicePicker struct {
 	view *audioView
 	kind audioKind
 	list *widget.ItemGroup
-	// built snapshots the rows the list shows and which is the
-	// default, so a tick that changed nothing skips the clear+rebuild
-	// and the row widgets (their hover state with them) survive.
-	built     []audioDevice
-	active    pulse.DeviceKey
-	hasActive bool
+	rows *listRows[pickerOption, pickerOption]
+	// built is the devices the list shows.
+	built []audioDevice
+}
+
+// pickerOption is a device as its row shows it, active for the default.
+type pickerOption struct {
+	key                         pulse.DeviceKey
+	description, subtitle, icon string
+	active                      bool
 }
 
 func newDevicePicker(v *audioView, kind audioKind) *devicePicker {
@@ -790,37 +789,26 @@ func newDevicePicker(v *audioView, kind audioKind) *devicePicker {
 	card, list := itemCard()
 	card.AddClass("audio-device-list")
 	p.list = list
+	p.rows = wholeRows(p.option)
 	p.Append(scrolledCard(card, "picker-body"), true)
 	return p
 }
 
-// apply rebuilds the rows only when the list or the default changed, so no-op ticks keep the row widgets alive.
+// apply lists devices, def marked as the default.
 func (p *devicePicker) apply(devices []audioDevice, def *audioDevice) {
-	active, hasActive := pulse.DeviceKey{}, false
-	if def != nil {
-		active, hasActive = def.key, true
+	p.built = devices
+	options := make([]pickerOption, len(devices))
+	for i, d := range devices {
+		options[i] = pickerOption{key: d.key, description: d.description, subtitle: d.subtitle, icon: d.icon, active: def != nil && def.key == d.key}
 	}
-	same := p.built != nil && hasActive == p.hasActive && active == p.active &&
-		len(devices) == len(p.built) &&
-		slices.EqualFunc(devices, p.built, func(a, b audioDevice) bool {
-			return a.key == b.key && a.description == b.description &&
-				a.subtitle == b.subtitle && a.icon == b.icon
-		})
-	if same {
-		return
-	}
-	p.built, p.hasActive, p.active = devices, hasActive, active
-	p.list.Clear()
-	for _, d := range devices {
-		p.list.Append(p.option(d, def != nil && def.key == d.key))
-	}
+	p.list.SetItems(p.rows.widgets(options)...)
 }
 
 // row is DeviceOptionItem on lys-ui's Item: the device icon as the
 // media, the description over the subtitle, the check on the active
 // one. Activating it returns to the main page and makes the device the
 // default.
-func (p *devicePicker) row(d audioDevice, active bool) *widget.Item {
+func (p *devicePicker) row(d pickerOption) *widget.Item {
 	v := p.view
 	key := d.key
 	it := widget.NewItem(v.font, d.description, d.subtitle)
@@ -828,7 +816,7 @@ func (p *devicePicker) row(d audioDevice, active bool) *widget.Item {
 	it.SetEllipsize(true)
 	it.AddClass("audio-device-option")
 	it.SetMedia(widget.NewThemeIcon(d.icon, itemIconPx), widget.MediaTile)
-	if active {
+	if d.active {
 		it.AddClass("selected")
 		check := widget.NewThemeIcon(symbolic.Check, itemIconPx)
 		check.AddClass("audio-device-option-check")
@@ -840,10 +828,10 @@ func (p *devicePicker) row(d audioDevice, active bool) *widget.Item {
 
 // option is the row for d with its context menu, which makes d the
 // default unless it already is.
-func (p *devicePicker) option(d audioDevice, active bool) widget.Widget {
+func (p *devicePicker) option(d pickerOption) widget.Widget {
 	key := d.key
-	return widget.NewContextMenuFunc(p.view.font, p.row(d, active), func() []widget.MenuItem {
-		return []widget.MenuItem{{Label: shelllocale.T("dropdown-audio-set-default"), Disabled: active, OnClick: func() { p.choose(key) }}}
+	return widget.NewContextMenuFunc(p.view.font, p.row(d), func() []widget.MenuItem {
+		return []widget.MenuItem{{Label: shelllocale.T("dropdown-audio-set-default"), Disabled: d.active, OnClick: func() { p.choose(key) }}}
 	})
 }
 

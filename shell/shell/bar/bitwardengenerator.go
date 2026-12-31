@@ -2,6 +2,7 @@ package bar
 
 import (
 	"io"
+	"reflect"
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -93,9 +94,14 @@ func (v *bitwardenView) setGenerating(on bool) {
 }
 
 func (v *bitwardenView) rebuildPresets() {
+	presets := bwPresets(v.host.config())
+	if v.presets != nil && reflect.DeepEqual(presets, v.presets) {
+		return
+	}
+	v.presets = presets
 	v.genList.Clear()
 	v.genRows = v.genRows[:0]
-	for _, p := range bwPresets(v.host.config()) {
+	for _, p := range presets {
 		row := widget.NewItem(v.font, p.name, p.caption)
 		row.SetSmall(true)
 		row.SetEllipsize(true)

@@ -1,6 +1,7 @@
 package bar
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 
@@ -71,8 +72,16 @@ func formatWiredSpeed(mbps uint32) string {
 	return strconv.FormatUint(uint64(mbps), 10) + " Mbps"
 }
 
+// signalStep is a signal in the steps a row shows and the list sorts by:
+// a reading drifts by a percent or two on every scan.
+func signalStep(strength uint8) uint8 {
+	const step = 5
+	return strength - strength%step
+}
+
 // sortedUniqueAccessPoints is one entry per SSID (the strongest),
-// hidden networks and the connected SSID dropped, strongest first.
+// hidden networks and the connected SSID dropped, strongest first by
+// signalStep.
 func sortedUniqueAccessPoints(aps []network.AccessPoint, connected string, known map[string]bool) []apSnapshot {
 	strongest := network.Strongest(aps)
 	out := make([]apSnapshot, 0, len(strongest))
@@ -81,6 +90,9 @@ func sortedUniqueAccessPoints(aps []network.AccessPoint, connected string, known
 			out = append(out, apSnapshot{ssid: ssid, strength: ap.Strength, security: ap.Security, path: ap.Path, known: known[ssid]})
 		}
 	}
+	slices.SortFunc(out, func(a, b apSnapshot) int {
+		return cmp.Or(cmp.Compare(signalStep(b.strength), signalStep(a.strength)), cmp.Compare(a.ssid, b.ssid))
+	})
 	return out
 }
 

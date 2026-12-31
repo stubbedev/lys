@@ -37,7 +37,7 @@ func TestMediaPickerKeepsItsRowsWhenNothingChanged(t *testing.T) {
 	}
 	source.players = append(source.players, mpris.Player{BusName: "org.mpris.MediaPlayer2.spotify", Identity: "Spotify"})
 	doOnLoopOf(ctx, v.refresh)
-	if got := treetest.WithClass(v.sources, "media-source-option"); len(got) != 3 || got[0] == after[0] {
-		t.Errorf("a new player: %d rows, rebuilt %v; want three new rows", len(got), len(got) > 0 && got[0] != after[0])
+	if got := treetest.WithClass(v.sources, "media-source-option"); len(got) != 3 || !slices.Equal(got[:2], after) {
+		t.Errorf("a new player: %d rows, want the two there were and a third", len(got))
 	}
 }

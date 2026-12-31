@@ -136,6 +136,14 @@ type weatherView struct {
 	pages     *widget.Stack
 	errorText *widget.Label
 	loaded    *widget.Box
+	stale     *weatherSection[string]
+	now       *weatherSection[weatherNow]
+	stats     *weatherSection[[]weatherStat]
+	hours     *weatherSection[[]weatherHour]
+	days      *weatherSection[[]weatherDay]
+	sun       *weatherSection[weatherSun]
+	// updated is the data's age in the header.
+	updated *widget.Label
 
 	*openFollow
 }
@@ -146,6 +154,8 @@ func weatherDropdown(ctx ModuleContext) widget.Widget {
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "weather-dropdown")
+	v.stale, v.now, v.stats = newWeatherSection(v.staleAlert), newWeatherSection(v.currentHeader), newWeatherSection(v.statsGrid)
+	v.hours, v.days, v.sun = newWeatherSection(v.hourly), newWeatherSection(v.daily), newWeatherSection(v.sunTimes)
 	header, refresh := v.header()
 	v.Append(header, false)
 	v.pages = pageStack()
@@ -230,8 +240,27 @@ func (v *weatherView) errorPage() widget.Widget {
 	return vcentered(widget.NewBox(widget.Column, 0, 0), page)
 }
 
-// refresh shows the status's page and rebuilds the loaded sections
-// from the latest data (every section's refresh at once). Every
+// weatherSection is a section of the loaded page, built from what it
+// shows and kept while that stays as it is.
+type weatherSection[T any] struct {
+	shownRead[T]
+	root widget.Widget
+}
+
+func newWeatherSection[T any](build func(T) widget.Widget) *weatherSection[T] {
+	s := &weatherSection[T]{}
+	s.apply = func(v T) { s.root = build(v) }
+	return s
+}
+
+// of is the section showing v.
+func (s *weatherSection[T]) of(v T) widget.Widget {
+	s.follow(v)
+	return s.root
+}
+
+// refresh shows the status's page and the loaded sections of the latest
+// data. Every
 // refetch crossfades to the loading page, after a success too; the
 // loaded page keeps its last render until the new data lands, and a
 // failed refetch over held data shows it under the stale alert.
@@ -251,19 +280,22 @@ func (v *weatherView) refresh() {
 	cfg := v.ctx.Config.Weather
 	units := weatherUnitsIn(v.ctx)
 	clock := clockTimesFor(cfg.TimeFormat.TwelveHour(v.ctx.Region.TwelveHour))
-	v.loaded.Clear()
+	var sections []widget.Widget
 	if weatherStale(st, w) {
-		v.loaded.Append(v.staleAlert(st), false)
+		sections = append(sections, v.stale.of(weatherErrorText(st)))
 	}
-	v.loaded.Append(v.currentHeader(w, units), false)
-	v.loaded.Append(v.statsGrid(w, units), false)
-	v.loaded.Append(v.hourly(w, units, clock), false)
-	v.loaded.Append(v.daily(w, units), false)
-	v.loaded.Append(v.sunTimes(w, clock), false)
+	sections = append(sections,
+		v.now.of(weatherNowOf(w, units)),
+		v.stats.of(weatherStats(w, units)),
+		v.hours.of(weatherHours(w, units, clock)),
+		v.days.of(weatherDays(w, units, v.ctx.Clock.Now())),
+		v.sun.of(weatherSunOf(w, clock)))
+	v.updated.SetText(weatherUpdatedAgo(w.UpdatedAt, v.ctx.Clock.Now()))
+	v.loaded.SetChildren(sections...)
 }
 
-func (v *weatherView) staleAlert(st weather.Status) *widget.Alert {
-	a := widget.NewAlert(v.font, shelllocale.T("dropdown-weather-stale-title"), weatherErrorText(st))
+func (v *weatherView) staleAlert(reason string) widget.Widget {
+	a := widget.NewAlert(v.font, shelllocale.T("dropdown-weather-stale-title"), reason)
 	a.SetIcon(widget.NewThemeIcon(symbolic.Info, itemIconPx))
 	a.AddClass("weather-stale-alert")
 	return a
@@ -276,23 +308,38 @@ func (v *weatherView) condIcon(c weather.Condition, isDay bool, scale float64) *
 	return v.icon(look.glyph(isDay), scale, "weather-cond", look.tint)
 }
 
+// weatherNow is what the header shows of the current weather.
+type weatherNow struct {
+	condition               weather.Condition
+	isDay                   bool
+	temperature, sign, city string
+}
+
+func weatherNowOf(w *weather.Weather, units weatherUnits) weatherNow {
+	c := w.Current
+	return weatherNow{
+		condition: c.Condition, isDay: c.IsDay,
+		temperature: units.temperature(c.Temperature), sign: units.degreeSign,
+		city: weatherLocationDisplay(w.Location),
+	}
+}
+
 // currentHeader is the condition icon, the
 // temperature in the display size over the condition, and the place
 // and the data's age on the right.
-func (v *weatherView) currentHeader(w *weather.Weather, units weatherUnits) widget.Widget {
+func (v *weatherView) currentHeader(c weatherNow) widget.Widget {
 	th := widget.Current()
-	c := w.Current
 	row := widget.NewBox(widget.Row, 2*th.Spacing, 0)
 	row.AddClass("weather-header")
-	row.AppendAligned(v.condIcon(c.Condition, c.IsDay, 3), false, widget.AlignCenter)
+	row.AppendAligned(v.condIcon(c.condition, c.isDay, 3), false, widget.AlignCenter)
 	temps := widget.NewBox(widget.Column, 0, 0)
 	temp := widget.NewBox(widget.Row, th.Spacing/4, 0)
-	temp.AppendAligned(v.label(units.temperature(c.Temperature), styling.Display, "weather-temp"), false, widget.AlignBaseline)
-	unit := v.label(units.degreeSign, styling.Body, "weather-temp-unit")
+	temp.AppendAligned(v.label(c.temperature, styling.Display, "weather-temp"), false, widget.AlignBaseline)
+	unit := v.label(c.sign, styling.Body, "weather-temp-unit")
 	unit.AddClass(css.DimLabel)
 	temp.AppendAligned(unit, false, widget.AlignBaseline)
 	temps.Append(temp, false)
-	cond := v.label(weatherConditionLabel(c.Condition), styling.Body, "weather-condition")
+	cond := v.label(weatherConditionLabel(c.condition), styling.Body, "weather-condition")
 	cond.AddClass(css.DimLabel)
 	temps.Append(cond, false)
 	row.AppendAligned(temps, false, widget.AlignCenter)
@@ -300,15 +347,15 @@ func (v *weatherView) currentHeader(w *weather.Weather, units weatherUnits) widg
 	// mid-height.
 	place := widget.NewBox(widget.Column, 0, 0)
 	place.AddClass("weather-location")
-	city := v.label(weatherLocationDisplay(w.Location), styling.Body, "weather-city")
+	city := v.label(c.city, styling.Body, "weather-city")
 	city.AddClass(css.Heading)
 	city.SetEllipsize(widget.EllipsizeEnd)
 	city.SetAlignment(render.AlignEnd)
 	place.Append(city, false)
-	ago := v.label(weatherUpdatedAgo(w.UpdatedAt, v.ctx.Clock.Now()), styling.Body, "weather-updated")
-	ago.AddClass(css.Caption, css.DimLabel)
-	ago.SetAlignment(render.AlignEnd)
-	place.Append(ago, false)
+	v.updated = v.label("", styling.Body, "weather-updated")
+	v.updated.AddClass(css.Caption, css.DimLabel)
+	v.updated.SetAlignment(render.AlignEnd)
+	place.Append(v.updated, false)
 	row.AppendAligned(place, true, widget.AlignCenter)
 	return row
 }
@@ -343,20 +390,23 @@ func tile(class string, parts ...widget.Widget) *widget.Box {
 	return cell
 }
 
-// statsGrid: humidity, wind, UV, and today's rain chance.
-func (v *weatherView) statsGrid(w *weather.Weather, units weatherUnits) widget.Widget {
+type weatherStat struct{ icon, value, label, class string }
+
+// weatherStats are humidity, wind, UV, and today's rain chance.
+func weatherStats(w *weather.Weather, units weatherUnits) []weatherStat {
 	rain := "--"
 	if len(w.Daily) > 0 {
 		rain = strconv.Itoa(int(w.Daily[0].RainChance)) + "%"
 	}
-	stats := []struct {
-		icon, value, label, class string
-	}{
+	return []weatherStat{
 		{symbolic.Droplets, strconv.Itoa(int(w.Current.Humidity)) + "%", "dropdown-weather-humidity", "humidity"},
 		{symbolic.Wind, units.windSpeed(w.Current.WindSpeed), "dropdown-weather-wind", "wind"},
 		{symbolic.Sun, strconv.Itoa(int(w.Current.UVIndex)), "dropdown-weather-uv", "uv"},
 		{symbolic.CloudRain, rain, "dropdown-weather-rain", "rain"},
 	}
+}
+
+func (v *weatherView) statsGrid(stats []weatherStat) widget.Widget {
 	cells := make([]widget.Widget, 0, len(stats))
 	for _, s := range stats {
 		value := v.label(s.value, styling.Body, "weather-stat-value")
@@ -368,21 +418,63 @@ func (v *weatherView) statsGrid(w *weather.Weather, units weatherUnits) widget.W
 	return tileRow("weather-stats", cells...)
 }
 
-// hourly is "Now" then the next four hours.
-func (v *weatherView) hourly(w *weather.Weather, units weatherUnits, clock clockTimes) widget.Widget {
-	var cells []widget.Widget
-	for i, h := range w.Hourly[:min(len(w.Hourly), weatherHourlyItems)] {
+type weatherHour struct {
+	when, temperature string
+	condition         weather.Condition
+	isDay             bool
+}
+
+// weatherHours is "Now" then the next four hours.
+func weatherHours(w *weather.Weather, units weatherUnits, clock clockTimes) []weatherHour {
+	hours := make([]weatherHour, min(len(w.Hourly), weatherHourlyItems))
+	for i, h := range w.Hourly[:len(hours)] {
 		when := shelllocale.T("dropdown-weather-now")
 		if i > 0 {
 			when = weatherHourLabel(h.Time, clock, shelllocale.ClockNames())
 		}
-		at := v.label(when, styling.Body, "hourly-time")
+		hours[i] = weatherHour{when: when, temperature: units.temperature(h.Temperature), condition: h.Condition, isDay: h.IsDay}
+	}
+	return hours
+}
+
+func (v *weatherView) hourly(hours []weatherHour) widget.Widget {
+	cells := make([]widget.Widget, 0, len(hours))
+	for _, h := range hours {
+		at := v.label(h.when, styling.Body, "hourly-time")
 		at.AddClass(css.Caption, css.DimLabel)
-		temp := v.label(units.temperature(h.Temperature), styling.Body, "hourly-temp")
+		temp := v.label(h.temperature, styling.Body, "hourly-temp")
 		temp.AddClass(css.Heading)
-		cells = append(cells, tile("hourly-item", at, v.condIcon(h.Condition, h.IsDay, 1.4), temp))
+		cells = append(cells, tile("hourly-item", at, v.condIcon(h.condition, h.isDay, 1.4), temp))
 	}
 	return dropdownSection(sectionLabel(v.font, shelllocale.T("dropdown-weather-hourly")), tileRow("hourly-forecast", cells...))
+}
+
+// weatherDay is a day and where its span sits on the week's range.
+type weatherDay struct {
+	name, high, low   string
+	condition         weather.Condition
+	isToday           bool
+	leftPct, widthPct float32
+}
+
+func weatherDays(w *weather.Weather, units weatherUnits, now time.Time) []weatherDay {
+	forecast := w.Daily[:min(len(w.Daily), weatherDailyDays)]
+	lo, hi := weatherTempRange(forecast)
+	today := now.In(w.Zone)
+	days := make([]weatherDay, len(forecast))
+	for i, d := range forecast {
+		day := weatherDay{
+			name: weatherDayLabel(d.Date), high: units.temperature(d.TempHigh), low: units.temperature(d.TempLow),
+			condition: d.Condition,
+			isToday:   d.Date.Year() == today.Year() && d.Date.YearDay() == today.YearDay(),
+		}
+		if day.isToday {
+			day.name = shelllocale.T("dropdown-weather-today")
+		}
+		day.leftPct, day.widthPct = weatherBarOffsets(d.TempLow.Celsius(), d.TempHigh.Celsius(), lo, hi)
+		days[i] = day
+	}
+	return days
 }
 
 // daily: five days in an item card, each day an Item
@@ -390,28 +482,19 @@ func (v *weatherView) hourly(w *weather.Weather, units weatherUnits, clock clock
 // the week's temperature range and its high and low. The span is a
 // .daily-bar track with a .daily-bar-fill the stylesheet paints; the
 // fill's offset and width are per-day geometry.
-func (v *weatherView) daily(w *weather.Weather, units weatherUnits) widget.Widget {
+func (v *weatherView) daily(days []weatherDay) widget.Widget {
 	card, list := itemCard()
 	card.AddClass("daily-forecast")
-	days := w.Daily[:min(len(w.Daily), weatherDailyDays)]
-	lo, hi := weatherTempRange(days)
 	barPx := int(math.Round(weatherBarWidthRem * float64(v.ctx.Config.Styling.Scale) * styling.RemBase))
-	today := v.ctx.Clock.Now().In(w.Zone)
 	for _, d := range days {
-		isToday := d.Date.Year() == today.Year() && d.Date.YearDay() == today.YearDay()
-		name := weatherDayLabel(d.Date)
-		if isToday {
-			name = shelllocale.T("dropdown-weather-today")
-		}
-		row := widget.NewItem(v.font, name, weatherConditionLabel(d.Condition))
+		row := widget.NewItem(v.font, d.name, weatherConditionLabel(d.condition))
 		row.SetSmall(true)
 		row.SetEllipsize(true)
 		row.AddClass("daily-item")
-		setClass(row, "today", isToday)
-		row.SetMedia(v.condIcon(d.Condition, true, 1.2), widget.MediaBare)
-		left, width := weatherBarOffsets(d.TempLow.Celsius(), d.TempHigh.Celsius(), lo, hi)
-		leftPx := int(left / 100 * float32(barPx))
-		fillPx := min(int(max(width/100*float32(barPx), 3)), barPx-leftPx)
+		setClass(row, "today", d.isToday)
+		row.SetMedia(v.condIcon(d.condition, true, 1.2), widget.MediaBare)
+		leftPx := int(d.leftPct / 100 * float32(barPx))
+		fillPx := min(int(max(d.widthPct/100*float32(barPx), 3)), barPx-leftPx)
 		bar := widget.NewBox(widget.Row, 0, 0)
 		bar.AddClass("daily-bar")
 		bar.SetSizeRequest(barPx, weatherBarPx)
@@ -421,9 +504,9 @@ func (v *weatherView) daily(w *weather.Weather, units weatherUnits) widget.Widge
 		fill.SetSizeRequest(fillPx, weatherBarPx)
 		bar.Append(fill, false)
 		row.AddAction(bar)
-		high := v.label(units.temperature(d.TempHigh), styling.Body, "daily-high")
+		high := v.label(d.high, styling.Body, "daily-high")
 		high.AddClass(css.Heading, css.Numeric)
-		low := v.label(units.temperature(d.TempLow), styling.Body, "daily-low")
+		low := v.label(d.low, styling.Body, "daily-low")
 		low.AddClass(css.DimLabel, css.Numeric)
 		row.AddAction(high)
 		row.AddAction(low)
@@ -435,17 +518,23 @@ func (v *weatherView) daily(w *weather.Weather, units weatherUnits) widget.Widge
 // weatherBarPx is the temperature span bar's thickness.
 const weatherBarPx = 4
 
+type weatherSun struct{ sunrise, sunset string }
+
+func weatherSunOf(w *weather.Weather, clock clockTimes) weatherSun {
+	names := shelllocale.ClockNames()
+	return weatherSun{sunrise: weatherSunTime(w.Astronomy.Sunrise, clock, names), sunset: weatherSunTime(w.Astronomy.Sunset, clock, names)}
+}
+
 // sunTimes: today's sunrise and sunset, two tiles.
-func (v *weatherView) sunTimes(w *weather.Weather, clock clockTimes) widget.Widget {
+func (v *weatherView) sunTimes(sun weatherSun) widget.Widget {
 	var cells []widget.Widget
 	for _, s := range []struct {
-		icon, label, class string
-		at                 weather.TimeOfDay
+		icon, label, class, at string
 	}{
-		{symbolic.Sunrise, "dropdown-weather-sunrise", "sunrise", w.Astronomy.Sunrise},
-		{symbolic.Sunset, "dropdown-weather-sunset", "sunset", w.Astronomy.Sunset},
+		{symbolic.Sunrise, "dropdown-weather-sunrise", "sunrise", sun.sunrise},
+		{symbolic.Sunset, "dropdown-weather-sunset", "sunset", sun.sunset},
 	} {
-		at := v.label(weatherSunTime(s.at, clock, shelllocale.ClockNames()), styling.Body, "sun-value")
+		at := v.label(s.at, styling.Body, "sun-value")
 		at.AddClass(css.Heading)
 		name := v.label(shelllocale.T(s.label), styling.Body, "sun-label")
 		name.AddClass(css.Caption, css.DimLabel)
@@ -454,8 +543,8 @@ func (v *weatherView) sunTimes(w *weather.Weather, clock clockTimes) widget.Widg
 	return tileRow("sun-times", cells...)
 }
 
-// follow keeps the view current while open: service changes rebuild
-// it, and the data age re-renders every minute.
+// follow keeps the view current while open: with the service, and the
+// data's age every minute.
 func (v *weatherView) follow(life context.Context) {
 	if v.svc == nil {
 		v.refresh()

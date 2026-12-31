@@ -75,6 +75,7 @@ type pausedSection struct {
 	view *batteryView
 	box  *widget.Box
 	list *widget.ItemGroup
+	rows *listRows[pause.Unit, pause.Entry]
 }
 
 func (v *batteryView) pausedSection() widget.Widget {
@@ -82,6 +83,7 @@ func (v *batteryView) pausedSection() widget.Widget {
 	card, list := itemCard()
 	card.AddClass("battery-paused")
 	s.list = list
+	s.rows = newListRows(func(e pause.Entry) pause.Unit { return e.Unit }, s.row)
 	s.box = dropdownSection(sectionLabel(v.font, shelllocale.T("dropdown-battery-paused")), card)
 	v.paused = s
 	s.apply()
@@ -96,14 +98,15 @@ func (s *pausedSection) apply() {
 	}
 	st, running := src.Value()
 	s.box.SetVisible(running && len(st.Entries) > 0)
-	s.list.Clear()
-	for _, e := range st.Entries {
-		row := widget.NewItem(s.view.font, e.Unit.Name(), pausedUnitDetail(e))
-		row.SetSmall(true)
-		row.SetEllipsize(true)
-		row.AddClass("battery-paused-unit")
-		s.list.Append(row)
-	}
+	s.list.SetItems(s.rows.widgets(st.Entries)...)
+}
+
+func (s *pausedSection) row(e pause.Entry) listRow[pause.Entry] {
+	row := widget.NewItem(s.view.font, e.Unit.Name(), "")
+	row.SetSmall(true)
+	row.SetEllipsize(true)
+	row.AddClass("battery-paused-unit")
+	return listRow[pause.Entry]{root: row, set: func(e pause.Entry) { row.SetDescription(pausedUnitDetail(e)) }}
 }
 
 func (s *pausedSection) follow(life context.Context) {

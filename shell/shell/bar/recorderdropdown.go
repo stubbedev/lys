@@ -478,18 +478,13 @@ func (v *recorderView) snapshot() recorder.Change {
 func (v *recorderView) applyState(c recorder.Change) {
 	v.status.SetVisible(c.Active)
 	v.time.SetText(timeclock.FormatDuration(c.Elapsed))
-	if c.Paused {
-		v.statusDot.AddClass("paused")
-	} else {
-		v.statusDot.RemoveClass("paused")
-	}
-	v.record.RemoveClass(css.DestructiveAction, css.SuggestedAction)
+	v.statusDot.SetClass("paused", c.Paused)
+	v.record.SetClass(css.DestructiveAction, c.Active)
+	v.record.SetClass(css.SuggestedAction, !c.Active)
 	if c.Active {
-		v.record.AddClass(css.DestructiveAction)
 		v.recordFace.SetIconName(symbolic.Square)
 		v.recordFace.SetLabel(shelllocale.T("dropdown-recorder-stop"))
 	} else {
-		v.record.AddClass(css.SuggestedAction)
 		v.recordFace.SetIconName(symbolic.CircleDot)
 		v.recordFace.SetLabel(shelllocale.T("dropdown-recorder-record"))
 	}

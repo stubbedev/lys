@@ -107,6 +107,7 @@ type energySection struct {
 	box   *widget.Box
 	pages *widget.Stack
 	list  *widget.ItemGroup
+	rows  *listRows[energyRowKey, energyRow]
 	quits *stopButtons[appenergy.Target]
 }
 
@@ -116,6 +117,7 @@ func (v *batteryView) energySection() widget.Widget {
 	card, list := itemCard()
 	card.AddClass("battery-energy")
 	s.list = list
+	s.rows = newListRows(func(r energyRow) energyRowKey { return r.energyRowKey }, s.row)
 	s.pages = pageStack()
 	s.pages.Add("apps", card)
 	s.pages.Add("none", v.infoNote("battery-energy-none", shelllocale.T("dropdown-battery-energy-none")))
@@ -147,42 +149,67 @@ func (s *energySection) apply() {
 		return
 	}
 	windows := energyWindows(s.ctx.Tasks)
-	s.list.Clear()
-	for _, a := range apps {
-		s.list.Append(s.row(r, a, windows))
+	rows := make([]energyRow, len(apps))
+	for i, a := range apps {
+		name, w, shown := appEnergyName(s.ctx.Tasks, windows, a)
+		target, quittable := src.Quittable(a)
+		rows[i] = energyRow{
+			cgroup: a.Cgroup, name: name, window: w.ID, shown: shown, target: target, quittable: quittable,
+			usage: appEnergyUsage(r, a),
+		}
 	}
+	s.list.SetItems(s.rows.widgets(rows)...)
 	s.pages.Show("apps")
 }
 
-func (s *energySection) row(r energy.Report, a energy.App, windows []wmipc.Window) widget.Widget {
+// energyRowKey is what makes a row its app's: its name, the window Show
+// focuses and what Quit ends.
+type energyRowKey struct {
+	cgroup, name string
+	window       wmipc.WindowID
+	shown        bool
+	target       appenergy.Target
+	quittable    bool
+}
+
+// energyRow is an app as its row shows it.
+type energyRow struct {
+	energyRowKey
+	usage string
+}
+
+func (s *energySection) row(a energyRow) listRow[energyRow] {
 	v := s.view
-	name, w, shown := appEnergyName(s.ctx.Tasks, windows, a)
-	row := widget.NewItem(v.font, name, appEnergyUsage(r, a))
+	row := widget.NewItem(v.font, a.name, "")
 	row.SetSmall(true)
 	row.SetEllipsize(true)
 	row.AddClass("battery-energy-app")
 	var buttons []*widget.Button
-	if shown {
-		id := strconv.FormatUint(uint64(w.ID), 10)
+	if a.shown {
+		id := strconv.FormatUint(uint64(a.window), 10)
 		show := dropdownButton(widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, shelllocale.T("dropdown-battery-energy-show"), 0), func() {
 			serviceWrite(s.ctx, func(ctx context.Context) error { return s.ctx.WM.Dispatch(ctx, "focuswindow "+id) }, func(err error) {
 				if err != nil {
-					toastFailure(s.ctx.Toast, "energy", shelllocale.T("dropdown-battery-energy-show-failed", i18n.Str("app", name)), err)
+					toastFailure(s.ctx.Toast, "energy", shelllocale.T("dropdown-battery-energy-show-failed", i18n.Str("app", a.name)), err)
 				}
 			})
 		}, "battery-energy-show", css.Small)
 		row.AddAction(show)
 		buttons = append(buttons, show)
 	}
-	src := s.ctx.AppEnergy
-	if target, ok := src.Quittable(a); ok {
-		quit := s.quits.button(shelllocale.T("dropdown-battery-energy-quit"), target,
-			shelllocale.T("dropdown-battery-energy-quit-failed", i18n.Str("app", name)),
-			func(ctx context.Context) error { return src.Quit(ctx, target) })
+	set := func(a energyRow) { row.SetDescription(a.usage) }
+	if a.quittable {
+		quit := s.quits.button(shelllocale.T("dropdown-battery-energy-quit"), a.target,
+			shelllocale.T("dropdown-battery-energy-quit-failed", i18n.Str("app", a.name)),
+			func(ctx context.Context) error { return s.ctx.AppEnergy.Quit(ctx, a.target) })
 		row.AddAction(quit)
 		buttons = append(buttons, quit)
+		set = func(a energyRow) {
+			row.SetDescription(a.usage)
+			s.quits.follow(quit, a.target)
+		}
 	}
-	return widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(buttons...) })
+	return listRow[energyRow]{root: widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(buttons...) }), set: set}
 }
 
 func (s *energySection) follow(life context.Context) {

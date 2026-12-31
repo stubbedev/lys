@@ -170,8 +170,8 @@ func TestAnAppRowWritesEveryStreamOfItsProcess(t *testing.T) {
 	ctx.Pulse = svc
 	v := openView(t, ctx, audioDropdown).(*audioView)
 
-	waitHeadless(t, v.ctx.loop, "a row per process", func() bool { return len(v.apps.items) == 2 })
-	firefox := onHeadlessLoop(v.ctx.loop, func() *appVolumeItem { return v.apps.items[pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback}] })
+	waitHeadless(t, v.ctx.loop, "a row per process", func() bool { return len(v.apps.items.held) == 2 })
+	firefox := onHeadlessLoop(v.ctx.loop, func() *appVolumeItem { return v.apps.items.at(pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback}) })
 	if firefox == nil {
 		t.Fatal("no row for firefox's first stream")
 	}
@@ -272,10 +272,10 @@ func TestAudioDropdownSectionsAndApps(t *testing.T) {
 	if selected != 1 {
 		t.Errorf("%d rows marked the default, want 1", selected)
 	}
-	if v.apps.Visible() != "apps" || len(v.apps.items) != 1 {
-		t.Fatalf("apps page %q with %d rows", v.apps.Visible(), len(v.apps.items))
+	if v.apps.Visible() != "apps" || len(v.apps.items.held) != 1 {
+		t.Fatalf("apps page %q with %d rows", v.apps.Visible(), len(v.apps.items.held))
 	}
-	app := v.apps.items[pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback}]
+	app := v.apps.items.at(pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback})
 	if app == nil || app.value.Text() != "100%" {
 		t.Fatalf("firefox row = %+v", app)
 	}
@@ -304,7 +304,7 @@ func TestAudioDropdownSectionsAndApps(t *testing.T) {
 		st, _ := srv.SinkInput(40)
 		return st.Volume[0] < native.VolumeNorm
 	})
-	if v.apps.items[pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback}] != app {
+	if v.apps.items.at(pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback}) != app {
 		t.Error("a volume change rebuilt the app row")
 	}
 
@@ -407,12 +407,13 @@ func TestAudioPickerBackAndOptionItems(t *testing.T) {
 	if !back.HasClass(css.Icon) {
 		t.Error("the back button is not icon-sized")
 	}
-	speakers := audioDevice{description: "Speakers", subtitle: "Built-in", icon: symbolic.Speaker}
-	idle := v.pickers[audioOutput].row(speakers, false)
+	speakers := pickerOption{description: "Speakers", subtitle: "Built-in", icon: symbolic.Speaker}
+	idle := v.pickers[audioOutput].row(speakers)
 	if len(treetest.WithClass(idle, "media")) != 1 || len(treetest.WithClass(idle, "audio-device-option-check")) != 0 {
 		t.Error("an idle option lacks its media tile or carries the check")
 	}
-	active := v.pickers[audioOutput].row(speakers, true)
+	speakers.active = true
+	active := v.pickers[audioOutput].row(speakers)
 	if !active.HasClass("selected") || len(treetest.WithClass(active, "audio-device-option-check")) != 1 {
 		t.Error("the active option lacks the selected class or the check")
 	}
@@ -448,7 +449,7 @@ func TestAudioPickerTitleKeepsNaturalWidth(t *testing.T) {
 // Picker rows rebuild only when the list or the default changed: a
 // no-op tick — even one that only moved a device's volume — keeps the
 // row widgets (their hover state with them), while a real change
-// rebuilds.
+// rebuilds the rows it is in.
 func TestAudioPickerRowsRebuildOnlyOnChange(t *testing.T) {
 	srv, svc := audioFixture(t)
 	ctx := newTestContext(t, config.Defaults())
@@ -462,7 +463,10 @@ func TestAudioPickerRowsRebuildOnlyOnChange(t *testing.T) {
 	await := func(what string, cond func(audioState) bool) audioState {
 		t.Helper()
 		var st audioState
-		waittest.Until(t, func() bool { st = readAudioState(context.Background(), svc); return cond(st) }, what)
+		waittest.Until(t, func() bool {
+			st = readAudioState(context.Background(), svc, config.AppIconSourceMapped)
+			return cond(st)
+		}, what)
 		return st
 	}
 
@@ -496,16 +500,17 @@ func TestAudioPickerRowsRebuildOnlyOnChange(t *testing.T) {
 	if sameWidgets(rows, pickerRows(p)) {
 		t.Error("the new default did not rebuild the rows")
 	}
-	if !p.hasActive || p.active != st.defaultOut.key {
-		t.Errorf("active = %v/%v, want the headset", p.active, p.hasActive)
+	if row := pickerRow(p, "Headset"); row == nil || !row.HasClass("selected") {
+		t.Error("the headset is not marked as the default")
 	}
+	rows = pickerRows(p)
 
-	// A new device grows the list: rebuild.
+	// A new device grows the list and leaves the rows it has.
 	srv.PutSink(pulsetest.Sink(5, "usb", "USB DAC", 2))
 	st = await("the third sink", func(st audioState) bool { return len(st.outputs) == 3 })
 	v.ctx.Invoke(func() { p.apply(st.outputs, st.defaultOut) })
-	if got := len(pickerRows(p)); got != 3 {
-		t.Errorf("picker rows = %d, want 3", got)
+	if got := pickerRows(p); len(got) != 3 || !sameWidgets(rows, got[:2]) {
+		t.Errorf("picker rows = %d, want the two there were and a third", len(got))
 	}
 }
 
@@ -516,7 +521,7 @@ func TestAudioOptionFitsANarrowPicker(t *testing.T) {
 	v := openView(t, ctx, audioDropdown).(*audioView)
 	const w = 240
 	row := onLoopOf(ctx, func() *widget.Item {
-		row := v.pickers[audioOutput].row(audioDevice{description: "alsa_output.pci-0000_00_1f.3.analog-stereo", icon: symbolic.Speaker}, true)
+		row := v.pickers[audioOutput].row(pickerOption{description: "alsa_output.pci-0000_00_1f.3.analog-stereo", icon: symbolic.Speaker, active: true})
 		ctx.Theme.Attach(row)
 		sz := widget.SizeWithin(row, widget.Size{W: w, H: 400})
 		row.Arrange(render.Rect{W: w, H: sz.H})
@@ -678,7 +683,7 @@ func TestAudioPickerOffersOnlyPluggedSinksAndTheDefault(t *testing.T) {
 
 	srv.SetDefaults("hdmi", "mic")
 	waitHeadless(t, ctx.loop, "the unplugged default still listed", listed(1, 3, 5))
-	if !onHeadlessLoop(ctx.loop, func() bool { return p.hasActive && p.active.Index == 5 }) {
+	if !onHeadlessLoop(ctx.loop, func() bool { return pickerRow(p, "HDMI / DisplayPort 1 Output").HasClass("selected") }) {
 		t.Error("the unplugged default is not the checked row")
 	}
 }

@@ -1102,10 +1102,19 @@ func TestNetworkListKeepsItsRowsWhenNothingChanged(t *testing.T) {
 	wifi.setAPs(netAP("cafe", 30, network.SecurityWPA2, "/ap/2"), netAP("saved", 70, network.SecurityWPA2, "/ap/3"))
 	v.refresh()
 	settleNetReads(t, v)
-	after := rows()
-	if len(after) != 2 || slices.Contains(before, after[0]) || slices.Contains(before, after[1]) {
-		t.Error("a weaker signal kept the old rows")
+	if after := rows(); !slices.Equal(after, before) {
+		t.Error("a weaker signal rebuilt the rows")
 	}
+	checkOnLoopOf(t, v.ctx, func() error {
+		ring, err := firstIn[*glyphRing](before[1])
+		if err != nil {
+			return err
+		}
+		if ring.Value() != 0.3 {
+			return fmt.Errorf("cafe's ring stands at %v, want its new signal 0.3", ring.Value())
+		}
+		return nil
+	})
 }
 
 func TestNetworkSavedEnterpriseConnectsByItsProfile(t *testing.T) {

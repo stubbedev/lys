@@ -92,6 +92,7 @@ func brightnessDropdown(ctx ModuleContext) widget.Widget {
 	v := &brightnessView{ctx: ctx, font: font, px: px}
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.reads = newRefresher(ctx, v.life, v.read, v.apply)
+	v.reads.shown.moved = v.slid
 	v.Box = widget.NewBox(widget.Column, 0, 0)
 	v.AddClass("dropdown", "brightness-dropdown")
 	v.Append(dropdownHeader(font, brightnessDeviceIcon, shelllocale.T("dropdown-brightness-title")), false)
@@ -147,6 +148,13 @@ func (v *brightnessView) apply(devices []brightness.Device) {
 	v.item.SetTitle(displaysName(devices))
 	v.slider.Set(level)
 	v.body.Show("devices")
+}
+
+// slid reports the slider standing elsewhere than the level last read, as
+// after a drag the displays refused.
+func (v *brightnessView) slid() bool {
+	level, ok := brightness.AveragePercentage(v.devices)
+	return ok && v.slider.Value() != level
 }
 
 // displays is the one row: the displays' names over the labeled slider
