@@ -677,6 +677,9 @@ func paintCSSBox(cv *render.Canvas, v *style.Values, bounds render.Rect) {
 
 // SetJustify sets how each line's leftover width is used.
 func (f *FlowBox) SetJustify(j Justify) {
+	if j == f.justify {
+		return
+	}
 	f.justify = j
 	f.InvalidateLayout()
 }

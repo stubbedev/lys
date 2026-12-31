@@ -148,7 +148,11 @@ func (v *ColumnView[T]) SourceIndex(i int) int {
 // SetWindow shows only limit of the sorted, filtered rows from offset
 // on - a page of them; limit 0 shows them all.
 func (v *ColumnView[T]) SetWindow(offset, limit int) {
-	v.winOff, v.winLen = max(0, offset), max(0, limit)
+	offset, limit = max(0, offset), max(0, limit)
+	if offset == v.winOff && limit == v.winLen {
+		return
+	}
+	v.winOff, v.winLen = offset, limit
 	v.recompute()
 }
 
@@ -166,6 +170,9 @@ func (v *ColumnView[T]) SetColumns(cols []TableColumn[T]) {
 // SetModel replaces the data source and drops the sort/filter
 // permutation back to the source order.
 func (v *ColumnView[T]) SetModel(m ColumnModel[T]) {
+	if same(m, v.vm.src) {
+		return
+	}
 	v.vm.setModel(m)
 	v.sortBy = -1
 	v.buildHeader()
@@ -226,8 +233,9 @@ func (v *ColumnView[T]) AddFilter(keep func(T) bool) *ViewFilter[T] {
 // SetFilterStatus turns a filter AddFilter returned on or off without
 // dropping it.
 func (v *ColumnView[T]) SetFilterStatus(f *ViewFilter[T], on bool) {
-	v.vm.setFilterStatus(f, on)
-	v.recompute()
+	if v.vm.setFilterStatus(f, on) {
+		v.recompute()
+	}
 }
 
 // PopFilter drops the most recently added filter.

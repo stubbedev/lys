@@ -44,7 +44,7 @@ func NewAlert(face render.Font, title, description string) *Alert {
 	a.title = NewLabel(TextFace{Font: face, Px: th.PxF(alertTextPx)}, title, 0)
 	a.title.AddClass("title")
 	a.title.SetWrap(true)
-	a.desc = NewLabel(TextFace{Font: face, Px: th.PxF(alertTextPx)}, description, 0)
+	a.desc = NewLabel(TextFace{Font: face, Px: th.PxF(alertTextPx)}, "", 0)
 	a.desc.AddClass("description")
 	a.desc.SetWrap(true)
 	a.text.Append(a.title, false)
@@ -66,6 +66,9 @@ func (a *Alert) Title() string { return a.title.Text() }
 
 // SetDescription replaces the description; empty hides it.
 func (a *Alert) SetDescription(s string) {
+	if s == a.desc.Text() {
+		return
+	}
 	a.desc.SetText(s)
 	shown := len(a.text.Children()) == 2
 	switch {
@@ -83,6 +86,9 @@ func (a *Alert) Description() string { return a.desc.Text() }
 // SetIcon puts w (an icon, typically 16px) before the text; nil
 // removes it.
 func (a *Alert) SetIcon(w Widget) {
+	if w == a.icon {
+		return
+	}
 	if a.icon != nil {
 		a.row.Remove(a.icon)
 	}
@@ -95,6 +101,9 @@ func (a *Alert) SetIcon(w Widget) {
 
 // SetVariant switches the alert's look.
 func (a *Alert) SetVariant(v AlertVariant) {
+	if v == a.variant {
+		return
+	}
 	a.RemoveClass(css.Destructive)
 	if v == AlertDestructive {
 		a.AddClass(css.Destructive)

@@ -248,8 +248,12 @@ func (e *BlockEditor) Document() richtext.Doc { return e.doc }
 // SetDocument replaces the document, the caret at its start and the
 // history empty: a document the application sets is no edit to undo.
 func (e *BlockEditor) SetDocument(d richtext.Doc) {
-	e.dropPreedit()
 	e.hist.reset()
+	if d.Equal(e.doc) {
+		e.Select(0, 0)
+		return
+	}
+	e.dropPreedit()
 	e.apply(blockState{doc: d, rev: e.nextRev()})
 }
 
@@ -298,7 +302,11 @@ func (e *BlockEditor) SetCaret(offset int) { e.Select(offset, offset) }
 
 // Select implements TextSelector.
 func (e *BlockEditor) Select(start, end int) {
-	e.moveTo(e.snap(e.doc.PosAt(end)), e.snap(e.doc.PosAt(start)))
+	caret, anchor := e.snap(e.doc.PosAt(end)), e.snap(e.doc.PosAt(start))
+	if caret == e.caret && anchor == e.anchor && !e.whole && !e.comp.on() {
+		return
+	}
+	e.moveTo(caret, anchor)
 }
 
 // snap is p at the start of the grapheme cluster it falls in.
@@ -340,8 +348,13 @@ func (e *BlockEditor) apply(s blockState) {
 // edit lands d with the caret at caret as one step of the history.
 func (e *BlockEditor) edit(d richtext.Doc, caret richtext.Pos) { e.land(d, caret, caret) }
 
-// restyle lands d with the caret and selection where they are.
-func (e *BlockEditor) restyle(d richtext.Doc) { e.land(d, e.caret, e.anchor) }
+// restyle lands d, where it differs, with the caret and selection where they
+// are.
+func (e *BlockEditor) restyle(d richtext.Doc) {
+	if !d.Equal(e.doc) {
+		e.land(d, e.caret, e.anchor)
+	}
+}
 
 func (e *BlockEditor) land(d richtext.Doc, caret, anchor richtext.Pos) {
 	e.asOne(func() { e.apply(blockState{doc: d, rev: e.nextRev(), caret: caret, anchor: anchor}) })
@@ -524,6 +537,9 @@ func gapBetween(above, b richtext.Block, besideCallout, goesOn bool) float64 {
 // wherever the document does; nil takes them back, the picture showing its
 // name.
 func (e *BlockEditor) SetPictureImage(p richtext.Picture, img image.Image) {
+	if sameImage(e.images[p.URL()], img) {
+		return
+	}
 	if img == nil {
 		delete(e.images, p.URL())
 	} else {

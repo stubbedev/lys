@@ -468,7 +468,11 @@ func (e *Entry) restingLine(disp string) (string, bool) {
 // shows, in the text's color as any value is, where a placeholder, a
 // hint, is dim. An empty label takes it back.
 func (e *Entry) SetEmptyValue(label string) {
-	e.placeholderIsValue = label != ""
+	isValue := label != ""
+	if label == e.placeholder && isValue == e.placeholderIsValue {
+		return
+	}
+	e.placeholderIsValue = isValue
 	e.SetPlaceholder(label)
 	e.Invalidate()
 }

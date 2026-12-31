@@ -63,7 +63,7 @@ func NewMediaControls(tf TextFace, stream *media.Stream) *MediaControls {
 		}
 	}
 	m.initComposite(m, m.row)
-	m.SetStream(stream)
+	m.follow(stream)
 	return m
 }
 
@@ -74,6 +74,12 @@ func (m *MediaControls) Stream() *media.Stream { return m.stream }
 
 // SetStream controls stream instead; nil leaves the controls inert.
 func (m *MediaControls) SetStream(stream *media.Stream) {
+	if stream != m.stream {
+		m.follow(stream)
+	}
+}
+
+func (m *MediaControls) follow(stream *media.Stream) {
 	if m.unsub != nil {
 		m.unsub()
 		m.unsub = nil

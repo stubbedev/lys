@@ -3,6 +3,7 @@ package widget
 import (
 	"image"
 	"image/color"
+	"slices"
 	"sync"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -143,6 +144,8 @@ type SwatchPicker struct {
 	column  *Box
 	presets *Box
 	custom  *Box
+	// customs are the colors of custom.
+	customs []render.Color
 	more    *Button
 	chooser *ColorChooser
 	current render.Color
@@ -177,6 +180,10 @@ func (p *SwatchPicker) elementName() (Widget, string) { return p, "swatchpicker"
 
 // SetCustom shows colors as a row under the presets; none hides it.
 func (p *SwatchPicker) SetCustom(colors []render.Color) {
+	if slices.Equal(colors, p.customs) {
+		return
+	}
+	p.customs = slices.Clone(colors)
 	shown := len(p.custom.Children()) > 0
 	p.fillGrid(p.custom, colors)
 	switch {

@@ -39,6 +39,9 @@ func NewClamp(max int, child Widget) *Clamp {
 
 // SetMaximum changes the cap.
 func (c *Clamp) SetMaximum(max int) {
+	if max == c.max {
+		return
+	}
 	c.max = max
 	c.InvalidateLayout()
 }
@@ -383,6 +386,9 @@ func NewViewSwitcher(tf TextFace, stack *Stack, titles, icons map[string]string)
 
 // SetPolicy changes what the toggles show and rebuilds.
 func (v *ViewSwitcher) SetPolicy(p StackSwitcherPolicy) {
+	if p == v.policy {
+		return
+	}
 	v.policy = p
 	v.Sync()
 }
@@ -545,6 +551,9 @@ func (c *Carousel) Page() int { return int(c.offset + 0.5) }
 // SetPage snaps to page i without animation.
 func (c *Carousel) SetPage(i int) {
 	i = max(0, min(i, len(c.pages)-1))
+	if c.offset == float64(i) {
+		return
+	}
 	c.slideTo(float64(i))
 	c.syncNav()
 	if c.OnPage != nil {

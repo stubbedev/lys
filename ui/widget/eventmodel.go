@@ -73,6 +73,15 @@ type Event struct {
 	Fixed bool
 }
 
+// same reports that e and o are one event as it is.
+func (e Event) same(o Event) bool {
+	if !sameTime(e.When, o.When) {
+		return false
+	}
+	e.When, o.When = nil, nil
+	return e == o
+}
+
 // EventModel supplies the events of the days first to last, both part of
 // them, in any order; one that reaches out of the days is among them.
 // The views ask once for the days they show and again on Refresh.
@@ -149,6 +158,7 @@ func (n EventCatalog) FormatTime(hour, minute int) string {
 	return string(b) + " " + half
 }
 
+// sameTime reports a and b the same instants or days, by whatever zone.
 func sameTime(a, b EventWhen) bool {
 	ta, aTimed := a.(EventTimes)
 	tb, bTimed := b.(EventTimes)

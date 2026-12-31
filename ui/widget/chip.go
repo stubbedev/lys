@@ -73,6 +73,9 @@ func (c *Chip) Text() string { return c.label.Text() }
 // SetLeading puts w before the content, an icon or a swatch; nil
 // removes it.
 func (c *Chip) SetLeading(w Widget) {
+	if w == c.leading {
+		return
+	}
 	if c.leading != nil {
 		c.row.Remove(c.leading)
 	}
@@ -87,6 +90,9 @@ func (c *Chip) SetLeading(w Widget) {
 func (c *Chip) SetContent(w Widget) {
 	if w == nil {
 		w = c.label
+	}
+	if w == c.content {
+		return
 	}
 	c.row.Remove(c.content)
 	c.content = w

@@ -225,6 +225,9 @@ func (l *ListBox) SetMinHeight(h int) {
 // SetPlaceholder sets a widget shown when no row is visible, replacing
 // any previous placeholder.
 func (l *ListBox) SetPlaceholder(w Widget) {
+	if w == l.ph {
+		return
+	}
 	if l.ph != nil {
 		clearParents(l.ph)
 	}

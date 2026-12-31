@@ -20,6 +20,9 @@ type eventDeck struct {
 	now   func() time.Time
 	text  TextFace
 
+	// said counts the changes of how names and times are written.
+	said uint64
+
 	selected EventID
 	host     deckHost
 
@@ -85,7 +88,11 @@ func (d *eventDeck) SetNames(names EventNames) {
 	if names == nil {
 		names = EventCatalog{}
 	}
+	if same(names, d.names) {
+		return
+	}
 	d.names = names
+	d.said++
 	d.host.reload()
 }
 
@@ -94,7 +101,11 @@ func (d *eventDeck) SetZone(zone *time.Location) {
 	if zone == nil {
 		panic("widget: an event view without a time zone")
 	}
+	if zone == d.zone {
+		return
+	}
 	d.zone = zone
+	d.said++
 	d.host.reload()
 }
 

@@ -103,7 +103,11 @@ func (c *Card) Content() Widget { return slotted(c.contentSlot) }
 // fillSlot puts w alone in slot, which insert places into parent when
 // it was empty; nil empties the slot and takes it out of parent.
 func fillSlot(parent, slot *Box, w Widget, insert func()) {
-	in := slotted(slot) != nil
+	held := slotted(slot)
+	if w == held {
+		return
+	}
+	in := held != nil
 	slot.Clear()
 	switch {
 	case w == nil && in:

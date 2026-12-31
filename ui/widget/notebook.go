@@ -209,6 +209,9 @@ func (n *Notebook) SetTabLabel(name string, w Widget) {
 		return
 	}
 	part := n.tabs[i].part
+	if w == part.label {
+		return
+	}
 	if part.label != nil {
 		notifyRemoved(part.label)
 		clearParents(part.label)
@@ -407,8 +410,9 @@ func (n *Notebook) showsChild(kid Widget) bool {
 // per-query enable walk, like Box. Like Stack, hidden pages stay
 // untouched: they are not painted, so they need no repaint.
 func (n *Notebook) SetEnabled(enabled bool) {
-	n.node.SetEnabled(enabled)
-	invalidateTree(n)
+	if n.turnEnabled(enabled) {
+		invalidateTree(n)
+	}
 }
 
 // Measure reports the widest page's request, wanting the whole tab

@@ -67,6 +67,9 @@ type Sheet struct {
 	body  Widget
 	close *Button
 	head  *Box
+	// headed is what head was made from.
+	headed sheetHead
+	foot   Widget
 
 	// width is a side sheet's widest; sheetWidth until SetWidth.
 	width int
@@ -80,6 +83,12 @@ type Sheet struct {
 	// OnClosed fires when a close finished sliding out, whatever
 	// caused it.
 	OnClosed func()
+}
+
+// sheetHead is what a sheet's header says.
+type sheetHead struct {
+	face               render.Font
+	title, description string
 }
 
 // NewSheet returns a closed sheet sliding body in from side over
@@ -105,9 +114,14 @@ func NewBottomSheet(content, sheet Widget) *Sheet { return NewSheet(content, she
 // close button at the panel's corner.
 func (s *Sheet) SetHeader(face render.Font, title, description string) {
 	face = requireFace("widget.Sheet.SetHeader", face)
+	headed := sheetHead{face, title, description}
 	if s.head != nil {
+		if headed == s.headed {
+			return
+		}
 		s.panel.Remove(s.head)
 	}
+	s.headed = headed
 	th := lengths()
 	s.head = NewBox(Column, th.Px(sheetHeadGap), 0)
 	align := render.AlignStart
@@ -139,15 +153,27 @@ func (s *Sheet) SetHeader(face render.Font, title, description string) {
 	s.InvalidateLayout()
 }
 
-// SetFooter puts w (the actions, typically) under the body.
+// SetFooter puts w (the actions, typically) under the body; nil removes it.
 func (s *Sheet) SetFooter(w Widget) {
-	s.panel.Append(w, false)
+	if w == s.foot {
+		return
+	}
+	if s.foot != nil {
+		s.panel.Remove(s.foot)
+	}
+	s.foot = w
+	if w != nil {
+		s.panel.Append(w, false)
+	}
 	s.InvalidateLayout()
 }
 
 // SetWidth sets a side sheet's widest, still at most three quarters of
 // the widget.
 func (s *Sheet) SetWidth(w int) {
+	if w == s.width {
+		return
+	}
 	s.width = w
 	s.InvalidateLayout()
 }
@@ -395,7 +421,11 @@ func (s *Sheet) showsChild(kid Widget) bool { return s.showing() || !sameWidget(
 func (s *Sheet) Content() Widget { return s.root }
 
 // SetContent changes the widget the sheet slides over.
-func (s *Sheet) SetContent(w Widget) { s.setRoot(w) }
+func (s *Sheet) SetContent(w Widget) {
+	if w != s.root {
+		s.setRoot(w)
+	}
+}
 
 // CursorName asks for no shape of its own: only part of it is clickable.
 func (*Sheet) CursorName() string { return "" }

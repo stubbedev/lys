@@ -311,6 +311,9 @@ func (c *ComboboxEntry) Options() []ComboboxOption[string] {
 // entry's placeholder, painted as text, and the list's first option. An
 // empty label takes it back.
 func (c *ComboboxEntry) SetEmpty(label string) {
+	if label == c.empty {
+		return
+	}
 	c.empty = label
 	c.entry.SetEmptyValue(label)
 }
@@ -318,6 +321,9 @@ func (c *ComboboxEntry) SetEmpty(label string) {
 // SetAction places w, a browse button, after the entry; nil removes the
 // action.
 func (c *ComboboxEntry) SetAction(w Widget) {
+	if w == c.action {
+		return
+	}
 	if c.action != nil {
 		c.row.Remove(c.action)
 	}

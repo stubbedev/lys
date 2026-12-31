@@ -363,6 +363,10 @@ func (t *TextArea) notifyChanged() {
 // selection and composing display. An app-driven replacement is not an
 // edit to back out of: the undo history starts fresh.
 func (t *TextArea) SetText(s string) {
+	if s == t.Text() {
+		t.hist.reset()
+		return
+	}
 	t.clearPreedit()
 	t.replace(pos{}, t.docEnd(), []rune(s))
 	t.cursor = pos{0, 0}
@@ -493,12 +497,15 @@ func (t *TextArea) restore(at pos, out, in []rune, c areaCaret) {
 // SetCursor places the cursor and anchor at a line/column, clearing any
 // selection. Columns beyond the line clamp.
 func (t *TextArea) SetCursor(line, col int) {
+	was := t.standing()
 	t.clearPreedit()
 	t.cursor = t.clamp(pos{line, col})
 	t.anchor = t.cursor
 	t.hasPref = false
 	t.followCaret()
-	t.Invalidate()
+	if t.standing() != was {
+		t.Invalidate()
+	}
 }
 
 // clamp keeps p inside the document.

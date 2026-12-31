@@ -152,7 +152,7 @@ func NewVideo(tf TextFace, stream *media.Stream) *Video {
 		v.hovered = on
 		v.syncControls()
 	})
-	v.SetStream(stream)
+	v.follow(stream)
 	return v
 }
 
@@ -163,6 +163,12 @@ func (v *Video) Stream() *media.Stream { return v.view.stream }
 
 // SetStream shows stream instead, playing it at once under autoplay.
 func (v *Video) SetStream(stream *media.Stream) {
+	if stream != v.view.stream {
+		v.follow(stream)
+	}
+}
+
+func (v *Video) follow(stream *media.Stream) {
 	if v.unsub != nil {
 		v.unsub()
 		v.unsub = nil

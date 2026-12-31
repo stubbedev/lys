@@ -158,6 +158,9 @@ func (g *ChoiceChips) SetChecked(i int, on bool) {
 
 // SetTrailing puts w after the chips, nil removes it.
 func (g *ChoiceChips) SetTrailing(w Widget) {
+	if w == g.trailing {
+		return
+	}
 	if g.trailing != nil {
 		g.flow.RemoveAt(len(g.chips))
 	}

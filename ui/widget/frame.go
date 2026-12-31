@@ -38,12 +38,13 @@ func NewFrame(face render.Font, label string, child Widget) *Frame {
 	face = requireFace("widget.NewFrame", face)
 	th := lengths()
 	f := &Frame{column: NewBox(Column, th.Px(frameGap), 0), inner: NewBox(Column, 0, th.Px(framePad))}
-	f.label = NewLabel(TextFace{Font: face, Px: th.PxF(frameTextPx)}, label, 0)
+	f.label = NewLabel(TextFace{Font: face, Px: th.PxF(frameTextPx)}, "", 0)
 	f.label.AddClass(css.Heading)
 	f.border = &frameBorder{}
 	f.border.SetElement("border")
 	f.border.initComposite(f.border, f.inner)
 	f.border.surface, f.border.surfaceRadius, f.border.surfaceRing = surfaceNone, th.Px(frameRadius), th.Px(frameRing)
+	f.column.Append(f.border, true)
 	f.SetChild(child)
 	f.SetLabel(label)
 	f.initComposite(f, f.column)
@@ -57,6 +58,9 @@ func (f *Frame) Label() string { return f.label.Text() }
 
 // SetLabel retitles the frame; "" drops the label row.
 func (f *Frame) SetLabel(s string) {
+	if s == f.label.Text() {
+		return
+	}
 	f.label.SetText(s)
 	f.column.Clear()
 	if s != "" {
@@ -68,6 +72,9 @@ func (f *Frame) SetLabel(s string) {
 
 // SetChild replaces the framed widget.
 func (f *Frame) SetChild(w Widget) {
+	if w == slotted(f.inner) {
+		return
+	}
 	f.inner.Clear()
 	f.inner.Append(w, true)
 	f.InvalidateLayout()
@@ -96,7 +103,11 @@ func (a *AspectFrame) Ratio() float64 { return a.ratio }
 
 // SetRatio changes the ratio.
 func (a *AspectFrame) SetRatio(r float64) {
-	a.ratio = max(r, 0)
+	r = max(r, 0)
+	if r == a.ratio {
+		return
+	}
+	a.ratio = r
 	a.InvalidateLayout()
 }
 

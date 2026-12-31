@@ -88,6 +88,9 @@ func (v *TerminalView) Write(p []byte) (int, error) { return v.grid.feed(p) }
 // SetPalette sets the first 16 colors; without it they follow the
 // theme's lightness.
 func (v *TerminalView) SetPalette(p vt.Palette) {
+	if v.grid.palette != nil && p == *v.grid.palette {
+		return
+	}
 	v.grid.palette = &p
 	v.grid.Invalidate()
 }

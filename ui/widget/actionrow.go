@@ -166,6 +166,9 @@ func (r *ActionRow) endChildIndex(w Widget) int {
 // SetSelected paints the row's :selected state - the list selection
 // contract, driven by whatever owns the selection.
 func (r *ActionRow) SetSelected(on bool) {
+	if on == r.selected {
+		return
+	}
 	r.selected = on
 	r.SetState(StateSelected, on)
 	r.Invalidate()
@@ -177,6 +180,9 @@ func (r *ActionRow) Selected() bool { return r.selected }
 // SetPressed paints the row's :checked press feedback (the router's
 // press/release cycle calls it on activatable rows).
 func (r *ActionRow) SetPressed(on bool) {
+	if on == r.pressed {
+		return
+	}
 	r.pressed = on
 	r.SetState(StateChecked, on)
 	r.Invalidate()
@@ -221,6 +227,12 @@ func (r *ActionRow) chevronKind() SymbolKind {
 // slide-down revealer under the line, initially collapsed, and the row
 // reports itself a disclosure trigger to assistive technology.
 func (r *ActionRow) SetDisclosure(w Widget) {
+	if r.reveal != nil {
+		if r.reveal.child == w {
+			return
+		}
+		r.column.Remove(r.reveal)
+	}
 	r.reveal = NewRevealer(w)
 	r.reveal.SetTransition(RevealSlideDown)
 	r.reveal.SetDuration(180 * time.Millisecond)

@@ -127,11 +127,13 @@ func (v *viewModel[T]) addFilter(keep func(T) bool) *ViewFilter[T] {
 	return f
 }
 
-// setFilterStatus turns a filter on or off in place.
-func (v *viewModel[T]) setFilterStatus(f *ViewFilter[T], on bool) {
-	if f != nil {
-		f.on = on
+// setFilterStatus turns a filter on or off in place, reporting a change.
+func (v *viewModel[T]) setFilterStatus(f *ViewFilter[T], on bool) bool {
+	if f == nil || f.on == on {
+		return false
 	}
+	f.on = on
+	return true
 }
 
 // popFilter drops the most recently added filter.
@@ -469,6 +471,9 @@ func (l *TypedList[T]) Row(i int) T { return l.core.vm.at(i) }
 
 // SetModel replaces the data source, keeping the sort and the filters.
 func (l *TypedList[T]) SetModel(m ColumnModel[T]) {
+	if same(m, l.core.vm.src) {
+		return
+	}
 	l.core.vm.setModel(m)
 	l.core.recompute()
 }
@@ -503,8 +508,9 @@ func (l *TypedList[T]) AddFilter(keep func(T) bool) *ViewFilter[T] {
 // SetFilterStatus turns a filter AddFilter returned on or off without
 // dropping it.
 func (l *TypedList[T]) SetFilterStatus(f *ViewFilter[T], on bool) {
-	l.core.vm.setFilterStatus(f, on)
-	l.core.recompute()
+	if l.core.vm.setFilterStatus(f, on) {
+		l.core.recompute()
+	}
 }
 
 // PopFilter drops the most recently added filter.

@@ -337,7 +337,9 @@ func (d *dragDeck) showGhosts(event Event, when EventWhen) {
 		clearDropped(old, ghosts)
 		d.site.Invalidate()
 	}
-	d.site.rearrangeGhosts()
+	if !slices.Equal(old, ghosts) {
+		d.site.rearrangeGhosts()
+	}
 }
 
 func clearDropped(old, kept []eventGhost) {

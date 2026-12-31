@@ -65,12 +65,7 @@ func (b *Badge) Text() string { return b.label.Text() }
 
 // SetVariant switches the badge's look.
 func (b *Badge) SetVariant(v BadgeVariant) {
-	if old := badgeClasses[b.variant]; old != "" {
-		b.RemoveClass(old)
-	}
-	if c := badgeClasses[v]; c != "" {
-		b.AddClass(c)
-	}
+	b.SetOneClass(badgeClasses[:], badgeClasses[v])
 	b.variant = v
 }
 
@@ -80,6 +75,9 @@ func (b *Badge) Variant() BadgeVariant { return b.variant }
 // SetIcon puts w (an icon, typically 12px) before the text; nil
 // removes it.
 func (b *Badge) SetIcon(w Widget) {
+	if w == b.icon {
+		return
+	}
 	if b.icon != nil {
 		b.row.Remove(b.icon)
 	}

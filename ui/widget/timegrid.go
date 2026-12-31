@@ -77,6 +77,8 @@ type TimeGrid struct {
 	// hour is an hour's height at scale 1.
 	hour float64
 
+	// asked is what events were loaded for.
+	asked  timeGridAsk
 	events []Event
 	lane   []laneEvent
 	rows   pageRows
@@ -111,6 +113,15 @@ type TimeGrid struct {
 	OnDays func(first Date)
 	// OnZoom hears an hour's new height.
 	OnZoom func(hour float64)
+}
+
+// timeGridAsk is what a TimeGrid shows events of, and how.
+type timeGridAsk struct {
+	days   dateSpan
+	stride int
+	around bool
+	said   uint64
+	today  Date
 }
 
 // laneEvent is an event of the lane of whole days: the days shown it
@@ -189,6 +200,9 @@ func (g *TimeGrid) SetStride(days int) {
 // SetSecondZone adds a column of the hours of another zone, or takes it
 // away for nil.
 func (g *TimeGrid) SetSecondZone(zone *time.Location) {
+	if zone == g.second {
+		return
+	}
 	g.second = zone
 	g.settleGutter()
 	g.InvalidateLayout()
@@ -198,7 +212,11 @@ func (g *TimeGrid) SetSecondZone(zone *time.Location) {
 // midnight, and the days of the weekend with them; from 0 to the end of the
 // day tints the weekend alone.
 func (g *TimeGrid) SetWorkHours(from, to int) {
-	g.work = clockSpan{from: min(max(0, from), dayMinutes), to: min(max(from, to), dayMinutes)}
+	work := clockSpan{from: min(max(0, from), dayMinutes), to: min(max(from, to), dayMinutes)}
+	if work == g.work {
+		return
+	}
+	g.work = work
 	g.body.Invalidate()
 }
 
@@ -285,11 +303,18 @@ func (g *TimeGrid) settleFold() {
 	g.fold.SetVisible(*g.rows.of(0) > timeGridLane)
 }
 
-// reload implements deckHost.
+// reload implements deckHost: only the pieces of events that changed show
+// again where none comes, goes or moves.
 func (g *TimeGrid) reload() {
 	g.stopDrag()
 	days := g.loadedDays()
-	g.events = g.load(days.first, days.last)
+	events := g.load(days.first, days.last)
+	ask := timeGridAsk{g.span(), g.stride, g.swipe.around, g.said, g.shownDay()}
+	again := ask == g.asked
+	if again && slices.EqualFunc(events, g.events, Event.same) {
+		return
+	}
+	g.asked, g.events = ask, events
 	g.keepSelected()
 	stale := g.views
 	g.views = make(map[eventPiece]*eventView, len(stale))
@@ -304,9 +329,7 @@ func (g *TimeGrid) reload() {
 		g.views[key] = v
 		return v
 	}
-	for _, m := range g.more {
-		clearParents(m)
-	}
+	lane, placed, rows, more := slices.Clone(g.lane), slices.Clone(g.body.placed), g.rows, g.more
 	g.lane, g.more, g.body.placed = g.lane[:0], nil, g.body.placed[:0]
 	for _, page := range g.swipe.pages() {
 		g.loadLane(page, view)
@@ -317,6 +340,10 @@ func (g *TimeGrid) reload() {
 			g.hovered = nil
 		}
 		clearParents(v)
+	}
+	g.more = keepMores(more, g.more)
+	if again && g.rows == rows && slices.Equal(lane, g.lane) && slices.Equal(placed, g.body.placed) && slices.Equal(more, g.more) {
+		return
 	}
 	g.settleGutter()
 	g.settleFold()

@@ -44,6 +44,7 @@ type nodeProps interface {
 	SetOnHoverWithin(fn func(on bool))
 	SetOnPointer(fn func(e widget.PointerEvent) bool)
 	SetOnScroll(fn func(e widget.ScrollEvent) bool)
+	SetOneClass(set []string, name string)
 	SetSharedElement(tag string)
 	SetSizeRequest(w int, h int)
 	SetState(flags widget.StateFlags, on bool)
@@ -279,6 +280,12 @@ func (b *base[W, B]) OnPointer(arg func(e widget.PointerEvent) bool) B {
 // OnScroll calls SetOnScroll on the widget.
 func (b *base[W, B]) OnScroll(arg func(e widget.ScrollEvent) bool) B {
 	b.do(func(s *Scope, w W) { w.SetOnScroll(arg) })
+	return b.self
+}
+
+// OneClass calls SetOneClass on the widget.
+func (b *base[W, B]) OneClass(set []string, name string) B {
+	b.do(func(s *Scope, w W) { w.SetOneClass(set, name) })
 	return b.self
 }
 
@@ -1569,6 +1576,12 @@ func (b *BoxBuilder) Axis(a widget.Axis) *BoxBuilder {
 // WatchAxis re-applies SetAxis with get's value after every update.
 func (b *BoxBuilder) WatchAxis(get func() widget.Axis) *BoxBuilder {
 	b.watch(func(w *widget.Box) { w.SetAxis(get()) })
+	return b
+}
+
+// Children calls (*widget.Box).SetChildren.
+func (b *BoxBuilder) Children(ws ...Node) *BoxBuilder {
+	b.do(func(s *Scope, w *widget.Box) { w.SetChildren(buildAll(s, ws)...) })
 	return b
 }
 
@@ -3771,6 +3784,12 @@ func (b *DeferredBuilder) Axis(a widget.Axis) *DeferredBuilder {
 // WatchAxis re-applies SetAxis with get's value after every update.
 func (b *DeferredBuilder) WatchAxis(get func() widget.Axis) *DeferredBuilder {
 	b.watch(func(w *widget.Deferred) { w.SetAxis(get()) })
+	return b
+}
+
+// Children calls (*widget.Deferred).SetChildren.
+func (b *DeferredBuilder) Children(ws ...Node) *DeferredBuilder {
+	b.do(func(s *Scope, w *widget.Deferred) { w.SetChildren(buildAll(s, ws)...) })
 	return b
 }
 

@@ -118,8 +118,9 @@ func (f *Fixed) AppendChildren(buf []Widget) []Widget {
 // SetEnabled turns the fixed's subtree on or off through the per-query
 // enable walk, like Box.
 func (f *Fixed) SetEnabled(enabled bool) {
-	f.node.SetEnabled(enabled)
-	invalidateTree(f)
+	if f.turnEnabled(enabled) {
+		invalidateTree(f)
+	}
 }
 
 // Measure measures every child at its natural size and reports the

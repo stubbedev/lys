@@ -24,6 +24,9 @@ const (
 	// agendaAhead is how many views of rows are kept listed past either
 	// end of the one shown.
 	agendaAhead = 2
+	// agendaKept is the most rows a change of the events is asked for with
+	// all of; of more, only those around the view stay listed.
+	agendaKept = 512
 )
 
 // agendaEnd is an end of the days an AgendaList has asked for.
@@ -62,6 +65,8 @@ type AgendaList struct {
 	heads []int
 	// stuck is the name of the day at the top of the view.
 	stuck *agendaDay
+	// written is how the rows on show are written.
+	written agendaWriting
 	// showing is a day to scroll to once there is a view, zero for none.
 	showing Date
 
@@ -75,6 +80,17 @@ type agendaItem struct {
 	day   Date
 	event Event
 	head  bool
+}
+
+// names reports that i and o are one row, whatever it says.
+func (i agendaItem) names(o agendaItem) bool {
+	return i.day == o.day && i.head == o.head && i.event.ID == o.event.ID
+}
+
+// agendaWriting is what the text of the rows depends on beside their events.
+type agendaWriting struct {
+	said  uint64
+	today Date
 }
 
 // NewAgendaList returns a list of events set in tf, the first day with any
@@ -112,35 +128,146 @@ func (a *AgendaList) Row(i int) Widget {
 	return newEventView(&a.eventDeck, item.event, eventRow)
 }
 
-// reload implements deckHost: it asks for the days in view again, and
-// those around them.
+// reload implements deckHost: it asks for the days listed again, or, of many,
+// for those around the view, and only the rows that changed show again.
 func (a *AgendaList) reload() {
 	top, into := a.top()
-	around := dateSpan{a.showing, a.showing}
-	if !top.IsZero() {
-		around = a.shownDays()
+	writing := agendaWriting{a.said, a.shownDay()}
+	again := writing == a.written
+	a.written = writing
+	if !again || len(a.items) > agendaKept {
+		around := dateSpan{a.showing, a.showing}
+		if !top.IsZero() {
+			around = a.shownDays()
+		}
+		a.reach(around)
 	}
-	a.hovered = nil
-	a.ask(around)
+	items := a.listed()
 	a.keepSelected()
+	if !again {
+		a.hovered = nil
+		a.items = items
+		a.markHeads()
+		a.list.Refresh()
+	} else if !a.follow(items) {
+		return
+	}
 	if !top.IsZero() && len(a.items) > 0 {
 		a.list.place(a.headFrom(top), -into)
 	}
 	a.stuck.write(a.stuck.day)
 	a.stick()
 	a.rearrange()
-	a.Invalidate()
 }
 
 // ask lists the events of the days around and of agendaAsk to each side,
 // and no others.
 func (a *AgendaList) ask(around dateSpan) {
-	a.asked = dateSpan{inCalendar(around.first.AddDays(-agendaAsk)), inCalendar(around.last.AddDays(agendaAsk))}
-	a.barren = [2]int{}
-	a.events = a.load(a.asked.first, a.asked.last)
-	a.items = a.itemsOf(a.asked, a.events)
+	a.reach(around)
+	a.items = a.listed()
 	a.markHeads()
 	a.list.Refresh()
+}
+
+// reach has the days listed be those around and agendaAsk to each side.
+func (a *AgendaList) reach(around dateSpan) {
+	a.asked = dateSpan{inCalendar(around.first.AddDays(-agendaAsk)), inCalendar(around.last.AddDays(agendaAsk))}
+	a.barren = [2]int{}
+}
+
+// listed loads the events of the days asked for, and is their rows.
+func (a *AgendaList) listed() []agendaItem {
+	a.events = a.load(a.asked.first, a.asked.last)
+	return a.itemsOf(a.asked, a.events)
+}
+
+// follow has the rows be items, the list told of those that came and went and
+// what stayed showing its event as it is now. It reports whether anything
+// changed.
+func (a *AgendaList) follow(items []agendaItem) bool {
+	edits := agendaEdits(a.items, items)
+	if len(edits) == 0 && slices.EqualFunc(a.items, items, func(x, y agendaItem) bool { return x.event.same(y.event) }) {
+		return false
+	}
+	for _, e := range slices.Backward(edits) {
+		if e.gone > 0 {
+			a.items = slices.Delete(a.items, e.at, e.at+e.gone)
+			a.markHeads()
+			a.list.RowsRemoved(e.at, e.gone)
+		}
+		if come := items[e.from:e.to]; len(come) > 0 {
+			a.items = slices.Insert(a.items, e.at, come...)
+			a.markHeads()
+			a.list.RowsInserted(e.at, len(come))
+		}
+	}
+	a.items = items
+	for _, r := range a.list.realized() {
+		a.write(r.row, items[r.idx])
+	}
+	for i, r := range a.list.parked {
+		a.write(r.row, items[i])
+	}
+	if a.hovered != nil && !slices.Contains(a.pieces(), a.hovered) {
+		a.hovered = nil
+	}
+	return true
+}
+
+// write has a row's widget show item.
+func (a *AgendaList) write(row Widget, item agendaItem) {
+	switch v := row.(type) {
+	case *agendaDay:
+		v.write(item.day)
+	case *eventView:
+		v.show(item.event, eventRow)
+	}
+}
+
+// agendaEdit is a run of gone rows from at on and those that come in their
+// place, from up to to of the new ones.
+type agendaEdit struct{ at, gone, from, to int }
+
+// agendaEdits make now of was, both in the order of their days.
+func agendaEdits(was, now []agendaItem) []agendaEdit {
+	var edits []agendaEdit
+	for i, j := 0, 0; i < len(was) || j < len(now); {
+		day := calendarLast
+		if i < len(was) {
+			day = was[i].day
+		}
+		if j < len(now) {
+			day = minDate(day, now[j].day)
+		}
+		old, new := agendaRowsOn(was[i:], day), agendaRowsOn(now[j:], day)
+		e := agendaEdit{i, len(old), j, j + len(new)}
+		for e.gone > 0 && e.from < e.to && was[e.at].names(now[e.from]) {
+			e.at, e.gone, e.from = e.at+1, e.gone-1, e.from+1
+		}
+		for e.gone > 0 && e.from < e.to && was[e.at+e.gone-1].names(now[e.to-1]) {
+			e.gone, e.to = e.gone-1, e.to-1
+		}
+		i, j = i+len(old), j+len(new)
+		if e.gone == 0 && e.from == e.to {
+			continue
+		}
+		if n := len(edits); n > 0 && edits[n-1].at+edits[n-1].gone == e.at && edits[n-1].to == e.from {
+			edits[n-1].gone += e.gone
+			edits[n-1].to = e.to
+			continue
+		}
+		edits = append(edits, e)
+	}
+	return edits
+}
+
+// agendaRowsOn are the first of items, those of day.
+func agendaRowsOn(items []agendaItem, day Date) []agendaItem {
+	n := slices.IndexFunc(items, func(item agendaItem) bool { return item.day != day })
+	if n < 0 {
+		return items
+	}
+	return items[:n]
 }
 
 // itemsOf are the rows of the days of span, whose events are events.
@@ -659,6 +786,8 @@ func (d *agendaDay) show(day Date) {
 // write spells the name of day out.
 func (d *agendaDay) write(day Date) {
 	a := d.agenda
+	was := [...]string{d.name, d.date}
+	empty := d.empty
 	d.day, d.date, d.empty = day, a.names.FormatDate(day), a.isEmpty(day)
 	switch daysBetween(a.shownDay(), day) {
 	case 0:
@@ -670,7 +799,10 @@ func (d *agendaDay) write(day Date) {
 	default:
 		d.name = a.names.LongWeekdayName(day.Weekday())
 	}
-	d.Invalidate()
+	if d.empty != empty || was != [...]string{d.name, d.date} {
+		MarkA11yChanged()
+		d.Invalidate()
+	}
 }
 
 // Measure implements Widget.

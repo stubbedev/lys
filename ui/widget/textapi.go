@@ -34,11 +34,14 @@ func (e *Entry) SetCaret(offset int) { e.Select(offset, offset) }
 
 // Select implements TextSelector.
 func (e *Entry) Select(start, end int) {
+	was := [...]int{e.anchor, e.cursor, e.scrollX}
 	e.clearPreedit()
 	snap := func(o int) int { return text.SnapCluster(e.runes, min(max(o, 0), len(e.runes))) }
 	e.anchor, e.cursor = snap(start), snap(end)
 	e.panToCaret()
-	e.Invalidate()
+	if was != [...]int{e.anchor, e.cursor, e.scrollX} {
+		e.Invalidate()
+	}
 }
 
 // CharExtents implements TextGeometry.
@@ -93,8 +96,20 @@ func (e *Entry) displayOffset(o int) int {
 // SetCaret implements TextSelector.
 func (t *TextArea) SetCaret(offset int) { t.Select(offset, offset) }
 
+// caretStanding is where a text area's caret and selection show.
+type caretStanding struct {
+	cursor, anchor pos
+	pan            int
+	composing      bool
+}
+
+func (t *TextArea) standing() caretStanding {
+	return caretStanding{t.cursor, t.anchor, t.linePan(t.cursor.line), t.composing()}
+}
+
 // Select implements TextSelector.
 func (t *TextArea) Select(start, end int) {
+	was := t.standing()
 	t.clearPreedit()
 	snap := func(o int) pos {
 		p := t.posOf(o)
@@ -103,7 +118,9 @@ func (t *TextArea) Select(start, end int) {
 	t.anchor, t.cursor = snap(start), snap(end)
 	t.hasPref = false
 	t.followCaret()
-	t.Invalidate()
+	if t.standing() != was {
+		t.Invalidate()
+	}
 }
 
 // CharExtents implements TextGeometry. A line's newline reports a

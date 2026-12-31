@@ -189,6 +189,9 @@ func (l *RichLabel) SetRuns(runs []MarkupRun) {
 	if runs == nil {
 		runs = []MarkupRun{}
 	}
+	if l.given != nil && slices.Equal(runs, l.given) {
+		return
+	}
 	l.markup, l.given = "", runs
 	l.retext()
 	l.InvalidateLayout()
@@ -1115,6 +1118,9 @@ func (l *RichLabel) selection() (start, end int, on bool) {
 // SetSelection highlights the rune range [start, end) of Text(),
 // clamped; an empty range paints nothing.
 func (l *RichLabel) SetSelection(start, end int) {
+	if l.selOn && start == l.selStart && end == l.selEnd {
+		return
+	}
 	l.selStart, l.selEnd, l.selOn = start, end, true
 	l.Invalidate()
 }

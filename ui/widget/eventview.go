@@ -72,6 +72,8 @@ type eventView struct {
 	form  eventForm
 	// when is the time it says, no longer event.When while it is dragged.
 	when EventWhen
+	// said is the writing (eventDeck.said) its text is in.
+	said uint64
 	// before and after are whether the event goes on past this piece.
 	before, after bool
 	past          bool
@@ -108,23 +110,32 @@ func newEventView(deck *eventDeck, e Event, form eventForm) *eventView {
 
 // show makes the view show e, in form.
 func (v *eventView) show(e Event, form eventForm) {
-	v.event, v.form, v.when = e, form, e.When
-	v.past = v.deck.isPast(e)
-	v.fit = eventFit{}
+	same := form == v.form && v.said == v.deck.said && v.event.same(e) && sameTime(v.when, e.When)
+	v.event, v.form, v.when, v.said = e, form, e.When, v.deck.said
+	v.agePast()
 	v.SetClass("tentative", e.State == EventTentative)
 	v.SetClass("declined", e.State == EventDeclined)
 	v.SetClass("busy", e.State == EventBusy)
 	v.SetClass("done", e.Todo == TodoDone)
-	v.SetClass("past", v.past)
 	v.SetState(StateSelected, v.deck.isSelected(e.ID))
-	v.Invalidate()
+	if same {
+		return
+	}
+	v.fit = eventFit{}
+	MarkA11yChanged()
+	v.InvalidateLayout()
 }
 
 // goesOn tells the view it is the event's piece of days, whether the event
 // goes on around them.
 func (v *eventView) goesOn(days dateSpan, zone *time.Location) {
 	all := eventDays(v.event.When, zone)
-	v.before, v.after = all.first.Before(days.first), days.last.Before(all.last)
+	before, after := all.first.Before(days.first), days.last.Before(all.last)
+	if before == v.before && after == v.after {
+		return
+	}
+	v.before, v.after, v.fit = before, after, eventFit{}
+	v.Invalidate()
 }
 
 // say makes the view say when for its time: a drag shows where it would

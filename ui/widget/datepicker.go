@@ -98,9 +98,12 @@ func NewDatePicker(face render.Font, placeholder string) *DatePicker {
 
 func (p *DatePicker) elementName() (Widget, string) { return p, "datepicker" }
 
-// SetMode switches between picking a date and a range; the picks
-// clear.
+// SetMode switches between picking a date and a range; another mode
+// clears the picks.
 func (p *DatePicker) SetMode(m CalendarMode) {
+	if m == p.mode {
+		return
+	}
 	p.mode = m
 	p.date, p.from, p.to = Date{}, Date{}, Date{}
 	p.sync()

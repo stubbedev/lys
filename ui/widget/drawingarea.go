@@ -26,6 +26,9 @@ func NewDrawingArea(w, h int) *DrawingArea {
 
 // SetContentSize changes the requested size.
 func (d *DrawingArea) SetContentSize(w, h int) {
+	if w == d.w && h == d.h {
+		return
+	}
 	d.w, d.h = w, h
 	d.InvalidateLayout()
 }

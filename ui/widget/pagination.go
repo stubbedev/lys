@@ -61,6 +61,9 @@ func (p *Pagination) SetCount(count, page int) {
 	if count < 1 || page < 1 || page > count {
 		panic(fmt.Sprintf("widget: Pagination.SetCount(%d, %d): want count >= 1 and page in 1..count", count, page))
 	}
+	if count == p.count && page == p.page {
+		return
+	}
 	p.count, p.page = count, page
 	p.rebuild()
 }
@@ -77,7 +80,11 @@ func (p *Pagination) Page() int { return p.page }
 // SetSiblings sets how many links show on each side of the current
 // page, at least 0.
 func (p *Pagination) SetSiblings(n int) {
-	p.siblings = max(0, n)
+	n = max(0, n)
+	if n == p.siblings {
+		return
+	}
+	p.siblings = n
 	p.rebuild()
 }
 

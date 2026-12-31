@@ -124,12 +124,18 @@ func (m *Morph) Reveal() float64 { return m.reveal }
 // SetOrigin sets the point the motion grows from, as fractions of the
 // bounds: a popover below its anchor grows from (0.5, 0).
 func (m *Morph) SetOrigin(fx, fy float64) {
+	if fx == m.originX && fy == m.originY {
+		return
+	}
 	m.originX, m.originY = fx, fy
 	m.Invalidate()
 }
 
 // SetRadius rounds the unrolling clip's corners, the surface's own.
 func (m *Morph) SetRadius(r int) {
+	if r == m.radius {
+		return
+	}
 	m.radius = r
 	m.Invalidate()
 }
@@ -177,6 +183,9 @@ func (m *Morph) MoveInset(inset int, r render.Rect) bool {
 // Scroll inside it may then move its pixels on a step instead of
 // repainting its view, as it does in a window.
 func (m *Morph) SetPlateOpaque(opaque bool) {
+	if opaque == m.plateOpaque {
+		return
+	}
 	m.plateOpaque = opaque
 	m.Invalidate()
 }

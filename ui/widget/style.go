@@ -1331,6 +1331,17 @@ func (n *node) RemoveClass(names ...string) {
 // ShownClass is on what shows only while the pointer is near it, as it does.
 const ShownClass = "shown"
 
+// SetOneClass has the widget carry name and no other of set, the classes one
+// property of it may have; "" leaves it with none of them.
+func (n *node) SetOneClass(set []string, name string) {
+	for _, other := range set {
+		if other != name {
+			n.RemoveClass(other)
+		}
+	}
+	n.AddClass(name)
+}
+
 // SetClass adds the class name when on and removes it otherwise.
 func (n *node) SetClass(name string, on bool) {
 	if on {

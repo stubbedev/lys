@@ -363,6 +363,9 @@ func (w *Window) Unmaximize() {
 // xdg_toplevel title is a hint surfaces show in their own chrome
 // (taskbars, alt-tab) - CSD apps paint HeaderBar themselves.
 func (w *Window) SetTitle(title string) {
+	if title == w.title {
+		return
+	}
 	w.title = title
 	if w.Toplevel == nil {
 		return

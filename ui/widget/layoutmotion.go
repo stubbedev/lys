@@ -34,6 +34,9 @@ const layoutMotionPrecision = 0.1
 // position and clipped to its size, so text never stretches. A widget
 // inserted into an already shown parent grows in from no height.
 func (n *node) SetLayoutMotion(m LayoutMotion) {
+	if m == n.layoutMotionValue() {
+		return
+	}
 	n.setLayoutMotionValue(m)
 	if b, ok := n.parent.(interface{ dropSpan() }); ok {
 		b.dropSpan()

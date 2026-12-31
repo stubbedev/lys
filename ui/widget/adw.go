@@ -3,6 +3,7 @@ package widget
 import (
 	"hash/fnv"
 	"image"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -169,18 +170,28 @@ func NewButtonContent(tf TextFace, iconName, label string) *ButtonContent {
 	c.row = NewBox(Row, atScale(6), 0)
 	c.initComposite(c, c.row)
 	c.label = NewLabel(TextFace{Font: face, Px: sizePx}, label, 0)
-	c.SetIconName(iconName)
+	c.nameIcon(iconName)
 	return c
 }
 
 // SetLabel replaces the label text.
 func (c *ButtonContent) SetLabel(s string) {
+	if s == c.label.Text() {
+		return
+	}
 	c.label.SetText(s)
 	c.rebuild()
 }
 
 // SetIconName replaces the icon; empty drops it.
 func (c *ButtonContent) SetIconName(name string) {
+	if c.icon == nil && name == "" || c.icon != nil && c.icon.name == name {
+		return
+	}
+	c.nameIcon(name)
+}
+
+func (c *ButtonContent) nameIcon(name string) {
 	c.icon = nil
 	if name != "" {
 		c.icon = NewThemeIcon(name, int(c.size))
@@ -275,6 +286,9 @@ func (p *StatusPage) Measure(axis Axis, forSize int) Sizes {
 // SetIcon shows w (an icon, typically 24px) centered on the muted
 // tile above the title; nil drops the tile.
 func (p *StatusPage) SetIcon(w Widget) {
+	if w == p.icon {
+		return
+	}
 	p.media.Clear()
 	switch {
 	case w != nil && p.icon == nil:
@@ -294,6 +308,9 @@ func (p *StatusPage) SetIcon(w Widget) {
 // SetChild adds w (a call-to-action button, typically) to the content
 // area under the description; successive children stack.
 func (p *StatusPage) SetChild(w Widget) {
+	if slices.Contains(p.content.Children(), w) {
+		return
+	}
 	if len(p.content.Children()) == 0 {
 		n := len(p.column.Children())
 		p.column.InsertAligned(n-1, p.content, false, AlignCenter)
@@ -366,7 +383,8 @@ type Avatar struct {
 	face render.Font
 	size int
 	name string
-	img  image.Image
+	// given is the image as it was handed over, img as it is drawn.
+	given, img image.Image
 	// hue is the colour of whom it is of, 0 for that of the stylesheet.
 	hue render.Color
 }
@@ -388,12 +406,18 @@ func (a *Avatar) elementName() (Widget, string) { return a, "avatar" }
 // SetImage shows img instead of the initials; nil returns to them. The
 // image is handed over read-only, as to NewImage.
 func (a *Avatar) SetImage(img image.Image) {
-	a.img = heldImage(img)
+	if sameImage(a.given, img) {
+		return
+	}
+	a.given, a.img = img, heldImage(img)
 	a.Invalidate()
 }
 
 // SetName changes the name and so the initials.
 func (a *Avatar) SetName(name string) {
+	if name == a.name {
+		return
+	}
 	a.name = name
 	a.Invalidate()
 }
@@ -403,7 +427,11 @@ func (a *Avatar) SetName(name string) {
 func (a *Avatar) SetOwner(owner string) {
 	sum := fnv.New32a()
 	_, _ = sum.Write([]byte(owner))
-	a.hue = ownerHues[sum.Sum32()%uint32(len(ownerHues))]
+	hue := ownerHues[sum.Sum32()%uint32(len(ownerHues))]
+	if hue == a.hue {
+		return
+	}
+	a.hue = hue
 	a.Invalidate()
 }
 

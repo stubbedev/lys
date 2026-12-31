@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"maps"
 	"math"
 	"strconv"
 	"strings"
@@ -73,6 +74,9 @@ func (t *TextArea) AutoIndent() bool { return t.autoIndent }
 // SetHighlighter styles the text with h through scheme; a nil h paints
 // it plain.
 func (t *TextArea) SetHighlighter(h Highlighter, scheme TextScheme) {
+	if same(h, t.highlighter) && maps.Equal(scheme, t.scheme) {
+		return
+	}
 	t.highlighter, t.scheme = h, scheme
 	for i := range t.perLine {
 		t.perLine[i].hl = hlLine{}
@@ -84,6 +88,9 @@ func (t *TextArea) SetHighlighter(h Highlighter, scheme TextScheme) {
 // SetScheme replaces the scheme, keeping the highlighter (a palette
 // change).
 func (t *TextArea) SetScheme(scheme TextScheme) {
+	if maps.Equal(scheme, t.scheme) {
+		return
+	}
 	t.scheme = scheme
 	t.Invalidate()
 }
@@ -573,6 +580,9 @@ func (c *CodeLines) SetText(text *CodeText) {
 	if text == nil {
 		text = NewCodeText("", nil)
 	}
+	if text == c.lines.text {
+		return
+	}
 	c.lines.show(text)
 	c.pan = sidePan{}
 	c.InvalidateLayout()
@@ -583,6 +593,9 @@ func (c *CodeLines) Text() *CodeText { return c.lines.text }
 
 // SetScheme colors the highlighter's spans through scheme.
 func (c *CodeLines) SetScheme(scheme TextScheme) {
+	if maps.Equal(scheme, c.scheme) {
+		return
+	}
 	c.scheme = scheme
 	c.Invalidate()
 }
@@ -877,7 +890,11 @@ func (c *CodeLines) TakesClickAt(Point) bool { return c.selCtl != nil }
 // clamped; an empty range paints nothing.
 func (c *CodeLines) SetSelection(start, end int) {
 	n := c.runeLen()
-	c.selStart, c.selEnd = max(0, min(start, n)), max(0, min(end, n))
+	start, end = max(0, min(start, n)), max(0, min(end, n))
+	if c.selOn && start == c.selStart && end == c.selEnd {
+		return
+	}
+	c.selStart, c.selEnd = start, end
 	c.selOn = true
 	c.Invalidate()
 }

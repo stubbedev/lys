@@ -71,6 +71,9 @@ type blockDrag struct {
 // beside them, which stand in the editor's padding where it has room, with
 // Escape, and by the menu of the blocks picked.
 func (e *BlockEditor) SetHandles(on bool) {
+	if on == e.handles.on {
+		return
+	}
 	e.handles.on = on
 	e.leaveBlock()
 	e.besideCell(Point{X: -1, Y: -1})

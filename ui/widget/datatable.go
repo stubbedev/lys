@@ -132,7 +132,11 @@ func (t *DataTable[T]) View() *ColumnView[T] { return t.view }
 
 // SetPageSize shows n rows a page, at least one.
 func (t *DataTable[T]) SetPageSize(n int) {
-	t.pageSize = max(1, n)
+	n = max(1, n)
+	if n == t.pageSize {
+		return
+	}
+	t.pageSize = n
 	t.showPage(1)
 }
 
@@ -168,6 +172,9 @@ func (t *DataTable[T]) SortBy(i int, order SortOrder) {
 // SetColumnVisible shows or hides data column i (in the order the
 // table was given them).
 func (t *DataTable[T]) SetColumnVisible(i int, on bool) {
+	if on != t.hidden[i] {
+		return
+	}
 	t.hidden[i] = !on
 	t.view.SetColumns(t.visibleColumns())
 }

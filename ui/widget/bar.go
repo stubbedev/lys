@@ -24,7 +24,7 @@ func (e BarEdge) Vertical() bool { return e == BarLeft || e == BarRight }
 
 // class is the edge's style class on the bar.
 func (e BarEdge) class() string {
-	return [...]string{"top", "bottom", "left", "right"}[e]
+	return barEdges[e]
 }
 
 // slideIn is the slide that brings a bar on the edge in from it.
@@ -38,8 +38,8 @@ func (e BarEdge) PopoverSide() PopoverSide {
 	return [...]PopoverSide{PopoverBelow, PopoverAbove, PopoverRight, PopoverLeft}[e]
 }
 
-// barEdges are every edge class, for swapping one for another.
-var barEdges = []string{"top", "bottom", "left", "right"}
+// barEdges are the edges' classes.
+var barEdges = [...]string{BarTop: "top", BarBottom: "bottom", BarLeft: "left", BarRight: "right"}
 
 // Bar is an edge panel: start, center and end zones along its edge,
 // the center kept centered as a CenterBox keeps it. Along a left or
@@ -76,7 +76,8 @@ func NewBar(edge BarEdge) *Bar {
 	b.slide.SetDuration(0)
 	b.slide.SetRevealed(true)
 	b.initComposite(b, b.slide)
-	b.SetEdge(edge)
+	b.edge = edge
+	b.turn()
 	return b
 }
 
@@ -102,7 +103,16 @@ func (b *Bar) Edge() BarEdge { return b.edge }
 // SetEdge moves the bar to edge: the zones turn with it, and so do the
 // bar parts inside them on their next layout.
 func (b *Bar) SetEdge(edge BarEdge) {
+	if edge == b.edge {
+		return
+	}
 	b.edge = edge
+	b.turn()
+}
+
+// turn lays the bar out along its edge.
+func (b *Bar) turn() {
+	edge := b.edge
 	// A horizontal bar claims the width it is offered, its zones
 	// spread along it; a vertical one is as wide as its content.
 	if !edge.Vertical() {
@@ -117,8 +127,7 @@ func (b *Bar) SetEdge(edge BarEdge) {
 		z.SetAxis(axis)
 	}
 	b.slide.SetTransition(edge.slideIn())
-	b.RemoveClass(barEdges...)
-	b.AddClass(edge.class())
+	b.SetOneClass(barEdges[:], edge.class())
 	b.SetClass("vertical", edge.Vertical())
 	walkWidgets(b, func(w Widget) bool {
 		if l, ok := w.(interface{ InvalidateLayout() }); ok {
@@ -185,6 +194,9 @@ func NewBarButton(face render.Font, icon Widget, label string) *BarButton {
 
 // SetIcon replaces the icon; nil removes it.
 func (b *BarButton) SetIcon(w Widget) {
+	if w == b.icon {
+		return
+	}
 	b.icon = w
 	b.restack()
 }
@@ -192,6 +204,9 @@ func (b *BarButton) SetIcon(w Widget) {
 // SetIconPosition puts the icon before the label (IconStart, the
 // default) or after it.
 func (b *BarButton) SetIconPosition(p IconPosition) {
+	if p == b.iconAt {
+		return
+	}
 	b.iconAt = p
 	b.restack()
 }
@@ -481,6 +496,9 @@ func (s *SegmentIndicator) SetSegmentContent(i int, w Widget) {
 	slot, ok := seg.child.(*Box)
 	if !ok {
 		panic("widget: a segment's child is not its content slot")
+	}
+	if w == slotted(slot) {
+		return
 	}
 	slot.Clear()
 	if w != nil {

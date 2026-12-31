@@ -31,6 +31,22 @@ func newEventMores(deck *eventDeck, first Date, counts []int, press func(day Dat
 	return mores
 }
 
+// keepMores is now with those of was that say the same in their place, the
+// others of was gone.
+func keepMores(was, now []*eventMore) []*eventMore {
+	for i, m := range now {
+		if at := slices.IndexFunc(was, func(w *eventMore) bool { return w.day == m.day && w.text == m.text }); at >= 0 {
+			now[i] = was[at]
+		}
+	}
+	for _, m := range was {
+		if !slices.Contains(now, m) {
+			clearParents(m)
+		}
+	}
+	return now
+}
+
 // moreAt is the one of mores on show at p, nil for none.
 func moreAt(mores []*eventMore, p Point) *eventMore {
 	i := slices.IndexFunc(mores, func(m *eventMore) bool { return m.Visible() && m.Bounds().Contains(p.X, p.Y) })

@@ -70,8 +70,9 @@ func (c *composite) setSelf(self Widget) {
 // off, like Box: every descendant restyles, so a :disabled rule leaves
 // them when the composite is enabled again.
 func (c *composite) SetEnabled(enabled bool) {
-	c.node.SetEnabled(enabled)
-	invalidateTree(c.self)
+	if c.turnEnabled(enabled) {
+		invalidateTree(c.self)
+	}
 }
 
 // setRoot swaps the delegated tree (a mode switch); the layout reflows.

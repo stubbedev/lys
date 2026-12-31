@@ -84,6 +84,9 @@ func (t *ToggleButton) SetActive(on bool) {
 
 // SetGroup makes t a radio peer of other (joining other's group).
 func (t *ToggleButton) SetGroup(other *ToggleButton) {
+	if other.group != nil && t.group == other.group {
+		return
+	}
 	if other.group == nil {
 		other.group = &radioGroup{}
 		other.group.join(other)
@@ -136,6 +139,9 @@ func (t *ToggleButton) Role() Role { return RoleToggleButton }
 // `radio` indicator, checking it unchecks the others, and a click on
 // the checked one keeps it checked.
 func (c *CheckButton) SetGroup(other *CheckButton) {
+	if other.group != nil && c.group == other.group {
+		return
+	}
 	if other.group == nil {
 		other.group = &radioGroup{}
 		other.group.join(other)

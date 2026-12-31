@@ -19,7 +19,7 @@ import (
 // shape, so fill, border and content blend across. Reduced motion
 // cross-fades in place. An empty tag removes it.
 func (n *node) SetSharedElement(tag string) {
-	if tag == "" && n.rare == nil {
+	if tag == n.sharedTagOf() {
 		return
 	}
 	n.rareState().sharedTag = tag

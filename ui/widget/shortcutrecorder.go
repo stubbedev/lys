@@ -153,9 +153,18 @@ func (r *ShortcutRecorder) elementName() (Widget, string) { return r, "shortcutr
 // unassigned or holding a tap.
 func (r *ShortcutRecorder) Accel() string { return r.value }
 
+// rests reports that the recorder shows accel and tap, not recording and with
+// nothing refused.
+func (r *ShortcutRecorder) rests(accel string, tap Tap) bool {
+	return !r.recording && r.value == accel && r.tap == tap && r.err.Text() == ""
+}
+
 // SetAccel shows accel, ending any recording, without firing
 // OnChanged: the caller's own value, not the user's edit.
 func (r *ShortcutRecorder) SetAccel(accel string) {
+	if r.rests(accel, Tap{}) {
+		return
+	}
 	r.value, r.tap = accel, Tap{}
 	r.stop("")
 }
@@ -168,6 +177,9 @@ func (r *ShortcutRecorder) Tap() (Tap, bool) { return r.tap, r.tap.mod != 0 }
 // caller's own value, not the user's edit. The zero Tap shows the
 // recorder unassigned.
 func (r *ShortcutRecorder) SetTap(t Tap) {
+	if r.rests("", t) {
+		return
+	}
 	r.value, r.tap = "", t
 	r.stop("")
 }
@@ -181,6 +193,9 @@ func (r *ShortcutRecorder) SetRecordTaps(on bool) { r.taps = on }
 // recorder whose row goes back to a default through a reset of its own
 // has none. Backspace still clears it while it records.
 func (r *ShortcutRecorder) SetClearable(on bool) {
+	if on == r.clearable {
+		return
+	}
 	r.clearable = on
 	r.refresh()
 }
@@ -193,6 +208,9 @@ func (r *ShortcutRecorder) SetAccessibleName(name string) { r.button.SetAccessib
 // clears both. A caller reports a refusal that arrives after the
 // commit (a compositor denying the key) through it.
 func (r *ShortcutRecorder) SetError(msg string) {
+	if msg == r.err.Text() {
+		return
+	}
 	r.err.SetText(msg)
 	r.button.SetClass(css.Error, msg != "")
 	r.box.Remove(r.err)

@@ -287,6 +287,9 @@ func (c *CheckButton) appendStyleKids(buf []Widget) []Widget {
 // label, typically, styled as `checkbutton > label`. The checkbox stays
 // the leaf: a click on the child toggles it. nil removes the child.
 func (c *CheckButton) SetChild(w Widget) {
+	if w == c.child {
+		return
+	}
 	if c.child != nil {
 		notifyRemoved(c.child)
 		clearParents(c.child)

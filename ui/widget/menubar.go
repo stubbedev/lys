@@ -62,6 +62,9 @@ func (m *MenuBar) Roots() int { return len(m.buttons) }
 
 // SetFocused paints the bar's focus state (F10 handoff).
 func (m *MenuBar) SetFocused(on bool) {
+	if on == m.HasState(StateSelected) {
+		return
+	}
 	m.SetState(StateSelected, on)
 	m.Invalidate()
 }

@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"time"
@@ -68,6 +69,8 @@ type MonthGrid struct {
 	events []Event
 	weeks  map[int][]*Event
 	asked  dateSpan
+	// written is the writing (eventDeck.said) of the weeks on show.
+	written uint64
 	// showing is a week to scroll to the top once there is a view, -1 for
 	// none.
 	showing int
@@ -122,12 +125,18 @@ func (g *MonthGrid) Month() Date { return g.month }
 // SetTitled shows the month's name over the weeks, or leaves it to who
 // hears OnMonth.
 func (g *MonthGrid) SetTitled(on bool) {
+	if on != g.untitled {
+		return
+	}
 	g.untitled = !on
 	g.InvalidateLayout()
 }
 
 // SetWeekNumbers shows the number of each week in its first day's corner.
 func (g *MonthGrid) SetWeekNumbers(on bool) {
+	if on == g.weekNumbers {
+		return
+	}
 	g.weekNumbers = on
 	g.Invalidate()
 }
@@ -164,19 +173,28 @@ func (g *MonthGrid) asks(i int) {
 	}
 }
 
-// reload implements deckHost.
+// reload implements deckHost: only the weeks whose events changed show again.
 func (g *MonthGrid) reload() {
 	g.stopDrag()
-	g.hovered = nil
 	g.weeks = nil
-	g.title = g.monthTitle(g.month)
-	if first, last := g.shownWeeks(); last > first {
+	first, last := g.shownWeeks()
+	if last > first {
 		g.asks(first)
 		g.keepSelected()
 	}
-	g.list.Refresh()
-	g.InvalidateLayout()
-	g.Invalidate()
+	if g.written != g.said {
+		g.written = g.said
+		g.hovered = nil
+		g.title = g.monthTitle(g.month)
+		g.list.Refresh()
+		g.InvalidateLayout()
+		return
+	}
+	g.eachWeek(func(w *monthWeek) { w.follow(g.weeks[w.index]) })
+	maps.DeleteFunc(g.list.parked, func(i int, r *listRow) bool {
+		w, ok := r.row.(*monthWeek)
+		return !ok || !w.has(g.weeks[i])
+	})
 }
 
 // shownWeeks are the weeks in view, last past them.
@@ -752,6 +770,8 @@ type monthWeek struct {
 	// events are the week's in the order they pack, days those of it they
 	// cover and rows their lines were there room for all.
 	events []*Event
+	// given are the events as the grid had them.
+	given  []*Event
 	days   []dateSpan
 	rows   []int
 	pieces []weekPiece
@@ -771,8 +791,7 @@ type weekPiece struct {
 }
 
 func newMonthWeek(g *MonthGrid, index int) *monthWeek {
-	w := &monthWeek{grid: g, index: index, first: g.weekAt(index), room: -1, events: slices.Clone(g.weeks[index])}
-	week := g.weekSpan(index)
+	w := &monthWeek{grid: g, index: index, first: g.weekAt(index), room: -1}
 	for i := range w.numbers {
 		day := w.first.AddDays(i)
 		w.numbers[i] = dayNumber(day.Day)
@@ -780,6 +799,14 @@ func newMonthWeek(g *MonthGrid, index int) *monthWeek {
 			w.numbers[i] = g.names.ShortMonthName(day.Month) + " " + w.numbers[i]
 		}
 	}
+	w.pack(g.weeks[index])
+	return w
+}
+
+// pack gives the week events, each a line of its own.
+func (w *monthWeek) pack(events []*Event) {
+	g, week := w.grid, w.grid.weekSpan(w.index)
+	w.given, w.events = events, slices.Clone(events)
 	spanOf := func(e *Event) dateSpan { return eventDays(e.When, g.zone).within(week) }
 	slices.SortStableFunc(w.events, func(a, b *Event) int { return compareDates(spanOf(a), spanOf(b)) })
 	w.days = make([]dateSpan, len(w.events))
@@ -787,7 +814,23 @@ func newMonthWeek(g *MonthGrid, index int) *monthWeek {
 		w.days[i] = spanOf(e)
 	}
 	w.rows = packRows(w.days)
-	return w
+}
+
+// has reports that events are those the week shows, as they are.
+func (w *monthWeek) has(events []*Event) bool {
+	return slices.EqualFunc(w.given, events, func(a, b *Event) bool { return a.same(*b) })
+}
+
+// follow has the week show events in place of those it has.
+func (w *monthWeek) follow(events []*Event) {
+	if w.has(events) {
+		return
+	}
+	w.pack(events)
+	if w.room >= 0 {
+		w.lay()
+		w.rearrange()
+	}
 }
 
 // Measure implements Widget: the list gives every week its height.
@@ -823,28 +866,48 @@ func (w *monthWeek) fold(room int) {
 		return
 	}
 	w.room = room
+	w.lay()
+}
+
+// lay places the events in the lines there are, each in the view it has.
+func (w *monthWeek) lay() {
 	g := w.grid
-	for _, p := range w.pieces {
-		if p.view == g.hovered {
-			g.hovered = nil
-		}
-		clearParents(p.view)
+	pieces, mores := w.pieces, w.more
+	held := make(map[eventPiece]*eventView, len(pieces))
+	key := func(e Event, days dateSpan, form eventForm) eventPiece {
+		return eventPiece{id: e.ID, day: days.first, form: form}
 	}
-	for _, m := range w.more {
-		clearParents(m)
+	for _, p := range pieces {
+		held[key(p.view.event, p.days, p.view.form)] = p.view
 	}
-	shown, more := foldRows(w.days, w.rows, w.first, weekDays, room)
-	w.pieces = w.pieces[:0]
+	shown, more := foldRows(w.days, w.rows, w.first, weekDays, w.room)
+	w.pieces = make([]weekPiece, 0, len(shown))
 	for _, run := range shown {
-		e, form := w.events[run.at], eventBar
+		e, form := *w.events[run.at], eventBar
 		if days := eventDays(e.When, g.zone); !fillsDays(e.When) && days.first == days.last {
 			form = eventDot
 		}
-		v := newEventView(&g.eventDeck, *e, form)
+		at := key(e, run.days, form)
+		v, ok := held[at]
+		if ok {
+			delete(held, at)
+			v.show(e, form)
+		} else {
+			v = newEventView(&g.eventDeck, e, form)
+		}
 		v.goesOn(run.days, g.zone)
 		w.pieces = append(w.pieces, weekPiece{v, run.days, run.row})
 	}
-	w.more = newEventMores(&g.eventDeck, w.first, more, g.openDay)
+	for _, v := range held {
+		if v == g.hovered {
+			g.hovered = nil
+		}
+		clearParents(v)
+	}
+	w.more = keepMores(mores, newEventMores(&g.eventDeck, w.first, more, g.openDay))
+	if slices.Equal(pieces, w.pieces) && slices.Equal(mores, w.more) {
+		return
+	}
 	restyleChildren(w)
 	MarkA11yChanged()
 	w.Invalidate()

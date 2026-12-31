@@ -2,6 +2,7 @@ package widget
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -187,6 +188,9 @@ func (v *DiffView) Text() *DiffText { return v.text }
 
 // SetScheme colors the highlighter's spans through scheme.
 func (v *DiffView) SetScheme(scheme TextScheme) {
+	if maps.Equal(scheme, v.scheme) {
+		return
+	}
 	v.scheme = scheme
 	for _, b := range v.blocks {
 		b.Invalidate()
@@ -217,6 +221,9 @@ func (v *DiffView) SetSideBySide(on bool) {
 func (v *DiffView) SetText(t *DiffText) {
 	if t == nil {
 		t = NewDiffText("", "", nil)
+	}
+	if t == v.text {
+		return
 	}
 	v.text, v.blocks, v.pan = t, nil, sidePan{}
 	v.words = map[diff.Pair][2][]diff.Span{}

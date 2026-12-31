@@ -78,7 +78,10 @@ func NewStack() *Stack {
 // cleared, removal hook fired — instead of staying parented to a
 // stack it no longer belongs to.
 func (s *Stack) Add(name string, w Widget) *Stack {
-	if old, ok := s.kids[name]; ok && old != w {
+	if old, ok := s.kids[name]; ok {
+		if old == w {
+			return s
+		}
 		notifyRemoved(old)
 		s.forget(old)
 		clearParents(old)
@@ -203,8 +206,9 @@ func (s *Stack) appendStyleKids(buf []Widget) []Widget {
 // enable walk, like Box (hidden children stay untouched; they paint
 // nothing, so they need no repaint either).
 func (s *Stack) SetEnabled(enabled bool) {
-	s.node.SetEnabled(enabled)
-	invalidateTree(s)
+	if s.turnEnabled(enabled) {
+		invalidateTree(s)
+	}
 }
 
 // Children exposes a snapshot of the overlay's children in add order
@@ -221,8 +225,9 @@ func (o *Overlay) AppendChildren(buf []Widget) []Widget {
 // SetEnabled turns the overlay's whole stack on or off through the
 // per-query enable walk, like Box.
 func (o *Overlay) SetEnabled(enabled bool) {
-	o.node.SetEnabled(enabled)
-	invalidateTree(o)
+	if o.turnEnabled(enabled) {
+		invalidateTree(o)
+	}
 }
 
 // SetTransition picks how later Show calls switch pages and how long a
@@ -853,8 +858,9 @@ func (s *Scroll) AppendChildren(buf []Widget) []Widget {
 // ignores wheel, bar drags, and gutter clicks; its child is disabled
 // with it.
 func (s *Scroll) SetEnabled(enabled bool) {
-	s.node.SetEnabled(enabled)
-	invalidateTree(s)
+	if s.turnEnabled(enabled) {
+		invalidateTree(s)
+	}
 }
 
 // NewScroll wraps child in a scrollable viewport.
@@ -1032,6 +1038,9 @@ func (s *Scroll) fadeTo(to float64) {
 // starts the dwell before they fade. Hovering itself paints nothing;
 // the fade tweens invalidate the gutter strips as alpha moves.
 func (s *Scroll) SetHovered(on bool) {
+	if on == s.hovered {
+		return
+	}
 	s.hovered = on
 	s.restyleState(style.Hover)
 	if on {

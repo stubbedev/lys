@@ -207,6 +207,9 @@ func (it *AccordionItem) Title() string { return it.title.Text() }
 // SetLeading puts w on the trigger before the title, an icon; nil
 // removes it.
 func (it *AccordionItem) SetLeading(w Widget) {
+	if w == it.leading {
+		return
+	}
 	if it.leading != nil {
 		it.row.Remove(it.leading)
 	}
@@ -219,6 +222,9 @@ func (it *AccordionItem) SetLeading(w Widget) {
 // SetTrailing puts w on the trigger after the title and before the
 // chevron, a count or a status; nil removes it.
 func (it *AccordionItem) SetTrailing(w Widget) {
+	if w == it.trailing {
+		return
+	}
 	if it.trailing != nil {
 		it.row.Remove(it.trailing)
 	}

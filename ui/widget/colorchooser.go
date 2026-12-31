@@ -113,6 +113,9 @@ func (c *ColorChooser) Color() render.Color {
 
 // SetColor applies col (firing OnChanged once) — the programmatic path.
 func (c *ColorChooser) SetColor(col render.Color) {
+	if col == c.Color() {
+		return
+	}
 	c.hue, c.sat, c.val = hsvOf(col)
 	c.alpha = float64(col.A()) / 255
 	c.colorChanged(false)

@@ -38,6 +38,9 @@ func (d *DrawSurface) elementName() (Widget, string) { return d, "drawsurface" }
 
 // SetContentSize changes the requested size.
 func (d *DrawSurface) SetContentSize(w, h int) {
+	if w == d.w && h == d.h {
+		return
+	}
 	d.w, d.h = w, h
 	d.InvalidateLayout()
 }

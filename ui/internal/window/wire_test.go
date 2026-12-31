@@ -691,10 +691,28 @@ func TestMarkDialogNamesTheToplevelADialogWithoutModality(t *testing.T) {
 	w.MarkDialog(nil)
 }
 
+// opSetTitle is xdg_toplevel.set_title.
+const opSetTitle = 2
+
+func TestATitleIsSentOnceItDiffers(t *testing.T) {
+	frames := headlesstest.WireServer(t, "wayland-test")
+	w := newWireWindow(t, Config{Title: "one"})
+	for _, title := range []string{"one", "two", "two", "one"} {
+		w.SetTitle(title)
+	}
+	for _, want := range []string{"one", "two", "one"} {
+		f := headlesstest.WaitForFrame(t, frames, "set_title", func(f headlesstest.WireFrame) bool {
+			return f.Obj == uint32(w.Toplevel.Id()) && f.Opcode == opSetTitle
+		})
+		if string(f.Body) != string(wireString(want)) {
+			t.Errorf("the wire carries the title %q, want %q", f.Body, want)
+		}
+	}
+}
+
 // A title is its author's, a page's or a file's: one longer than a
 // compositor takes is shortened instead of ending the connection.
 func TestATitleIsClippedToWhatTheWireTakes(t *testing.T) {
-	const opSetTitle = 2
 	frames := headlesstest.WireServer(t, "wayland-test")
 	long := strings.Repeat("t", wl.MaxString+1)
 	w := newWireWindow(t, Config{Title: long})

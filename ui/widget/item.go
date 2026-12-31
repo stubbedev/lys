@@ -45,6 +45,9 @@ type Item struct {
 	line    *itemLine
 	details *Box
 	media   *Box
+	// led is what media frames, as frame says.
+	led     Widget
+	frame   MediaFrame
 	title   *Label
 	desc    *Label
 	actions *Box
@@ -56,8 +59,10 @@ type Item struct {
 	// control is the placed control as the tree holds it: the control
 	// itself, or the column slot holding it.
 	control Widget
-	fit     ItemControlFit
-	column  *itemSlot
+	// given is the control as SetControl took it.
+	given  Widget
+	fit    ItemControlFit
+	column *itemSlot
 	// trailing hold the actions after the control.
 	trailing []*itemSlot
 	// values are the readings inside the control.
@@ -502,6 +507,10 @@ const (
 
 // SetMedia leads the row with w, framed as frame says; nil removes it.
 func (it *Item) SetMedia(w Widget, frame MediaFrame) {
+	if w == it.led && (w == nil || frame == it.frame) {
+		return
+	}
+	it.led, it.frame = w, frame
 	if it.media != nil {
 		clearParents(it.media)
 		it.media = nil
@@ -544,7 +553,11 @@ func (it *Item) SetDescription(description string) {
 // row in an ellipsis and carries its whole text as its tooltip. 0
 // lets the label wrap freely again.
 func (it *Item) SetLines(title, description int) {
-	it.titleLines, it.descLines = max(title, 0), max(description, 0)
+	title, description = max(title, 0), max(description, 0)
+	if title == it.titleLines && description == it.descLines {
+		return
+	}
+	it.titleLines, it.descLines = title, description
 	capLines(it.title, it.titleLines)
 	capLines(it.desc, it.descLines)
 }
@@ -597,6 +610,10 @@ func (it *Item) AddBelow(w Widget) { it.stack.Append(w, false) }
 // the column of the ItemGroup the item is in, and the readings inside
 // any control join the group's reading width.
 func (it *Item) SetControl(w Widget, fit ItemControlFit) {
+	if w == it.given && (w == nil || fit == it.fit) {
+		return
+	}
+	it.given = w
 	if it.control != nil {
 		if !it.actions.Remove(it.control) {
 			it.stack.Remove(it.control)
@@ -965,12 +982,7 @@ func (it *Item) AddAction(w Widget) {
 
 // SetVariant switches the item's look.
 func (it *Item) SetVariant(v ItemVariant) {
-	if c := itemClasses[it.variant]; c != "" {
-		it.RemoveClass(c)
-	}
-	if c := itemClasses[v]; c != "" {
-		it.AddClass(c)
-	}
+	it.SetOneClass(itemClasses[:], itemClasses[v])
 	it.variant = v
 }
 
@@ -1187,6 +1199,9 @@ func (g *ItemGroup) syncSeparators() {
 // and their styles, and the siblings a structural selector reads restyle
 // once for the whole change.
 func (g *ItemGroup) SetItems(ws ...Widget) {
+	if slices.Equal(ws, g.held()) {
+		return
+	}
 	kept := make(map[Widget]bool, len(ws))
 	for _, w := range ws {
 		kept[w] = true
@@ -1210,7 +1225,7 @@ func (g *ItemGroup) SetItems(ws ...Widget) {
 		}
 		want = append(want, w)
 	}
-	g.box.setChildren(want)
+	g.box.SetChildren(want...)
 	g.items = len(ws)
 	for _, w := range ws {
 		if it := itemOf(w); it != nil && it.group != g {
@@ -1218,6 +1233,11 @@ func (g *ItemGroup) SetItems(ws ...Widget) {
 		}
 	}
 	g.relaySlots()
+}
+
+// held are the group's items, in order.
+func (g *ItemGroup) held() []Widget {
+	return slices.DeleteFunc(slices.Clone(g.box.Children()), isSeparator)
 }
 
 // isSeparator reports a separator the group set between its items.

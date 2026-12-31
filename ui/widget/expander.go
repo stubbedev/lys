@@ -139,8 +139,9 @@ func (e *Expander) AppendChildren(buf []Widget) []Widget {
 // SetEnabled turns the expander and its content on or off through the
 // per-query enable walk, like Box.
 func (e *Expander) SetEnabled(enabled bool) {
-	e.node.SetEnabled(enabled)
-	invalidateTree(e)
+	if e.turnEnabled(enabled) {
+		invalidateTree(e)
+	}
 }
 
 // animate moves progress toward the open state over expanderDuration.

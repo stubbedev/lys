@@ -3,6 +3,7 @@ package widget
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -49,6 +50,10 @@ type ChartSeries struct {
 	Color  render.Color
 }
 
+func (s ChartSeries) equal(o ChartSeries) bool {
+	return s.Name == o.Name && s.Color == o.Color && slices.Equal(s.Values, o.Values)
+}
+
 // chartDuration is a data change's transition.
 const chartDuration = 400 * time.Millisecond
 
@@ -82,12 +87,20 @@ type Chart struct {
 // NewChart returns a chart of kind over the categories' labels.
 func NewChart(face render.Font, kind ChartKind, labels []string, series ...ChartSeries) *Chart {
 	c := &Chart{face: requireFace("widget.NewChart", face), kind: kind, legend: true, hover: -1}
-	c.labels, c.series = labels, series
+	c.hold(labels, series)
 	c.shown = values(series)
 	return c
 }
 
 func (c *Chart) elementName() (Widget, string) { return c, "chart" }
+
+// hold keeps a copy of the data, which the caller may change after.
+func (c *Chart) hold(labels []string, series []ChartSeries) {
+	c.labels, c.series = slices.Clone(labels), slices.Clone(series)
+	for i, row := range values(series) {
+		c.series[i].Values = row
+	}
+}
 
 // values copies the series' values.
 func values(series []ChartSeries) [][]float64 {
@@ -101,8 +114,11 @@ func values(series []ChartSeries) [][]float64 {
 // SetData replaces the categories and the series, easing the shown
 // values to the new ones.
 func (c *Chart) SetData(labels []string, series ...ChartSeries) {
+	if slices.Equal(labels, c.labels) && slices.EqualFunc(series, c.series, ChartSeries.equal) {
+		return
+	}
 	c.from = c.shown
-	c.labels, c.series = labels, series
+	c.hold(labels, series)
 	to := values(series)
 	if c.cancel != nil {
 		c.cancel()
@@ -126,18 +142,27 @@ func (c *Chart) SetData(labels []string, series ...ChartSeries) {
 
 // SetStacked stacks a bar or area chart's series.
 func (c *Chart) SetStacked(on bool) {
+	if on == c.stacked {
+		return
+	}
 	c.stacked = on
 	c.Invalidate()
 }
 
 // SetDonut cuts a pie chart's middle out.
 func (c *Chart) SetDonut(on bool) {
+	if on == c.donut {
+		return
+	}
 	c.donut = on
 	c.Invalidate()
 }
 
 // SetLegend shows or hides the legend.
 func (c *Chart) SetLegend(on bool) {
+	if on == c.legend {
+		return
+	}
 	c.legend = on
 	c.InvalidateLayout()
 }

@@ -239,6 +239,9 @@ func paintMenuIndicator(cv *render.Canvas, kind ItemKind, on, enabled bool, box 
 // keyboard opened shows them; a menu the pointer opened hides them
 // until Alt is pressed.
 func (m *Menu) SetMnemonicsVisible(on bool) {
+	if on == m.showMnemonics {
+		return
+	}
 	m.showMnemonics = on
 	m.Invalidate()
 }

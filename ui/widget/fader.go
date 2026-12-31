@@ -89,8 +89,9 @@ func (f *Fader) AppendChildren(buf []Widget) []Widget {
 // SetEnabled turns the fader's child on or off through the per-query
 // enable walk, like Box.
 func (f *Fader) SetEnabled(enabled bool) {
-	f.node.SetEnabled(enabled)
-	invalidateTree(f)
+	if f.turnEnabled(enabled) {
+		invalidateTree(f)
+	}
 }
 
 func (f *Fader) elementName() (Widget, string) { return f, "fader" }

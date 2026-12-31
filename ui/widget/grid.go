@@ -98,6 +98,9 @@ func NewGrid(colSpacing, rowSpacing int) *Grid {
 // SetColumnSpacing sets the gap between columns and returns the grid for
 // chaining. The measure cache drops so the next frame reflows.
 func (g *Grid) SetColumnSpacing(n int) *Grid {
+	if n == g.colSpacing {
+		return g
+	}
 	g.colSpacing = n
 	g.InvalidateLayout()
 	return g
@@ -106,6 +109,9 @@ func (g *Grid) SetColumnSpacing(n int) *Grid {
 // SetRowSpacing sets the gap between rows and returns the grid for
 // chaining.
 func (g *Grid) SetRowSpacing(n int) *Grid {
+	if n == g.rowSpacing {
+		return g
+	}
 	g.rowSpacing = n
 	g.InvalidateLayout()
 	return g
@@ -114,6 +120,9 @@ func (g *Grid) SetRowSpacing(n int) *Grid {
 // SetColumnHomogeneous toggles whether every column takes the widest
 // column's extent (true) or its own maximum (false, the default).
 func (g *Grid) SetColumnHomogeneous(h bool) *Grid {
+	if h == g.colHomog {
+		return g
+	}
 	g.colHomog = h
 	g.InvalidateLayout()
 	return g
@@ -122,6 +131,9 @@ func (g *Grid) SetColumnHomogeneous(h bool) *Grid {
 // SetRowHomogeneous toggles whether every row takes the tallest row's
 // extent (true) or its own maximum (false, the default).
 func (g *Grid) SetRowHomogeneous(h bool) *Grid {
+	if h == g.rowHomog {
+		return g
+	}
 	g.rowHomog = h
 	g.InvalidateLayout()
 	return g
@@ -213,6 +225,9 @@ func (g *Grid) Place(w Widget, col, row, colSpan, rowSpan int) *Grid {
 func (g *Grid) SetAlign(w Widget, h, v Align) *Grid {
 	for _, c := range g.child {
 		if c.w == w {
+			if h == c.hAlign && v == c.vAlign {
+				return g
+			}
 			c.hAlign, c.vAlign = h, v
 			g.rearrange()
 			return g
@@ -282,8 +297,9 @@ func (g *Grid) extents() (cols, rows int) {
 // SetEnabled turns the grid's subtree on or off through the per-query
 // enable walk, like Box.
 func (g *Grid) SetEnabled(enabled bool) {
-	g.node.SetEnabled(enabled)
-	invalidateTree(g)
+	if g.turnEnabled(enabled) {
+		invalidateTree(g)
+	}
 }
 
 // Measure derives the tracks from the children's requests: across, the

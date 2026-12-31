@@ -23,6 +23,9 @@ type RuneRange struct{ Start, End int }
 
 // SetSpelling sets what checks the spelling, nil for nothing.
 func (e *BlockEditor) SetSpelling(c SpellChecker) {
+	if same(c, e.spelling) {
+		return
+	}
 	e.spelling = c
 	e.refresh()
 }

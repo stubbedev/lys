@@ -192,6 +192,8 @@ type Calendar struct {
 	// weekNumbers is whether the weeks have their numbers before them.
 	weekNumbers bool
 
+	// compact is a calendar with its days closer (SetCompact).
+	compact bool
 	// pinned is a calendar that stays at its month (SetPinned).
 	pinned bool
 
@@ -253,6 +255,9 @@ func NewCalendar(tf TextFace, today, initial Date) *Calendar {
 
 // SetNames swaps the locale's names; nil restores CalendarCatalog.
 func (c *Calendar) SetNames(names CalendarNames) {
+	if same(names, c.names) {
+		return
+	}
 	c.names = names
 	c.Invalidate()
 }
@@ -260,6 +265,9 @@ func (c *Calendar) SetNames(names CalendarNames) {
 // SetFirstWeekday makes day the week's first column, overriding the
 // name set's (lys-shell's calendar takes it from its config).
 func (c *Calendar) SetFirstWeekday(day time.Weekday) {
+	if c.firstDaySet && day == c.firstDay {
+		return
+	}
 	c.firstDay, c.firstDaySet = day, true
 	c.Invalidate()
 }
@@ -277,10 +285,14 @@ func (c *Calendar) firstWeekday() time.Weekday {
 // their cells take the `calendar .weekend` rule's color and
 // background, which the theme leaves unset.
 func (c *Calendar) SetWeekend(days ...time.Weekday) {
-	c.weekend = [7]bool{}
+	var weekend [7]bool
 	for _, d := range days {
-		c.weekend[d] = true
+		weekend[d] = true
 	}
+	if weekend == c.weekend {
+		return
+	}
+	c.weekend = weekend
 	c.Invalidate()
 }
 
@@ -300,6 +312,9 @@ func (c *Calendar) namesOf() CalendarNames {
 // SetMode switches between picking a day and a range; the picks of
 // the other mode clear.
 func (c *Calendar) SetMode(m CalendarMode) {
+	if m == c.mode {
+		return
+	}
 	c.mode = m
 	c.sel, c.from, c.to = Date{}, Date{}, Date{}
 	c.Invalidate()
@@ -311,7 +326,11 @@ func (c *Calendar) Mode() CalendarMode { return c.mode }
 // SetMonths shows n months side by side from the shown one, at least
 // one.
 func (c *Calendar) SetMonths(n int) {
-	c.months = max(1, n)
+	n = max(1, n)
+	if n == c.months {
+		return
+	}
+	c.months = n
 	c.InvalidateLayout()
 }
 
@@ -319,6 +338,9 @@ func (c *Calendar) SetMonths(n int) {
 // beside each other: it has no buttons to other months, shows none of their
 // days, and leaves naming the year to what it is among.
 func (c *Calendar) SetPinned(on bool) {
+	if on == c.pinned {
+		return
+	}
 	c.pinned = on
 	for _, b := range c.nav {
 		b.SetVisible(!on)
@@ -329,6 +351,9 @@ func (c *Calendar) SetPinned(on bool) {
 // SetToday moves the day marked as today: a calendar kept open past
 // midnight.
 func (c *Calendar) SetToday(d Date) {
+	if d == c.today {
+		return
+	}
 	c.today = d
 	c.Invalidate()
 }
@@ -338,6 +363,9 @@ func (c *Calendar) ShowMonth(d Date) { c.showMonth(d) }
 
 // showMonth moves the view to d's month.
 func (c *Calendar) showMonth(d Date) {
+	if d.FirstOfMonth() == c.view {
+		return
+	}
 	c.setView(d.FirstOfMonth())
 	c.Invalidate()
 }
@@ -358,6 +386,9 @@ func (c *Calendar) Shown() Date { return c.view }
 // MarkDay marks d (GTK mark_day): a dot under its number. Marks are
 // per date, so they stay with their month as the view moves.
 func (c *Calendar) MarkDay(d Date) {
+	if c.marks[d] {
+		return
+	}
 	if c.marks == nil {
 		c.marks = map[Date]bool{}
 	}
@@ -367,12 +398,18 @@ func (c *Calendar) MarkDay(d Date) {
 
 // UnmarkDay removes d's mark.
 func (c *Calendar) UnmarkDay(d Date) {
+	if !c.marks[d] {
+		return
+	}
 	delete(c.marks, d)
 	c.Invalidate()
 }
 
 // ClearMarks removes every mark.
 func (c *Calendar) ClearMarks() {
+	if len(c.marks) == 0 {
+		return
+	}
 	clear(c.marks)
 	c.Invalidate()
 }
@@ -387,12 +424,15 @@ func (c *Calendar) Selection() Date { return c.sel }
 // is not shown, and fires OnSelect. A zero d clears the selection,
 // keeping the shown month and the keyboard's day.
 func (c *Calendar) Select(d Date) {
+	was := c.picks()
 	c.sel = d
 	if !d.IsZero() {
 		c.cursor = d
 		c.reveal(d)
 	}
-	c.Invalidate()
+	if c.picks() != was {
+		c.Invalidate()
+	}
 	if c.OnSelect != nil {
 		c.OnSelect(d)
 	}
@@ -401,18 +441,28 @@ func (c *Calendar) Select(d Date) {
 // Range returns range mode's start and end (zero while unpicked).
 func (c *Calendar) Range() (from, to Date) { return c.from, c.to }
 
+// calendarPicks is what a calendar's picks show as.
+type calendarPicks struct{ view, sel, from, to, cursor Date }
+
+func (c *Calendar) picks() calendarPicks {
+	return calendarPicks{c.view, c.sel, c.from, c.to, c.cursor}
+}
+
 // SetRange applies a range, the earlier day starting it, and shows its
 // start's month; it fires nothing.
 func (c *Calendar) SetRange(from, to Date) {
 	if !to.IsZero() && to.Before(from) {
 		from, to = to, from
 	}
+	was := c.picks()
 	c.from, c.to = from, to
 	if !from.IsZero() {
 		c.cursor = from
 		c.reveal(from)
 	}
-	c.Invalidate()
+	if c.picks() != was {
+		c.Invalidate()
+	}
 }
 
 // pick applies a click or Enter on d in the current mode.
@@ -458,6 +508,10 @@ func (c *Calendar) firstOffset(m Date) int {
 
 // SetCompact has the days stand closer, for a month beside other things.
 func (c *Calendar) SetCompact(on bool) {
+	if on == c.compact {
+		return
+	}
+	c.compact = on
 	if on {
 		c.sizeCells(28, 6, 0)
 	} else {

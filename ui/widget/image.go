@@ -201,18 +201,27 @@ func newImage() *Image {
 // source's cache entries and the measure caches that still describe
 // the old size. The image is handed over as to NewImage.
 func (im *Image) SetImage(img image.Image) {
+	if im.src.kind == imageRaster && sameImage(im.src.img, img) {
+		return
+	}
 	im.setSource(imageSource{kind: imageRaster, img: img, key: memKey()})
 }
 
 // SetFile swaps the source for a file path, reloaded asynchronously at
 // the next paint.
 func (im *Image) SetFile(path string) {
+	if im.src.kind == imageFile && im.src.path == path && im.loadErr == nil {
+		return
+	}
 	im.setSource(imageSource{kind: imageFile, path: path})
 }
 
 // SetURL swaps the source for a URL, fetched asynchronously at the
 // next paint.
 func (im *Image) SetURL(url string) {
+	if im.src.kind == imageURL && im.src.url == url && im.loadErr == nil {
+		return
+	}
 	im.setSource(imageSource{kind: imageURL, url: url})
 }
 
@@ -679,6 +688,9 @@ func decodeImageData(data []byte, name string) (image.Image, error) {
 	}
 	return heldImage(img), nil
 }
+
+// sameImage reports that b shows what a does: one picture, at one version.
+func sameImage(a, b image.Image) bool { return same(a, b) }
 
 // heldImage is img as a widget holds an image handed to it read-only,
 // each raster with the identity a GPU renderer keeps its texture by: a

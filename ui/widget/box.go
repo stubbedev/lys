@@ -229,10 +229,10 @@ func (b *Box) RemoveAt(i int) {
 	b.detachChild(i)
 }
 
-// setChildren makes ws the box's children, in order: one it holds keeps its
+// SetChildren makes ws the box's children, in order: one it holds keeps its
 // place in the tree and how it is laid out, one it does not joins as Append
 // adds it, and one ws lacks leaves as Remove drops it.
-func (b *Box) setChildren(ws []Widget) {
+func (b *Box) SetChildren(ws ...Widget) {
 	held := make(map[Widget]*childEntry, len(b.child))
 	for _, c := range b.child {
 		held[c.w] = c
@@ -351,8 +351,9 @@ func (b *Box) expands(c *childEntry) bool { return c.expand || WantsExpand(c.w, 
 // child the app disabled on purpose. The walk marks the whole subtree
 // for repaint, since each descendant's effective state changed.
 func (b *Box) SetEnabled(enabled bool) {
-	b.node.SetEnabled(enabled)
-	invalidateTree(b)
+	if b.turnEnabled(enabled) {
+		invalidateTree(b)
+	}
 }
 
 // Measure reports the box's request inside its CSS box (padding,

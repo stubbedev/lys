@@ -132,8 +132,11 @@ func (t *Toast) textHeight() int {
 // removes it. Firing the action dismisses the toast, the standard
 // toast contract.
 func (t *Toast) SetAction(label string, fn func()) {
-	t.action = label
 	t.OnAction = fn
+	if label == t.action {
+		return
+	}
+	t.action = label
 	t.InvalidateLayout()
 }
 

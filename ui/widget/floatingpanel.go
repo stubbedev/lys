@@ -101,6 +101,9 @@ func (f *FloatingPanel) elementName() (Widget, string) { return f, "floatingpane
 // SetSizeLimits bounds the panel's size: never below min, nor above
 // max on an axis where it is not zero, nor beyond the area.
 func (f *FloatingPanel) SetSizeLimits(min, max Size) {
+	if min == f.min && max == f.max {
+		return
+	}
 	f.min, f.max = min, max
 	f.InvalidateLayout()
 }
@@ -108,13 +111,20 @@ func (f *FloatingPanel) SetSizeLimits(min, max Size) {
 // SetPanelSize sizes the panel w x h, within its limits; zero on an
 // axis returns it to the content's natural size.
 func (f *FloatingPanel) SetPanelSize(w, h int) {
-	f.size = Size{W: max(w, 0), H: max(h, 0)}
+	size := Size{W: max(w, 0), H: max(h, 0)}
+	if size == f.size {
+		return
+	}
+	f.size = size
 	f.InvalidateLayout()
 }
 
 // SetPosition places the panel's top left at p in the area, kept
 // inside it.
 func (f *FloatingPanel) SetPosition(p Point) {
+	if f.placed && p == f.offset {
+		return
+	}
 	f.offset, f.placed = p, true
 	f.InvalidateLayout()
 }

@@ -93,6 +93,9 @@ func (s *Slider) SetLeastLength(least int) {
 // SetInverted puts the minimum at the far end: the right of a
 // horizontal slider, the bottom of a vertical one.
 func (s *Slider) SetInverted(on bool) {
+	if on == s.inverted {
+		return
+	}
 	s.inverted = on
 	s.Invalidate()
 }
@@ -106,6 +109,9 @@ func (s *Slider) Inverted() bool { return s.inverted }
 // None clears it back to the styled trough and highlight; disabled, the
 // slider paints its plain disabled trough.
 func (s *Slider) SetTrack(colors ...render.Color) {
+	if slices.Equal(colors, s.track) {
+		return
+	}
 	s.track = slices.Clone(colors)
 	s.Invalidate()
 }
@@ -269,6 +275,9 @@ func (s *Slider) Range() (min, max float64) { return s.min, s.max }
 // SetRange changes the bounds to [min, max] and clamps the value into
 // them, firing OnChanged when it moved.
 func (s *Slider) SetRange(min, max float64) {
+	if min == s.min && max == s.max {
+		return
+	}
 	s.min, s.max = min, max
 	s.Invalidate()
 	s.SetValue(s.value)

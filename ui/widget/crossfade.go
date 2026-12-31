@@ -249,6 +249,7 @@ func (f *Crossfade) AppendChildren(buf []Widget) []Widget {
 // SetEnabled turns the crossfade's child on or off through the
 // per-query enable walk, like Box.
 func (f *Crossfade) SetEnabled(enabled bool) {
-	f.node.SetEnabled(enabled)
-	invalidateTree(f)
+	if f.turnEnabled(enabled) {
+		invalidateTree(f)
+	}
 }

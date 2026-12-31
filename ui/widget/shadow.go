@@ -204,8 +204,9 @@ func (e *Elevation) AppendChildren(buf []Widget) []Widget { return append(buf, e
 // SetEnabled turns the elevation's child on or off through the
 // per-query enable walk, like Box.
 func (e *Elevation) SetEnabled(enabled bool) {
-	e.node.SetEnabled(enabled)
-	invalidateTree(e)
+	if e.turnEnabled(enabled) {
+		invalidateTree(e)
+	}
 }
 
 func (e *Elevation) elementName() (Widget, string) { return e, "elevation" }

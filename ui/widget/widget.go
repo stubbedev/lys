@@ -33,6 +33,7 @@
 package widget
 
 import (
+	"reflect"
 	"slices"
 	"sync/atomic"
 
@@ -657,6 +658,9 @@ func (n *node) SetTooltip(s string) {
 // shows literally.
 func (n *node) SetTooltipMarkup(markup string) {
 	checkLoop("SetTooltipMarkup")
+	if was, ok := n.TooltipMarkup(); ok && was == markup {
+		return
+	}
 	runs, ok := ParseMarkup(markup)
 	if !ok {
 		n.SetTooltip(markup)
@@ -717,13 +721,19 @@ func CursorNameOf(w Widget) string {
 // state changes what Paint draws, never what Measure wants. The style
 // marks go stale with the flags: :disabled rules may match now.
 func (n *node) SetEnabled(enabled bool) {
+	n.turnEnabled(enabled)
+}
+
+// turnEnabled is SetEnabled, reporting whether the flag flipped.
+func (n *node) turnEnabled(enabled bool) bool {
 	checkLoop("SetEnabled")
 	if n.disabled == !enabled {
-		return
+		return false
 	}
 	n.disabled = !enabled
 	n.markStyleDirty()
 	n.Invalidate()
+	return true
 }
 
 // Enabled reports the widget's own flag, NOT the effective state: a
@@ -864,6 +874,12 @@ func displays(v *style.Values) bool {
 func shown(w Widget) bool {
 	n := nodeOf(w)
 	return n == nil || n.style(w).Layout.Visibility == style.VisibilityVisible
+}
+
+// same reports a and b equal, and never so where their values cannot be
+// compared.
+func same(a, b any) bool {
+	return a == nil && b == nil || reflect.TypeOf(a) == reflect.TypeOf(b) && reflect.ValueOf(a).Comparable() && a == b
 }
 
 // invalidateTree marks self and every descendant for repaint.

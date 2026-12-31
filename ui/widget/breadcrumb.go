@@ -46,6 +46,9 @@ func (b *Breadcrumb) elementName() (Widget, string) { return b, "breadcrumb" }
 
 // SetPath replaces the path.
 func (b *Breadcrumb) SetPath(path ...string) {
+	if slices.Equal(path, b.path) {
+		return
+	}
 	b.path = slices.Clone(path)
 	b.rebuild()
 }
@@ -57,6 +60,9 @@ func (b *Breadcrumb) Path() []string { return slices.Clone(b.path) }
 // ellipsis for the middle, and the last n-2. Below 3, or 0, the whole
 // path shows.
 func (b *Breadcrumb) SetMaxItems(n int) {
+	if n == b.maxItems {
+		return
+	}
 	b.maxItems = n
 	b.rebuild()
 }

@@ -12,16 +12,8 @@ const (
 	ToolbarRaisedBorder
 )
 
-func (s ToolbarStyle) class() string {
-	switch s {
-	case ToolbarRaised:
-		return "raised"
-	case ToolbarRaisedBorder:
-		return "raised-border"
-	default:
-		return "flat"
-	}
-}
+// toolbarClasses are the styles' classes on the bars.
+var toolbarClasses = [...]string{ToolbarFlat: "flat", ToolbarRaised: "raised", ToolbarRaisedBorder: "raised-border"}
 
 // ToolbarView is libadwaita's AdwToolbarView: top and bottom bars
 // around a content widget. The bars reveal and hide with a slide, take
@@ -70,6 +62,9 @@ func (t *ToolbarView) AddBottomBar(bar Widget) { t.bottom.Append(bar, false) }
 
 // SetContent replaces the content.
 func (t *ToolbarView) SetContent(w Widget) {
+	if w == t.content {
+		return
+	}
 	t.content = w
 	t.layout()
 }
@@ -91,12 +86,18 @@ func (t *ToolbarView) RevealBottomBars() bool { return t.bottomReveal.Revealed()
 
 // SetTopBarStyle sets the top bars' style.
 func (t *ToolbarView) SetTopBarStyle(s ToolbarStyle) {
+	if s == t.topStyle {
+		return
+	}
 	t.topStyle = s
 	t.syncStyles()
 }
 
 // SetBottomBarStyle sets the bottom bars' style.
 func (t *ToolbarView) SetBottomBarStyle(s ToolbarStyle) {
+	if s == t.bottomStyle {
+		return
+	}
 	t.bottomStyle = s
 	t.syncStyles()
 }
@@ -123,8 +124,7 @@ func (t *ToolbarView) syncStyles() {
 		box   *Box
 		style ToolbarStyle
 	}{{t.top, t.topStyle}, {t.bottom, t.bottomStyle}} {
-		part.box.RemoveClass("flat", "raised", "raised-border")
-		part.box.AddClass(part.style.class())
+		part.box.SetOneClass(toolbarClasses[:], toolbarClasses[part.style])
 	}
 }
 

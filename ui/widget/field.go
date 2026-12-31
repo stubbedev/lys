@@ -108,6 +108,9 @@ func (f *Field) Label() string { return f.title.Text() }
 
 // SetDescription sets the help text under the label; empty hides it.
 func (f *Field) SetDescription(s string) {
+	if s == f.desc.Text() {
+		return
+	}
 	f.desc.SetText(s)
 	f.layout()
 }
@@ -117,6 +120,9 @@ func (f *Field) Description() string { return f.desc.Text() }
 
 // SetError shows msg and marks the field invalid; empty clears both.
 func (f *Field) SetError(msg string) {
+	if msg == f.err.Text() {
+		return
+	}
 	f.err.SetText(msg)
 	invalid := msg != ""
 	f.SetClass("invalid", invalid)
@@ -134,6 +140,9 @@ func (f *Field) Control() Widget { return f.control }
 
 // SetOrientation switches the layout.
 func (f *Field) SetOrientation(o FieldOrientation) {
+	if o == f.orient {
+		return
+	}
 	f.orient = o
 	f.layout()
 }
@@ -234,6 +243,9 @@ func (s *FieldSet) elementName() (Widget, string) { return s, "fieldset" }
 
 // SetDescription sets the text under the legend; empty hides it.
 func (s *FieldSet) SetDescription(text string) {
+	if text == s.desc.Text() {
+		return
+	}
 	s.desc.SetText(text)
 	s.box.Remove(s.desc)
 	if text != "" {

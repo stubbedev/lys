@@ -170,7 +170,7 @@ type imageViewPinch struct {
 func NewImageView(img image.Image, o exif.Orientation) *ImageView {
 	v := &ImageView{budget: DefaultImageViewBudget, work: goWork}
 	v.play.bind(v)
-	v.SetImage(img, o)
+	v.showWhole(img, o)
 	return v
 }
 
@@ -179,6 +179,13 @@ func (v *ImageView) elementName() (Widget, string) { return v, "imageview" }
 // SetImage shows img, stored in orientation o, fitted and unturned, in
 // place of the current picture, as NewImageView does.
 func (v *ImageView) SetImage(img image.Image, o exif.Orientation) {
+	if v.standIn == nil && o == v.stored && sameImage(img, v.src) {
+		return
+	}
+	v.showWhole(img, o)
+}
+
+func (v *ImageView) showWhole(img image.Image, o exif.Orientation) {
 	var size image.Point
 	if img != nil {
 		size = img.Bounds().Size()
@@ -194,6 +201,9 @@ func (v *ImageView) SetImage(img image.Image, o exif.Orientation) {
 func (v *ImageView) SetStandIn(standIn image.Image, size image.Point, o exif.Orientation) {
 	if standIn == nil || size.X <= 0 || size.Y <= 0 {
 		panic(fmt.Sprintf("widget: ImageView.SetStandIn: a stand-in for a %v picture", size))
+	}
+	if v.standIn != nil && sameImage(standIn, v.standIn) && size == v.size && o == v.stored {
+		return
 	}
 	v.show(standIn, standIn, size, o)
 }
@@ -241,6 +251,9 @@ func (v *ImageView) show(img, standIn image.Image, size image.Point, o exif.Orie
 func (v *ImageView) SetBudget(bytes int) {
 	if bytes < imageViewMinBudget {
 		panic(fmt.Sprintf("widget: ImageView.SetBudget: %d bytes cannot hold one pixel", bytes))
+	}
+	if bytes == v.budget {
+		return
 	}
 	v.budget = bytes
 	if v.level != nil && len(v.level.img.Pix) > bytes {

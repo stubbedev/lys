@@ -111,9 +111,13 @@ func (o *InputOTP) Code() string { return string(o.code) }
 // SetCode replaces the code with s's accepted characters, as many as
 // fit, and puts the caret after them. It reports nothing.
 func (o *InputOTP) SetCode(s string) {
+	was, caret := slices.Clone(o.code), o.caret
 	o.code = o.code[:0]
 	o.caret = 0
 	o.insert(s)
+	if o.caret == caret && slices.Equal(o.code, was) {
+		return
+	}
 	o.sync()
 }
 
