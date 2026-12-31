@@ -127,6 +127,15 @@ func (s *Spectrum) SetFrame(values []float64) bool {
 	return moved
 }
 
+// SetColor paints the spectrum in color from the next frame on.
+func (s *Spectrum) SetColor(color render.Color) {
+	if color == s.color {
+		return
+	}
+	s.color = color
+	s.Invalidate()
+}
+
 // size is the natural size: the length along the bar, the thickness
 // across it.
 func (s *Spectrum) size() widget.Size {

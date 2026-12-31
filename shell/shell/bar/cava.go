@@ -27,6 +27,16 @@ type cavaModule struct {
 	analyzer *cavaAnalyzer
 }
 
+// cavaBars is the spectrum in its bar. A restyle of the bar in place
+// paints it in the color its config names in the new palette.
+type cavaBars struct {
+	*cavaview.Spectrum
+	color func() render.Color
+}
+
+// RestyleFor has the spectrum follow the palette the bar was restyled in.
+func (b *cavaBars) RestyleFor(*config.Config) { b.SetColor(b.color()) }
+
 // cavaAnalyzer is the plan and its capture, run on the frame timer's goroutine
 // at the configured framerate while there is sound or the bars are still
 // falling, and parked otherwise: one capture and one FFT however many bars show
@@ -210,8 +220,9 @@ func newCava(ctx ModuleContext) (Module, error) {
 	if err != nil {
 		return nil, err
 	}
-	paint := cavaview.NewSpectrum(cfg, bars, resolveModuleColor(ctx, cfg.Color), cavaview.Bar{Scale: float64(ctx.Config.Bar.Scale), Orientation: barview.OrientationOf(ctx.Config.Bar.Location)})
-	module := &cavaModule{paint: paint, btn: newBarButtonAround(ctx, paint)}
+	color := func() render.Color { return resolveModuleColor(ctx, cfg.Color) }
+	paint := cavaview.NewSpectrum(cfg, bars, color(), cavaview.Bar{Scale: float64(ctx.Config.Bar.Scale), Orientation: barview.OrientationOf(ctx.Config.Bar.Location)})
+	module := &cavaModule{paint: paint, btn: newBarButtonAround(ctx, &cavaBars{Spectrum: paint, color: color})}
 	if ctx.App == nil {
 		module.analyzer = &cavaAnalyzer{plan: plan}
 		return module, nil

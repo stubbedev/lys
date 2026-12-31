@@ -260,8 +260,7 @@ func TestARestyledBarTintsItsTrayIconsInTheNewPalette(t *testing.T) {
 			if got := e.icon.(*widget.Icon).Tint(); got != tc.want {
 				t.Errorf("the restyled icon is tinted %#08x, want %#08x", uint32(got), uint32(tc.want))
 			}
-			settleBar(bar, widget.Size{W: tintBarW, H: tintBarH})
-			rects, _ := widget.CollectDamage(bar)
+			rects := settledDamage(bar)
 			if repaints := len(rects) > 0; repaints != (tc.want != 0) {
 				t.Errorf("the restyled bar repaints %v, want the tinted icon alone", rects)
 			}
@@ -269,6 +268,47 @@ func TestARestyledBarTintsItsTrayIconsInTheNewPalette(t *testing.T) {
 				if in := r.Intersect(e.button.Bounds()); in != r {
 					t.Errorf("the restyled bar repaints %v, outside the tray item's %v", r, e.button.Bounds())
 				}
+			}
+		})
+	}
+}
+
+// settledDamage lays bar out and takes what its next frame repaints.
+func settledDamage(bar *widget.Bar) []render.Rect {
+	settleBar(bar, widget.Size{W: tintBarW, H: tintBarH})
+	rects, _ := widget.CollectDamage(bar)
+	return rects
+}
+
+// The spectrum follows a theme change at once too, with no frame of
+// sound; one in a color of its own is not painted again.
+func TestARestyledBarPaintsItsSpectrumInTheNewPalette(t *testing.T) {
+	const red = render.Color(0xff123456)
+	for _, tc := range []struct {
+		name    string
+		color   config.ColorValue
+		follows bool
+	}{
+		{"a palette color", config.TokenStatusError.Color(), true},
+		{"a color of its own", config.ColorValue{Kind: config.ColorCustom, Hex: "#a6e3a1"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config.Defaults()
+			cfg.Cava.Color = tc.color
+			ctx := styledContext(t, cfg)
+			layout := config.BarLayout{Monitor: "*", Center: []config.BarItem{{Module: config.ModuleCava}}}
+			bar := buildRootOnHeadlessLoop(ctx, layout, "DP-1")
+			settledDamage(bar)
+			ctx.Style.palette.Red = red
+			barview.Restyle(bar, cfg)
+			if repaints := len(settledDamage(bar)) > 0; repaints != tc.follows {
+				t.Errorf("the restyled bar repaints: %v, want %v", repaints, tc.follows)
+			}
+			size := settleBar(bar, widget.Size{W: tintBarW, H: tintBarH})
+			data := make([]byte, render.Stride(size.W)*size.H)
+			bar.Paint(render.New(data, render.Stride(size.W), size.W, size.H))
+			if shows := countColor(data, func(c render.Color) bool { return c == red }) > 0; shows != tc.follows {
+				t.Errorf("the restyled spectrum shows the new red: %v, want %v", shows, tc.follows)
 			}
 		})
 	}
