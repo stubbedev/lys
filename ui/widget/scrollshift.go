@@ -373,18 +373,25 @@ func (n *node) drainShift(c *DamageCollector, sh *viewShift, view, area render.R
 	case moved.dx > 0:
 		st.extras = append(st.extras, render.Rect{X: area.X, Y: area.Y, W: moved.dx, H: area.H})
 	}
-	if side := view.W - area.W; side > 0 {
-		st.extras = append(st.extras, render.Rect{X: area.X + area.W, Y: view.Y, W: side, H: view.H})
-	}
-	if below := view.H - area.H; below > 0 {
-		st.extras = append(st.extras, render.Rect{X: view.X, Y: area.Y + area.H, W: view.W, H: below})
-	}
+	st.extras = view.AppendSubtract(st.extras, area)
+}
+
+// wholeOn is the part of r whose edges lie on the grid g, which holds
+// whole device pixels alone.
+func wholeOn(r render.Rect, g int) render.Rect {
+	x, y := -snapDown(-r.X, g), -snapDown(-r.Y, g)
+	return render.Rect{X: x, Y: y, W: snapDown(r.X+r.W, g) - x, H: snapDown(r.Y+r.H, g) - y}
 }
 
 // takeShift drains a view's shift as drainShift does, and owes the
-// rects a copied view carried over.
+// rects a copied view carried over. Only the whole device pixels of area
+// are copied: one an edge of it cuts through shows what lies beside the
+// view too, which does not move, so it is painted.
 func (n *node) takeShift(c *DamageCollector, sh *viewShift, view, area render.Rect, blit bool) {
 	moved := *sh
+	if blit {
+		area = wholeOn(area, DeviceGrid(n.self))
+	}
 	n.drainShift(c, sh, view, area, blit)
 	if !blit || !moved.moved() {
 		return

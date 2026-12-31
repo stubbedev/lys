@@ -73,50 +73,55 @@ func (s *Surface) rowPressedOn(t *testing.T, v *views, pos int) {
 }
 
 func TestTheSearchRepaintsTheRowsThatDiffer(t *testing.T) {
-	h, p, d := framePanel(t, treetest.DrawRaster, treetest.ReportSizes[1])
-	h.typed(p, "e")
-	settleFrames(t, h, p, d)
-	p.setSelected(1)
-	d.Settle(t, 4)
-	l := p.v.list
-	l.ScrollBy(0, 2)
-	d.Settle(t, 60)
-	at, made := l.offset, len(l.pool)
-	if at == 0 {
-		t.Fatal("the list did not scroll")
-	}
-	d.CheckWhole(t)
+	for _, num := range []int{120, 150, 180} {
+		size := treetest.ReportSize{W: 1920, H: 1200, Num: num}
+		t.Run(size.Tag(treetest.DrawRaster), func(t *testing.T) {
+			h, p, d := framePanel(t, treetest.DrawRaster, size)
+			h.typed(p, "e")
+			settleFrames(t, h, p, d)
+			p.setSelected(1)
+			d.Settle(t, 4)
+			l := p.v.list
+			l.ScrollBy(0, 2)
+			d.Settle(t, 60)
+			at, made := l.offset, len(l.pool)
+			if at == 0 {
+				t.Fatal("the list did not scroll")
+			}
+			d.CheckWhole(t)
 
-	l.setRows(slices.Clone(l.rows), -1)
-	if owed := owedIn(t, d, l.Bounds()); len(owed) > 0 || l.offset != at || len(l.pool) != made {
-		t.Errorf("equal rows repaint %v, scroll from %v to %v and make %d rows", owed, at, l.offset, len(l.pool)-made)
-	}
+			l.setRows(slices.Clone(l.rows), -1)
+			if owed := owedIn(t, d, l.Bounds()); len(owed) > 0 || l.offset != at || len(l.pool) != made {
+				t.Errorf("equal rows repaint %v, scroll from %v to %v and make %d rows", owed, at, l.offset, len(l.pool)-made)
+			}
 
-	first := l.firstShown() + 1
-	p.setSelected(first)
-	d.Settle(t, 4)
-	p.setSelected(first + 1)
-	both := d.DeviceRect(l.bound[first].Bounds().Union(l.bound[first+1].Bounds()))
-	owed := owedIn(t, d, l.Bounds())
-	if len(owed) == 0 {
-		t.Error("another selection repaints nothing")
-	}
-	for _, r := range owed {
-		if r.Intersect(both) != r {
-			t.Errorf("another selection repaints %v, want the two rows' %v alone", r, both)
-		}
-	}
-	d.CheckWhole(t)
+			first := l.firstShown() + 1
+			p.setSelected(first)
+			d.Settle(t, 4)
+			p.setSelected(first + 1)
+			both := d.DeviceRect(l.bound[first].Bounds().Union(l.bound[first+1].Bounds()))
+			owed := owedIn(t, d, l.Bounds())
+			if len(owed) == 0 {
+				t.Error("another selection repaints nothing")
+			}
+			for _, r := range owed {
+				if r.Intersect(both) != r {
+					t.Errorf("another selection repaints %v, want the two rows' %v alone", r, both)
+				}
+			}
+			d.CheckWhole(t)
 
-	l.setRows(slices.Clone(l.rows[:3]), 0)
-	d.Settle(t, 60)
-	if l.offset != 0 || len(l.shown) != 3 {
-		t.Errorf("other rows show %d at %v, want 3 at the top", len(l.shown), l.offset)
+			l.setRows(slices.Clone(l.rows[:3]), 0)
+			d.Settle(t, 60)
+			if l.offset != 0 || len(l.shown) != 3 {
+				t.Errorf("other rows show %d at %v, want 3 at the top", len(l.shown), l.offset)
+			}
+			d.CheckWhole(t)
+			l.setRows(nil, -1)
+			d.Settle(t, 4)
+			d.CheckWhole(t)
+		})
 	}
-	d.CheckWhole(t)
-	l.setRows(nil, -1)
-	d.Settle(t, 4)
-	d.CheckWhole(t)
 }
 
 // letterEmoji are emoji any font has a glyph for.

@@ -479,6 +479,47 @@ func TestAScrollInTheLayoutShowingMoves(t *testing.T) {
 	}
 }
 
+// A view whose edges lie between device pixels shares those pixels with
+// what lies beside it, which a step leaves where it is.
+func TestAStepLeavesThePixelsAViewSharesWithItsSiblings(t *testing.T) {
+	const w, h, edge, step = 200, 300, 21, 20
+	const viewW, viewH = w - 2*edge, h - 2*edge
+	for _, scale := range []struct{ num, rim int }{{120, 0}, {150, 4}, {180, 2}} {
+		num := scale.num
+		list := NewList[*Box](labelledRows{face: entryFace(t)}, 24)
+		list.SetVariedHeights(true)
+		base, _ := offsetLabels(t, 60, -1)
+		scroll, _ := longScroll(t, 60)
+		scroll.ShowBars = false
+		for _, view := range []struct {
+			name string
+			w    Widget
+			by   func(dy int)
+		}{
+			{"list", list, func(dy int) { list.ScrollPixels(0, float64(dy)) }},
+			{"base", base, base.scrollBy},
+			{"scroll", scroll, func(dy int) { scroll.ScrollPixels(0, float64(dy)) }},
+		} {
+			t.Run(fmt.Sprintf("%s at %d/120", view.name, num), func(t *testing.T) {
+				swatch := func() Widget {
+					s := &markedSwatch{color: render.RGB(200, 0, 0)}
+					s.SetSizeRequest(edge, edge)
+					return s
+				}
+				middle := NewBox(Row, 0, 0).Append(swatch(), false).Append(view.w, true).Append(swatch(), false)
+				root := NewBox(Column, 0, 0).Append(swatch(), false).Append(middle, true).Append(swatch(), false)
+				by := func(dy int) func() { return func() { view.by(dy) } }
+				limit := (viewW*step + 2*scale.rim*(viewW+viewH)) * num * num / (120 * 120)
+				for i, f := range movedFrames(t, root, w, h, num, by(3*step), by(-step), by(step))[1:] {
+					if len(f.moves) != 1 || f.painted > limit {
+						t.Errorf("step %d moved %+v and painted %d px, want one move and no more than the strip it exposed and the view's rim, %d", i, f.moves, f.painted, limit)
+					}
+				}
+			})
+		}
+	}
+}
+
 // A row's box the view scrolled past stands where it was arranged once
 // the view is back: it is shown there again, not left out.
 func TestARowBoxScrolledPastAndBackOwesItsRepaints(t *testing.T) {
