@@ -45,7 +45,7 @@ func runTrim(t *testing.T, c trimCase) (string, map[string]bool, error) {
 	if err := os.WriteFile(output, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("bash", filepath.Join("..", "..", ".github", "actions", "go-cache-save", "trim"))
+	cmd := exec.Command("bash", cacheActionDir+"trim")
 	cmd.Env = append(os.Environ(),
 		"CACHED="+cache,
 		"MARKED="+cache,
@@ -172,7 +172,7 @@ func TestReachedTellsAFailedTestFromAPackageThatDidNotBuild(t *testing.T) {
 		{"a package that did not load", []string{"FAIL\texample.org/b [setup failed]\n", failedTest}, ""},
 	} {
 		dir := t.TempDir()
-		args := []string{filepath.Join("..", "..", ".github", "actions", "go-cache-save", "reached")}
+		args := []string{cacheActionDir + "reached"}
 		for i, log := range tc.logs {
 			path := filepath.Join(dir, "log"+strconv.Itoa(i))
 			if err := os.WriteFile(path, []byte(log), 0o600); err != nil {

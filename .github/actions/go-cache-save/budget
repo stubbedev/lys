@@ -6,17 +6,64 @@
 # before its old one is deleted, so the steady state needs the rest as room.
 # Entries that a newer entry of the same job on the same ref supersedes are
 # not counted: the next run's plan deletes them before its jobs save.
+# Neither are the copies in an entry of files that a job it rests on saved in
+# the same run: neither job could restore what the other was still compiling,
+# and the next run of the job leaves them out. The artifact each save leaves
+# under its entry's key, written by record, tells them by their path, which
+# names their content; of the entry's compressed size they take the share
+# they have of its files' sizes. An entry without that artifact counts whole.
 # Needs GH_TOKEN with actions: read.
 set -euo pipefail
+shopt -s inherit_errexit
 export LC_ALL=C
 limit_bytes=10000000000
 share_percent=90
 budget=$((limit_bytes * share_percent / 100))
-entries=$(mktemp)
-trap 'rm -f "$entries"' EXIT
+run_key='^((go-[A-Za-z0-9]+-[A-Za-z0-9]+-)[a-z0-9-]+)-([0-9]+)-[0-9]+$'
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+entries="${scratch}/entries"
+records="${scratch}/records"
+
+# fetch_records RUN downloads the records of the entries RUN saved.
+fetch_records() {
+	local run=$1 names
+	if ! names=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${run}/artifacts?per_page=100" \
+		--jq '.artifacts[] | select(.expired | not) | .name'); then
+		echo "budget: listing the artifacts of run ${run} failed" >&2
+		return 1
+	fi
+	if grep -qE "$run_key" <<< "$names"; then
+		gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern "go-*-${run}-*" --dir "${records}/${run}"
+	fi
+}
+
+# copied_bytes KEY SIZE prints how many of the SIZE bytes of the entry KEY
+# are copies of what the jobs it rests on saved in its run.
+copied_bytes() {
+	local key=$1 size=$2 platform run own id saved
+	local -a rests_on=() originals=()
+	[[ $key =~ $run_key ]]
+	platform=${BASH_REMATCH[2]}
+	run=${BASH_REMATCH[3]}
+	own="${records}/${run}/${key}"
+	read -ra rests_on < "${own}/rests-on"
+	for id in "${rests_on[@]}"; do
+		for saved in "${records}/${run}/${platform}${id}-${run}-"*/files; do
+			if [[ -f $saved ]]; then originals+=("$saved"); fi
+		done
+	done
+	awk -v own="${own}/files" -v size="$size" '
+		{ bytes = $1; sub(/^[0-9]+ /, "") }
+		FILENAME != own { saved[$0] = 1; next }
+		{ total += bytes; if ($0 in saved) copied += bytes }
+		END { printf "%.0f\n", total ? int(size * copied / total) : 0 }
+	' "${originals[@]}" "${own}/files"
+}
+
 gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=100" \
 	--jq '.actions_caches[] | [.id, .key, .ref, .size_in_bytes, .created_at] | @tsv' > "$entries"
-declare -a ids=() keys=() refs=() sizes=() times=() jobs=()
+declare -a ids=() keys=() refs=() sizes=() times=() jobs=() runs_of=()
 while IFS=$'\t' read -r id key ref size created_at; do
 	[[ -n $id ]] || continue
 	if [[ ! $size =~ ^[0-9]+$ ]]; then
@@ -24,8 +71,10 @@ while IFS=$'\t' read -r id key ref size created_at; do
 		exit 1
 	fi
 	job=""
-	if [[ $key =~ ^(go-[A-Za-z0-9]+-[A-Za-z0-9]+-[a-z0-9-]+)-[0-9]+-[0-9]+$ ]]; then
+	run=""
+	if [[ $key =~ $run_key ]]; then
 		job=${BASH_REMATCH[1]}
+		run=${BASH_REMATCH[3]}
 	fi
 	i=${#ids[@]}
 	ids+=("$id")
@@ -34,6 +83,7 @@ while IFS=$'\t' read -r id key ref size created_at; do
 	sizes+=("$size")
 	times+=("$created_at")
 	jobs+=("$job")
+	runs_of+=("$run")
 done < "$entries"
 declare -A newest=()
 for i in "${!ids[@]}"; do
@@ -50,22 +100,46 @@ for i in "${!ids[@]}"; do
 	fi
 done
 used=0
-ranked=()
+counted=()
+declare -A runs=()
 for i in "${!ids[@]}"; do
 	job=${jobs[$i]}
 	if [[ -n $job ]]; then
 		group="${refs[$i]}"$'\t'"${job}"
 		[[ ${newest[$group]} == "$i" ]] || continue
+		runs[${runs_of[$i]}]=1
 	fi
-	used=$((used + ${sizes[$i]}))
-	ranked+=("${sizes[$i]} ${keys[$i]} ${refs[$i]}")
+	used=$((used + sizes[i]))
+	counted+=("$i")
 done
 if ((used <= budget)); then
 	echo "budget: the caches take ${used} bytes, within ${share_percent}% of the ${limit_bytes} GitHub keeps"
 	exit 0
 fi
-echo "budget: the caches take ${used} bytes, past ${share_percent}% of the ${limit_bytes} GitHub keeps (${budget}); the largest:" >&2
-if (( ${#ranked[@]} )); then
-	printf '%s\n' "${ranked[@]}" | sort -k1,1nr | head -n 20 >&2
+for run in "${!runs[@]}"; do
+	fetch_records "$run"
+done
+copies=0
+unrecorded=0
+ranked=()
+for i in "${counted[@]}"; do
+	copied=0
+	if [[ -n ${jobs[$i]} ]]; then
+		if [[ -f "${records}/${runs_of[$i]}/${keys[$i]}/files" ]]; then
+			copied=$(copied_bytes "${keys[$i]}" "${sizes[$i]}")
+		else
+			unrecorded=$((unrecorded + 1))
+		fi
+	fi
+	copies=$((copies + copied))
+	ranked+=("$((sizes[i] - copied)) ${keys[$i]} ${refs[$i]}")
+done
+kept=$((used - copies))
+summary="besides ${copies} bytes of copies the next runs of their jobs drop; ${unrecorded} entries have no record of their files and count whole"
+if ((kept <= budget)); then
+	echo "budget: the caches take ${kept} bytes, within ${share_percent}% of the ${limit_bytes} GitHub keeps, ${summary}"
+	exit 0
 fi
+echo "budget: the caches take ${kept} bytes, past ${share_percent}% of the ${limit_bytes} GitHub keeps (${budget}), ${summary}; the largest, without their copies:" >&2
+printf '%s\n' "${ranked[@]}" | sort -k1,1nr | head -n 20 >&2
 exit 1

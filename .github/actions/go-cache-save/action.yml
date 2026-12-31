@@ -28,7 +28,9 @@ description: >-
   actions: write for that. Only a run on the default branch saves, as the
   setup action's go-cache-save output says: every other run, a pull request's
   from a fork included, whose token cannot delete, restores the default
-  branch's caches and leaves no entry of its own to evict them. The downloaded
+  branch's caches and leaves no entry of its own to evict them. An artifact
+  named by the key lists the files of the saved entry and the jobs it rests on,
+  by which budget leaves out the copies the next run drops. The downloaded
   modules are not the job's: the plan job saves them once for every Go job.
 
 inputs:
@@ -49,6 +51,9 @@ inputs:
     required: true
   shared-files:
     description: The setup action's go-cache-shared-files output.
+    required: true
+  rests-on:
+    description: The ids of the jobs whose entries shared-files lists, separated by spaces; empty when the job rests on none.
     required: true
 
 runs:
@@ -78,3 +83,18 @@ runs:
       run: |
         set -euo pipefail
         .github/actions/go-cache-save/supersede "$KEY" "${KEY%-*-*}-" '^[0-9]+-[0-9]+$'
+
+    - if: steps.trim.outputs.save == 'true'
+      shell: bash
+      env:
+        CACHED: ${{ inputs.path }}
+        RESTS_ON: ${{ inputs.rests-on }}
+      run: .github/actions/go-cache-save/record "${RUNNER_TEMP}/go-cache-record"
+
+    - if: steps.trim.outputs.save == 'true'
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.key }}
+        path: ${{ runner.temp }}/go-cache-record
+        if-no-files-found: error

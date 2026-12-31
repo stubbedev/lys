@@ -88,3 +88,4 @@ jobs:
           completed: ${{ steps.command.outcome == 'success' || steps.command.outputs.reached == 'true' }}
           holds-restored: ${{ steps.setup.outputs.go-cache-holds-restored }}
           shared-files: ${{ steps.setup.outputs.go-cache-shared-files }}
+          rests-on: ${{ matrix.go-cache-gates-root }} ${{ matrix.go-cache-race-floor }} ${{ matrix.go-cache-race-root }} ${{ matrix.go-cache-base }}

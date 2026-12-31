@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# record DIR writes to DIR what budget needs to tell the copies in the entry
+# a job saves: files, the size and path of every file of CACHED, the setup
+# action's go-cache-path, one directory a line, and rests-on, RESTS_ON, the
+# ids of the jobs whose entries the job leaves out of its own, on one line.
+set -euo pipefail
+record=$1
+mkdir -p "$record"
+echo "$RESTS_ON" > "${record}/rests-on"
+while IFS= read -r dir; do
+	if [ -d "$dir" ]; then find "$dir" -type f -printf '%s %p\n'; fi
+done <<< "$CACHED" > "${record}/files"
