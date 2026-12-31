@@ -389,11 +389,11 @@ func (c *Compositor) drawOverviewLabel(d overviewCanvas, l overviewLabel, y int,
 	px, pad, h := s.ToDevice(overviewLabelPx), s.ToDevice(c.decor.Tab.TextPadding), s.ToDevice(overviewLabelHeight)
 	w := c.overviewLabelWidth(l.text, px) + 2*pad
 	if l.icon != nil {
-		w += h
+		w += labelIconRoom(h, pad)
 	}
 	screen := o.PixelSize()
 	w = min(w, screen.X/2)
-	tex := c.label(o, labelKey{text: l.text, icon: l.icon, theme: c.icons, size: image.Pt(w, h), px: px, colors: c.decor.Tab.Active}, labelSlot{})
+	tex := c.label(o, labelKey{text: l.text, icon: l.icon, theme: c.icons, size: image.Pt(w, h), px: px, colors: c.decor.Tab.Active, centered: true}, labelSlot{})
 	if tex == nil {
 		return nil
 	}

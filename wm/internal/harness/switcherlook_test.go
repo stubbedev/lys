@@ -16,14 +16,20 @@ const readableContrast = 12
 
 func openSwitcher(t *testing.T, start gpuStarter, blur bool) (*Harness, image.Rectangle) {
 	t.Helper()
+	return openSwitcherOn(t, start, blur, "fine", func(*testclient.Client, *testclient.Window) {})
+}
+
+func openSwitcherOn(t *testing.T, start gpuStarter, blur bool, title string, mapped func(*testclient.Client, *testclient.Window)) (*Harness, image.Rectangle) {
+	t.Helper()
 	h := start(t, func(cfg *compositor.Config) {
 		cfg.Switcher.OpenDelay = 0
 		cfg.Decor.Blur.Enabled = blur
 		withBinds(t, bindSpec{chord: "ALT + Tab", action: "switcher next"})(cfg)
 	}, overviewMode)
 	c := testclient.Connect(t, h.Socket())
-	w := c.Window("fine", fineDetail)
+	w := c.Window(title, fineDetail)
 	w.AwaitMapped("the window to map")
+	mapped(c, w)
 	w.Stop()
 	c.Sync()
 	h.key(evdev.KeyLeftAlt, true)
@@ -106,4 +112,61 @@ func TestTheSwitchersPreviewsAreFilteredOnceAndNotEveryFrame(t *testing.T) {
 			t.Errorf("%d frames of a resting switcher cost %+v, %d filtered pixels and %d preview redraws, want one pass a frame at most", frames, spent, filtered, redrawn)
 		}
 	})
+}
+
+func TestTheSwitchersLabelIsCentredInItsPill(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name, title string
+		icon        func(*testclient.Client, *testclient.Window)
+	}{
+		{"no icon", "foot", func(*testclient.Client, *testclient.Window) {}},
+		{"an icon that no theme has", "foot", func(c *testclient.Client, w *testclient.Window) {
+			setIcon(t, c, iconManager(t, c), w, "no-theme-has-this")
+		}},
+		{"an icon", "a longer title", func(c *testclient.Client, w *testclient.Window) {
+			setIcon(t, c, iconManager(t, c), w, "", 32)
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			onEachConfiguredRenderer(t, func(t *testing.T, start gpuStarter) {
+				h, preview := openSwitcherOn(t, start, false, tt.title, tt.icon)
+				h.Eventually("the label", func(_ *headless.Backend, comp *compositor.Compositor) bool { return !comp.LabelsPending() })
+				frame := h.Rendered(0)
+				center := (preview.Min.X + preview.Max.X) / 2
+				left, right := labelInk(t, frame, center, preview.Max.Y+17)
+				if off := (left+right)/2 - center; off < -2 || off > 2 {
+					t.Errorf("the label is drawn from %d to %d, %d px beside the middle of its pill at %d", left, right, off, center)
+				}
+			})
+		})
+	}
+}
+
+// labelInk is the first and the last column that differ from the ground of the
+// pill whose middle is at center and mid.
+func labelInk(t *testing.T, px *soft.Buffer, center, mid int) (left, right int) {
+	t.Helper()
+	const halfPill, halfText = 80, 5
+	ground := pixel(px, center, mid-9)
+	left, right = -1, -1
+	for x := center - halfPill; x < center+halfPill; x++ {
+		if pixel(px, x, mid-9) != ground || pixel(px, x, mid+9) != ground {
+			continue
+		}
+		for y := mid - halfText; y <= mid+halfText; y++ {
+			if pixel(px, x, y) != ground {
+				if left < 0 {
+					left = x
+				}
+				right = x
+				break
+			}
+		}
+	}
+	if left < 0 {
+		t.Fatal("no label is drawn")
+	}
+	return left, right
 }

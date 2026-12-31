@@ -293,13 +293,13 @@ func rasterLabel(font *gtext.Typeface, key labelKey, pad int) ([]byte, error) {
 		return pix, nil
 	}
 	box := gtext.Rect{X: pad + key.inset, W: key.size.X - 2*(pad+key.inset), H: key.size.Y}
-	ic, side, err := labelIcon(key, pad)
+	ic, err := labelIcon(key, pad)
 	if err != nil {
 		return nil, fmt.Errorf("the icon: %w", err)
 	}
 	room := 0
 	if ic != nil {
-		room = side + pad
+		room = labelIconRoom(key.size.Y, pad)
 	}
 	if box.W <= room {
 		return pix, nil
@@ -332,13 +332,16 @@ func drawLight(cv *gtext.Canvas, font *gtext.Typeface, key labelKey) {
 	font.DrawAligned(cv, key.text, gtext.Rect{W: key.size.X, H: key.size.Y}, float64(key.px), key.colors.Text.Premultiply(), gtext.AlignCenter)
 }
 
-func labelIcon(key labelKey, pad int) (*gtext.Icon, int, error) {
-	side := key.size.Y - 2*pad
-	if side <= 0 || key.size.X-2*key.inset < tabIconRoom*side || key.icon == nil {
-		return nil, 0, nil
+func labelIconSide(height, pad int) int { return max(height-2*pad, 0) }
+
+func labelIconRoom(height, pad int) int { return labelIconSide(height, pad) + pad }
+
+func labelIcon(key labelKey, pad int) (*gtext.Icon, error) {
+	side := labelIconSide(key.size.Y, pad)
+	if side == 0 || key.size.X-2*key.inset < tabIconRoom*side || key.icon == nil {
+		return nil, nil
 	}
-	ic, err := tabIcon(key, side)
-	return ic, side, err
+	return tabIcon(key, side)
 }
 
 func tabIcon(key labelKey, side int) (*gtext.Icon, error) {
