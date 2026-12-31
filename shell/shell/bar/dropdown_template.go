@@ -377,73 +377,22 @@ func (s *shownRead[T]) follow(v T) {
 	s.show(v)
 }
 
-// keyedRows are the rows of a list by what makes each one that row: a
-// value whose key the list holds keeps its row, a new key gets build's,
-// and the row of a key that is gone goes. A key carries everything build
-// reads and the row cannot change in place.
+// keyedRows are the parts of a list, one for each value by its key, which
+// carries everything build reads and the part cannot change in place.
 type keyedRows[K comparable, V, R any] struct {
+	widgets.Kept[K, R]
 	key   func(V) K
 	build func(V) R
-	held  map[nthKey[K]]R
 }
 
-// nthKey is a key and how many values before it in the list have the
-// same: two things alike in every way are still two rows.
-type nthKey[K comparable] struct {
-	key K
-	nth int
-}
-
-// hold makes the held rows those of values, returned in their order.
+// hold makes the held parts those of values, returned in their order.
 func (k *keyedRows[K, V, R]) hold(values []V) []R {
-	rows, held, seen := make([]R, len(values)), make(map[nthKey[K]]R, len(values)), make(map[K]int, len(values))
+	rows := make([]R, len(values))
 	for i, v := range values {
-		id := k.key(v)
-		key := nthKey[K]{key: id, nth: seen[id]}
-		seen[id]++
-		row, ok := k.held[key]
-		if !ok {
-			row = k.build(v)
-		}
-		rows[i], held[key] = row, row
+		rows[i] = k.Part(k.key(v), func() R { return k.build(v) })
 	}
-	k.held = held
+	k.Settle()
 	return rows
-}
-
-// at is the first row held for id, the zero R for none.
-func (k *keyedRows[K, V, R]) at(id K) R { return k.held[nthKey[K]{key: id}] }
-
-// listRow is a row of a dropdown's list: its widget, and what puts a
-// value's changing parts on it, nil for a row its key says whole.
-type listRow[V any] struct {
-	root widget.Widget
-	set  func(V)
-}
-
-// listRows are the rows of a dropdown's list, by key.
-type listRows[K comparable, V any] struct{ keyedRows[K, V, listRow[V]] }
-
-func newListRows[K comparable, V any](key func(V) K, build func(V) listRow[V]) *listRows[K, V] {
-	return &listRows[K, V]{keyedRows[K, V, listRow[V]]{key: key, build: build}}
-}
-
-// wholeRows are rows that show nothing but their value, so a changed
-// value is another row.
-func wholeRows[V comparable](build func(V) widget.Widget) *listRows[V, V] {
-	return newListRows(func(v V) V { return v }, func(v V) listRow[V] { return listRow[V]{root: build(v)} })
-}
-
-// widgets are the rows of values, in order, each showing its value.
-func (l *listRows[K, V]) widgets(values []V) []widget.Widget {
-	out := make([]widget.Widget, len(values))
-	for i, row := range l.hold(values) {
-		if row.set != nil {
-			row.set(values[i])
-		}
-		out[i] = row.root
-	}
-	return out
 }
 
 func followInto[T any](life context.Context, what string, subscribe sourceSubscription, r *refresher[T]) {

@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/desktopnotify"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logutil"
@@ -75,7 +76,7 @@ type pausedSection struct {
 	view *batteryView
 	box  *widget.Box
 	list *widget.ItemGroup
-	rows *listRows[pause.Unit, pause.Entry]
+	rows *widgets.KeptRows[pause.Unit, pause.Entry]
 }
 
 func (v *batteryView) pausedSection() widget.Widget {
@@ -83,7 +84,7 @@ func (v *batteryView) pausedSection() widget.Widget {
 	card, list := itemCard()
 	card.AddClass("battery-paused")
 	s.list = list
-	s.rows = newListRows(func(e pause.Entry) pause.Unit { return e.Unit }, s.row)
+	s.rows = widgets.NewKeptRows(func(e pause.Entry) pause.Unit { return e.Unit }, s.row)
 	s.box = dropdownSection(sectionLabel(v.font, shelllocale.T("dropdown-battery-paused")), card)
 	v.paused = s
 	s.apply()
@@ -98,15 +99,15 @@ func (s *pausedSection) apply() {
 	}
 	st, running := src.Value()
 	s.box.SetVisible(running && len(st.Entries) > 0)
-	s.list.SetItems(s.rows.widgets(st.Entries)...)
+	s.list.SetItems(s.rows.Of(st.Entries)...)
 }
 
-func (s *pausedSection) row(e pause.Entry) listRow[pause.Entry] {
+func (s *pausedSection) row(e pause.Entry) widgets.KeptRow[pause.Entry] {
 	row := widget.NewItem(s.view.font, e.Unit.Name(), "")
 	row.SetSmall(true)
 	row.SetEllipsize(true)
 	row.AddClass("battery-paused-unit")
-	return listRow[pause.Entry]{root: row, set: func(e pause.Entry) { row.SetDescription(pausedUnitDetail(e)) }}
+	return widgets.KeptRow[pause.Entry]{Root: row, Show: func(e pause.Entry) { row.SetDescription(pausedUnitDetail(e)) }}
 }
 
 func (s *pausedSection) follow(life context.Context) {

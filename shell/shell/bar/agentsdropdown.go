@@ -116,7 +116,7 @@ func (v *agentsView) label(role styling.TextRole, text string, classes ...string
 type sessionGroup struct {
 	*widget.Box
 	name *widget.Label
-	rows *listRows[sessionRowKey, agents.Session]
+	rows *widgets.KeptRows[sessionRowKey, agents.Session]
 }
 
 // sessionRowKey is what makes a row its session's: how it says what goes on in it.
@@ -128,14 +128,14 @@ type sessionRowKey struct {
 func (v *agentsView) group(name string) *sessionGroup {
 	g := &sessionGroup{
 		name: v.label(styling.Caption, shelllocale.T(name), css.Caption, css.Heading, css.DimLabel),
-		rows: newListRows(func(s agents.Session) sessionRowKey { return sessionRowKey{id: s.ID, state: s.State} }, v.row),
+		rows: widgets.NewKeptRows(func(s agents.Session) sessionRowKey { return sessionRowKey{id: s.ID, state: s.State} }, v.row),
 	}
 	g.Box = dropdownSection(g.name)
 	return g
 }
 
 func (g *sessionGroup) show(sessions []agents.Session, asked *askedCard) {
-	parts := append([]widget.Widget{g.name}, g.rows.widgets(sessions)...)
+	parts := append([]widget.Widget{g.name}, g.rows.Of(sessions)...)
 	if asked != nil {
 		if at := slices.IndexFunc(sessions, func(s agents.Session) bool { return s.ID == asked.session }); at >= 0 {
 			parts = slices.Insert(parts, at+2, widget.Widget(asked.root))
@@ -145,7 +145,7 @@ func (g *sessionGroup) show(sessions []agents.Session, asked *askedCard) {
 }
 
 // row is a session, which a press opens.
-func (v *agentsView) row(s agents.Session) listRow[agents.Session] {
+func (v *agentsView) row(s agents.Session) widgets.KeptRow[agents.Session] {
 	th := widget.Current()
 	name, project := v.label(styling.Body, s.Title), v.label(styling.Caption, s.Project, css.Caption, css.DimLabel)
 	name.SetEllipsize(widget.EllipsizeEnd)
@@ -159,7 +159,7 @@ func (v *agentsView) row(s agents.Session) listRow[agents.Session] {
 	if s.State == agentsapi.StateFailed {
 		row.SetTooltip(shelllocale.T("agents-failed"))
 	}
-	return listRow[agents.Session]{root: row, set: func(s agents.Session) {
+	return widgets.KeptRow[agents.Session]{Root: row, Show: func(s agents.Session) {
 		name.SetText(s.Title)
 		project.SetText(s.Project)
 	}}

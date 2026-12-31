@@ -67,7 +67,7 @@ type btDropdown struct {
 	pending  map[dbus.ObjectPath]btPending
 	// shownPairing is the request the card was last given.
 	shownPairing      bluetooth.PairingRequest
-	myRows, availRows *listRows[btRowKey, btRow]
+	myRows, availRows *widgets.KeptRows[btRowKey, btRow]
 	*openFollow
 }
 
@@ -144,7 +144,7 @@ func newBtDropdown(ctx ModuleContext, src bluetooth.Source) *btDropdown {
 		ctx: ctx, src: src, font: font, px: px,
 		pending: make(map[dbus.ObjectPath]btPending),
 	}
-	d.myRows, d.availRows = newListRows(btRow.key, d.buildRow), newListRows(btRow.key, d.buildRow)
+	d.myRows, d.availRows = widgets.NewKeptRows(btRow.key, d.buildRow), widgets.NewKeptRows(btRow.key, d.buildRow)
 	// The header: icon, title, scan button, switch. The
 	// template's `.dropdown-title` box lets the stylesheet ink the icon
 	// and title.
@@ -249,8 +249,8 @@ func (d *btDropdown) sync() {
 	}
 	mine, avail := splitDeviceLists(st.Devices)
 	d.settlePending(mine, avail)
-	d.myList.SetItems(d.myRows.widgets(d.rowsOf(mine))...)
-	d.availList.SetItems(d.availRows.widgets(d.rowsOf(avail))...)
+	d.myList.SetItems(d.myRows.Of(d.rowsOf(mine))...)
+	d.availList.SetItems(d.availRows.Of(d.rowsOf(avail))...)
 	d.render()
 }
 
@@ -345,7 +345,7 @@ func batteryText(battery *uint8) string {
 // and the status or actions slot as the row's action. The text
 // ellipsizes so a long name never holds the row past the dropdown;
 // activating the row is the device click.
-func (d *btDropdown) buildRow(s btRow) listRow[btRow] {
+func (d *btDropdown) buildRow(s btRow) widgets.KeptRow[btRow] {
 	font, px := d.font, d.px
 	row := &btDeviceRow{hoverSwaps: s.category != categoryAvailable}
 	row.revealItem = newRevealItem(widget.NewItem(font, s.name, ""), row.syncSlot)
@@ -412,9 +412,9 @@ func (d *btDropdown) buildRow(s btRow) listRow[btRow] {
 		row.slot.Add(btSlotActions, actions)
 		row.AddAction(row.slot)
 	}
-	return listRow[btRow]{
-		root: widget.NewContextMenuFunc(font, row, func() []widget.MenuItem { return row.menu }),
-		set: func(s btRow) {
+	return widgets.KeptRow[btRow]{
+		Root: widget.NewContextMenuFunc(font, row, func() []widget.MenuItem { return row.menu }),
+		Show: func(s btRow) {
 			row.SetDescription(s.detail())
 			if ring != nil {
 				ring.setPercent(*s.battery)
@@ -473,7 +473,7 @@ func (d *btDropdown) render() {
 	d.toggle.OnChanged = onChanged
 	d.toggle.SetVisible(d.available)
 
-	haveMine, haveAvail := len(d.myRows.held) > 0, len(d.availRows.held) > 0
+	haveMine, haveAvail := d.myRows.Len() > 0, d.availRows.Len() > 0
 	d.mySection.SetVisible(d.enabled && haveMine)
 	d.availSection.SetVisible(d.enabled && (haveAvail || d.scanning))
 	d.availCard.SetVisible(d.enabled && haveAvail)

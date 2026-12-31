@@ -62,7 +62,7 @@ type mailSection struct {
 	failure, unread *widget.Alert
 	none            *widget.Label
 	messages        *widget.ItemGroup
-	rows            *listRows[mailRowKey, peekedMessage]
+	rows            *widgets.KeptRows[mailRowKey, peekedMessage]
 }
 
 // peekedMessage is a message of a peek, the one at at.
@@ -203,7 +203,7 @@ func (v *mailView) newSection(id string) *mailSection {
 	s.none.SetWrap(true)
 	s.messages = widget.NewItemGroup()
 	s.messages.AddClass("mail-messages")
-	s.rows = newListRows(func(m peekedMessage) mailRowKey { return mailRowKey{id: m.ID, quoted: m.Snippet != ""} }, v.messageRow)
+	s.rows = widgets.NewKeptRows(func(m peekedMessage) mailRowKey { return mailRowKey{id: m.ID, quoted: m.Snippet != ""} }, v.messageRow)
 	if v.open[id] {
 		s.item.SetOpen(true)
 		s.item.Finish()
@@ -245,7 +245,7 @@ func (s *mailSection) show(a mail.AccountUnread) {
 func (s *mailSection) parts(a mail.AccountUnread) []widget.Widget {
 	showFailure(s.failure, shelllocale.T("dropdown-mail-error-title"), a.Err)
 	showFailure(s.unread, shelllocale.T("dropdown-mail-peek-error"), a.PeekErr)
-	s.messages.SetItems(s.rows.widgets(peekedMessages(a.Peek))...)
+	s.messages.SetItems(s.rows.Of(peekedMessages(a.Peek))...)
 	switch {
 	case a.Err != nil:
 		return []widget.Widget{s.failure}
@@ -271,7 +271,7 @@ func mailCountVariant(n uint32) widget.BadgeVariant {
 // text, Quick Look among its peek, mark read and archive; it opens the
 // message in lys-mail-client, and its context menu offers that and its
 // actions.
-func (v *mailView) messageRow(m peekedMessage) listRow[peekedMessage] {
+func (v *mailView) messageRow(m peekedMessage) widgets.KeptRow[peekedMessage] {
 	shown := m
 	row := widget.NewItem(v.font, "", "")
 	row.SetSmall(true)
@@ -300,7 +300,7 @@ func (v *mailView) messageRow(m peekedMessage) listRow[peekedMessage] {
 		menu = append(menu, widget.ActionItem(c.label, c.action))
 	}
 	row.AddBelow(actions)
-	return listRow[peekedMessage]{root: widget.NewContextMenu(v.font, row, menu...), set: func(m peekedMessage) {
+	return widgets.KeptRow[peekedMessage]{Root: widget.NewContextMenu(v.font, row, menu...), Show: func(m peekedMessage) {
 		shown = m
 		row.SetTitle(cmp.Or(m.FromName, m.FromAddr))
 		row.SetDescription(cmp.Or(m.Subject, shelllocale.T("dropdown-mail-no-subject")))

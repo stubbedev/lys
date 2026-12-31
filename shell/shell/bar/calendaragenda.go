@@ -8,6 +8,7 @@ import (
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/shell/service/agenda"
 	"github.com/stubbedev/lys/ui/widget"
@@ -43,8 +44,8 @@ type calendarAgenda struct {
 	*calendarRows
 	nothing               *widget.Label
 	eventGroup, todoGroup *widget.Box
-	eventsListed          *listRows[agenda.Event, eventShown]
-	todosListed           *listRows[todoRowKey, todoShown]
+	eventsListed          *widgets.KeptRows[agenda.Event, eventShown]
+	todosListed           *widgets.KeptRows[todoRowKey, todoShown]
 }
 
 func newCalendarAgenda(rows *calendarRows) *calendarAgenda {
@@ -61,8 +62,8 @@ func newCalendarAgenda(rows *calendarRows) *calendarAgenda {
 // show lists the events of d and, apart from them, its todos.
 func (a *calendarAgenda) show(d calendarDay, lists agenda.Todos) {
 	clock := shellClock(a.ctx.Config)
-	a.eventGroup.SetChildren(a.eventsListed.widgets(eventsShown(d.events, d.near))...)
-	a.todoGroup.SetChildren(a.todosListed.widgets(todosShown(d.todos, lists, func(t calendarapi.Task) todoTime { return dayTime(t, d.now, clock) }))...)
+	a.eventGroup.SetChildren(a.eventsListed.Of(eventsShown(d.events, d.near))...)
+	a.todoGroup.SetChildren(a.todosListed.Of(todosShown(d.todos, lists, func(t calendarapi.Task) todoTime { return dayTime(t, d.now, clock) }))...)
 	var groups []widget.Widget
 	if len(d.events) > 0 {
 		groups = append(groups, a.eventGroup)

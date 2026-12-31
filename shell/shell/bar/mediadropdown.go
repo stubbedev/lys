@@ -173,7 +173,7 @@ type mediaView struct {
 	check *widget.Icon
 
 	pickerList *widget.ItemGroup
-	pickerRows *listRows[mediaPickerRow, mediaPickerRow]
+	pickerRows *widgets.KeptRows[mediaPickerRow, mediaPickerRow]
 
 	lyrics       *lyricsPanel
 	lyricsButton *widget.Button
@@ -518,7 +518,7 @@ func (v *mediaView) pickerPage(font render.Font, px float64) widget.Widget {
 	card, list := itemCard()
 	card.AddClass("media-source-list")
 	v.pickerList = list
-	v.pickerRows = wholeRows(func(p mediaPickerRow) widget.Widget { return v.pickerRow(font, p) })
+	v.pickerRows = widgets.WholeRows(func(p mediaPickerRow) widget.Widget { return v.pickerRow(font, p) })
 	col.Append(scrolledCard(card, "picker-body"), true)
 	return col
 }
@@ -530,7 +530,7 @@ func (v *mediaView) buildPicker() {
 	if !slices.ContainsFunc(rows, func(p mediaPickerRow) bool { return p.selected }) {
 		v.check = nil
 	}
-	v.pickerList.SetItems(v.pickerRows.widgets(rows)...)
+	v.pickerList.SetItems(v.pickerRows.Of(rows)...)
 	v.pages.Show("sources")
 }
 

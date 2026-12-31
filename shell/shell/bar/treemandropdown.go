@@ -144,7 +144,7 @@ type treemanView struct {
 	detail    string
 	collapsed map[string]bool
 	cards     *keyedRows[string, treeman.Repo, *treemanCard]
-	chips     *listRows[treeman.Bucket, treemanChip]
+	chips     *widgets.KeptRows[treeman.Bucket, treemanChip]
 	// detailed is what the detail page was built for.
 	detailed treemanDetail
 
@@ -156,7 +156,7 @@ func treemanDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
 	v := &treemanView{ctx: ctx, font: font, px: px, collapsed: map[string]bool{}}
 	v.cards = &keyedRows[string, treeman.Repo, *treemanCard]{key: func(r treeman.Repo) string { return r.Repo }, build: func(r treeman.Repo) *treemanCard { return v.newCard(r.Repo) }}
-	v.chips = newListRows(func(c treemanChip) treeman.Bucket { return c.bucket }, v.summaryChip)
+	v.chips = widgets.NewKeptRows(func(c treemanChip) treeman.Bucket { return c.bucket }, v.summaryChip)
 	v.openFollow = newOpenFollow(ctx, v.follow)
 	v.reads = newRefresher(ctx, v.life, v.read, v.apply)
 	v.Box = widget.NewBox(widget.Column, 0, 0)
@@ -331,7 +331,7 @@ func (v *treemanView) renderList() {
 	v.renderSummary(shown.counts)
 	visible := make(map[*treemanCard]bool, len(shown.repos))
 	for _, r := range shown.repos {
-		c := v.cards.at(r.repo.Repo)
+		c := v.cards.At(r.repo.Repo)
 		visible[c] = true
 		c.sync(v, r)
 	}
@@ -359,17 +359,17 @@ func (v *treemanView) renderSummary(counts map[treeman.Bucket]uint32) {
 	for i, bucket := range order {
 		chips[i] = treemanChip{bucket: bucket, count: counts[bucket]}
 	}
-	v.summary.SetChildren(v.chips.widgets(chips)...)
+	v.summary.SetChildren(v.chips.Of(chips)...)
 }
 
-func (v *treemanView) summaryChip(c treemanChip) listRow[treemanChip] {
+func (v *treemanView) summaryChip(c treemanChip) widgets.KeptRow[treemanChip] {
 	chip := widget.NewBox(widget.Row, widget.Current().Spacing/2, 0)
 	chip.AddClass("treeman-stat")
 	chip.AppendAligned(statusDot(treemanLookOf(c.bucket).variant), false, widget.AlignCenter)
 	label := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, c.text(), 0)
 	label.AddClass("treeman-stat-label", css.Caption, css.DimLabel)
 	chip.AppendAligned(label, false, widget.AlignCenter)
-	return listRow[treemanChip]{root: chip, set: func(c treemanChip) { label.SetText(c.text()) }}
+	return widgets.KeptRow[treemanChip]{Root: chip, Show: func(c treemanChip) { label.SetText(c.text()) }}
 }
 
 func treemanBucketOrder(counts map[treeman.Bucket]uint32) []treeman.Bucket {
@@ -455,7 +455,7 @@ func (c *treemanCard) sync(v *treemanView, r treemanRepoShown) {
 	c.rows.hold(r.repo.Worktrees)
 	items := make([]widget.Widget, len(r.worktrees))
 	for i, wt := range r.worktrees {
-		items[i] = c.rows.at(treemanFace(wt))
+		items[i] = c.rows.At(treemanFace(wt))
 	}
 	c.group.SetItems(items...)
 	c.count.SetText(strconv.FormatUint(uint64(r.total), 10))

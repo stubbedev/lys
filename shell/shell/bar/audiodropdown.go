@@ -406,7 +406,7 @@ func (v *audioView) slid() bool {
 			return true
 		}
 	}
-	for _, it := range v.apps.items.held {
+	for it := range v.apps.items.All() {
 		if it.slider.Value() != it.row.vol.AveragePercentage() {
 			return true
 		}
@@ -762,7 +762,7 @@ type devicePicker struct {
 	view *audioView
 	kind audioKind
 	list *widget.ItemGroup
-	rows *listRows[pickerOption, pickerOption]
+	rows *widgets.KeptRows[pickerOption, pickerOption]
 	// built is the devices the list shows.
 	built []audioDevice
 }
@@ -789,7 +789,7 @@ func newDevicePicker(v *audioView, kind audioKind) *devicePicker {
 	card, list := itemCard()
 	card.AddClass("audio-device-list")
 	p.list = list
-	p.rows = wholeRows(p.option)
+	p.rows = widgets.WholeRows(p.option)
 	p.Append(scrolledCard(card, "picker-body"), true)
 	return p
 }
@@ -801,7 +801,7 @@ func (p *devicePicker) apply(devices []audioDevice, def *audioDevice) {
 	for i, d := range devices {
 		options[i] = pickerOption{key: d.key, description: d.description, subtitle: d.subtitle, icon: d.icon, active: def != nil && def.key == d.key}
 	}
-	p.list.SetItems(p.rows.widgets(options)...)
+	p.list.SetItems(p.rows.Of(options)...)
 }
 
 // row is DeviceOptionItem on lys-ui's Item: the device icon as the

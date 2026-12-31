@@ -113,7 +113,7 @@ func TestTheNetworkDropdownShowsAPromptAskedAgain(t *testing.T) {
 // next tick, which reads what it read before.
 func TestAVolumeTheServiceRefusedGoesBackOnATick(t *testing.T) {
 	v, src := openStreams(t, appStreamAt(1, "Zed", 40))
-	app := func() *appVolumeItem { return v.apps.items.at(pulse.StreamKey{Index: 1, Type: pulse.StreamPlayback}) }
+	app := func() *appVolumeItem { return v.apps.items.At(pulse.StreamKey{Index: 1, Type: pulse.StreamPlayback}) }
 	waitHeadless(t, v.ctx.loop, "the app", func() bool { return app() != nil })
 	for _, tc := range []struct {
 		name   string

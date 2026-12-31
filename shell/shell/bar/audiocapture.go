@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/render"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -88,9 +89,9 @@ type captureSection struct {
 	font   render.Font
 	px     float64
 	list   *widget.ItemGroup
-	mics   *listRows[privacy.MicUser, privacy.MicUser]
-	cams   *listRows[cameraRow, cameraRow]
-	shares *listRows[shareRow, shareRow]
+	mics   *widgets.KeptRows[privacy.MicUser, privacy.MicUser]
+	cams   *widgets.KeptRows[cameraRow, cameraRow]
+	shares *widgets.KeptRows[shareRow, shareRow]
 	// signal ends a camera's process (syscall.Kill; a test seam).
 	signal func(pid int, sig syscall.Signal) error
 
@@ -130,9 +131,9 @@ func newCaptureSection(ctx ModuleContext, font render.Font, px float64, refresh 
 	card, list := itemCard()
 	card.AddClass("audio-capture-list")
 	c.list = list
-	c.mics = newListRows(micRowKey, c.micRow)
-	c.cams = wholeRows(c.cameraRow)
-	c.shares = newListRows(func(s shareRow) shareRow { return s }, c.shareRow)
+	c.mics = widgets.NewKeptRows(micRowKey, c.micRow)
+	c.cams = widgets.WholeRows(c.cameraRow)
+	c.shares = widgets.NewKeptRows(func(s shareRow) shareRow { return s }, c.shareRow)
 	c.Box = dropdownSection(sectionLabel(font, shelllocale.T("dropdown-audio-capture")), card)
 	c.AddClass("audio-capture")
 	c.SetVisible(false)
@@ -159,7 +160,7 @@ func (c *captureSection) render() {
 	for i, sh := range s.shares {
 		shares[i] = shareRow{session: sh.Session, app: shareApp(sh), targets: shareTargets(sh)}
 	}
-	c.list.SetItems(slices.Concat(c.mics.widgets(s.mics), c.cams.widgets(cams), c.shares.widgets(shares))...)
+	c.list.SetItems(slices.Concat(c.mics.Of(s.mics), c.cams.Of(cams), c.shares.Of(shares))...)
 }
 
 func (c *captureSection) stage(pid int) cameraStage {
@@ -179,7 +180,7 @@ func micRowKey(u privacy.MicUser) privacy.MicUser {
 	return u
 }
 
-func (c *captureSection) micRow(u privacy.MicUser) listRow[privacy.MicUser] {
+func (c *captureSection) micRow(u privacy.MicUser) widgets.KeptRow[privacy.MicUser] {
 	label := c.label("")
 	mute := dropdownButton(label, func() {
 		stream, muted, name := u.Stream, !u.Muted, u.Name
@@ -190,9 +191,9 @@ func (c *captureSection) micRow(u privacy.MicUser) listRow[privacy.MicUser] {
 		})
 	}, "audio-capture-action", css.Outline, css.Small)
 	source := shelllocale.T("dropdown-privacy-mic", i18n.Str("source", u.Source))
-	return listRow[privacy.MicUser]{
-		root: c.withButtons(c.row(u.Name, source, c.ctx.Config.Microphone.IconLive), mute),
-		set: func(now privacy.MicUser) {
+	return widgets.KeptRow[privacy.MicUser]{
+		Root: c.withButtons(c.row(u.Name, source, c.ctx.Config.Microphone.IconLive), mute),
+		Show: func(now privacy.MicUser) {
 			u = now
 			if u.Muted {
 				label.SetText(shelllocale.T("dropdown-privacy-unmute"))
@@ -203,13 +204,13 @@ func (c *captureSection) micRow(u privacy.MicUser) listRow[privacy.MicUser] {
 	}
 }
 
-func (c *captureSection) shareRow(s shareRow) listRow[shareRow] {
+func (c *captureSection) shareRow(s shareRow) widgets.KeptRow[shareRow] {
 	stop := c.shareStops.button(shelllocale.T("dropdown-screen-share-stop"), s.session,
 		shelllocale.T("dropdown-screen-share-stop-failed", i18n.Str("app", s.app)),
 		func(ctx context.Context) error { return c.ctx.ScreenShares.Stop(ctx, s.session) })
-	return listRow[shareRow]{
-		root: c.withButtons(c.row(s.app, s.targets, c.ctx.Config.Microphone.CaptureScreenIcon), stop),
-		set:  func(shareRow) { c.shareStops.follow(stop, s.session) },
+	return widgets.KeptRow[shareRow]{
+		Root: c.withButtons(c.row(s.app, s.targets, c.ctx.Config.Microphone.CaptureScreenIcon), stop),
+		Show: func(shareRow) { c.shareStops.follow(stop, s.session) },
 	}
 }
 

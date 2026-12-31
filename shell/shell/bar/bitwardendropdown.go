@@ -191,7 +191,7 @@ type bitwardenView struct {
 	totpCode    vault.Value
 	totpReading bool
 	list        *widget.ItemGroup
-	items       *listRows[bwRowKey, vault.Item]
+	items       *widgets.KeptRows[bwRowKey, vault.Item]
 	listSt      *widget.Stack
 	more        *widget.Label
 	status      *widget.Label
@@ -216,7 +216,7 @@ type bitwardenView struct {
 	sendPw     *secretEntry
 	sendStatus *widget.Label
 	sendList   *widget.ItemGroup
-	sends      *listRows[bwSendFace, bwSendFace]
+	sends      *widgets.KeptRows[bwSendFace, bwSendFace]
 	sendSt     *widget.Stack
 }
 
@@ -513,7 +513,7 @@ func (v *bitwardenView) buildVault() widget.Widget {
 	page.Append(v.totpSt, false)
 	card, list := itemCard()
 	v.list = list
-	v.items = newListRows(bwRowKeyOf, v.row)
+	v.items = widgets.NewKeptRows(bwRowKeyOf, v.row)
 	v.listSt = pageStack()
 	v.listSt.Add("items", scrolledCard(card, ""))
 	v.listSt.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.ShieldCheck, shelllocale.T("dropdown-bitwarden-no-items"), ""))
@@ -806,7 +806,7 @@ func (v *bitwardenView) rebuildList() {
 		return
 	}
 	shown, total := bwMatches(v.vault.Items(), v.search.Text(), bitwardenListMax)
-	v.list.SetItems(v.items.widgets(shown)...)
+	v.list.SetItems(v.items.Of(shown)...)
 	if total == 0 {
 		v.listSt.Show("empty")
 	} else {
@@ -833,7 +833,7 @@ func bwRowKeyOf(it vault.Item) bwRowKey {
 
 // row is one item: its type's glyph, name and caption, a copy button
 // per field; a click copies the primary field.
-func (v *bitwardenView) row(it vault.Item) listRow[vault.Item] {
+func (v *bitwardenView) row(it vault.Item) widgets.KeptRow[vault.Item] {
 	row := widget.NewItem(v.font, it.Name, bwItemCaption(it))
 	row.SetSmall(true)
 	row.SetEllipsize(true)
@@ -846,9 +846,9 @@ func (v *bitwardenView) row(it vault.Item) listRow[vault.Item] {
 		buttons[i] = ghostIconButton(widget.NewThemeIcon(bwFieldIcon(f), int(v.px)), shelllocale.T("dropdown-bitwarden-copy-field", i18n.Str("field", bwFieldName(f))), func() { v.copyField(it, f) })
 		row.AddAction(buttons[i])
 	}
-	return listRow[vault.Item]{
-		root: widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(buttons...) }),
-		set: func(now vault.Item) {
+	return widgets.KeptRow[vault.Item]{
+		Root: widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(buttons...) }),
+		Show: func(now vault.Item) {
 			it = now
 			row.SetTitle(it.Name)
 			row.SetDescription(bwItemCaption(it))

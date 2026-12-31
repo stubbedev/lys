@@ -29,7 +29,7 @@ func TestKeyedRowsHoldARowPerKey(t *testing.T) {
 			t.Errorf("%s: rows %v, want %v", step.name, got, step.want)
 		}
 	}
-	if len(rows.held) != 0 {
-		t.Errorf("%d rows are held of an empty list", len(rows.held))
+	if rows.Len() != 0 {
+		t.Errorf("%d rows are held of an empty list", rows.Len())
 	}
 }

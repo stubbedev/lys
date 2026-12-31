@@ -106,7 +106,7 @@ func (v *bitwardenView) buildSends() widget.Widget {
 	page.Append(v.sendStatus, false)
 	card, list := itemCard()
 	v.sendList = list
-	v.sends = wholeRows(v.sendRow)
+	v.sends = widgets.WholeRows(v.sendRow)
 	v.sendSt = pageStack()
 	v.sendSt.Add("sends", scrolledCard(card, ""))
 	v.sendSt.Add("empty", widgets.EmptyState(widget.TextFace{Font: v.font, Px: v.px}, symbolic.Send, shelllocale.T("dropdown-bitwarden-send-none"), ""))
@@ -156,7 +156,7 @@ func (v *bitwardenView) listSends(sends []vault.Send) {
 	for i, s := range sends {
 		faces[i] = bwSendFace{id: s.ID, name: bwSendName(s), caption: bwSendCaption(s), icon: bwSendIcon(s.Type)}
 	}
-	v.sendList.SetItems(v.sends.widgets(faces)...)
+	v.sendList.SetItems(v.sends.Of(faces)...)
 	if len(sends) == 0 {
 		v.sendSt.Show("empty")
 		return

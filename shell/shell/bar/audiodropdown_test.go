@@ -170,8 +170,8 @@ func TestAnAppRowWritesEveryStreamOfItsProcess(t *testing.T) {
 	ctx.Pulse = svc
 	v := openView(t, ctx, audioDropdown).(*audioView)
 
-	waitHeadless(t, v.ctx.loop, "a row per process", func() bool { return len(v.apps.items.held) == 2 })
-	firefox := onHeadlessLoop(v.ctx.loop, func() *appVolumeItem { return v.apps.items.at(pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback}) })
+	waitHeadless(t, v.ctx.loop, "a row per process", func() bool { return v.apps.items.Len() == 2 })
+	firefox := onHeadlessLoop(v.ctx.loop, func() *appVolumeItem { return v.apps.items.At(pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback}) })
 	if firefox == nil {
 		t.Fatal("no row for firefox's first stream")
 	}
@@ -272,10 +272,10 @@ func TestAudioDropdownSectionsAndApps(t *testing.T) {
 	if selected != 1 {
 		t.Errorf("%d rows marked the default, want 1", selected)
 	}
-	if v.apps.Visible() != "apps" || len(v.apps.items.held) != 1 {
-		t.Fatalf("apps page %q with %d rows", v.apps.Visible(), len(v.apps.items.held))
+	if v.apps.Visible() != "apps" || v.apps.items.Len() != 1 {
+		t.Fatalf("apps page %q with %d rows", v.apps.Visible(), v.apps.items.Len())
 	}
-	app := v.apps.items.at(pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback})
+	app := v.apps.items.At(pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback})
 	if app == nil || app.value.Text() != "100%" {
 		t.Fatalf("firefox row = %+v", app)
 	}
@@ -304,7 +304,7 @@ func TestAudioDropdownSectionsAndApps(t *testing.T) {
 		st, _ := srv.SinkInput(40)
 		return st.Volume[0] < native.VolumeNorm
 	})
-	if v.apps.items.at(pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback}) != app {
+	if v.apps.items.At(pulse.StreamKey{Index: 40, Type: pulse.StreamPlayback}) != app {
 		t.Error("a volume change rebuilt the app row")
 	}
 

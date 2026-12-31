@@ -66,7 +66,7 @@ type backgroundAppsView struct {
 	*widget.Box
 	pages *widget.Stack
 	list  *widget.ItemGroup
-	rows  *listRows[backgroundapps.App, backgroundapps.App]
+	rows  *widgets.KeptRows[backgroundapps.App, backgroundapps.App]
 	stops *stopButtons[backgroundapps.InstanceID]
 
 	*openFollow
@@ -84,7 +84,7 @@ func backgroundAppsDropdown(ctx ModuleContext) widget.Widget {
 	card, list := itemCard()
 	card.AddClass("background-apps-dropdown-list")
 	v.list = list
-	v.rows = newListRows(backgroundAppKey, v.row)
+	v.rows = widgets.NewKeptRows(backgroundAppKey, v.row)
 	v.pages = pageStack()
 	v.pages.Add("apps", growingScroll(scrolledCard(card, "")))
 	v.pages.Add("empty", widgets.EmptyState(widget.TextFace{Font: font, Px: px}, icon, shelllocale.T("dropdown-background-apps-empty"), ""))
@@ -100,7 +100,7 @@ func (v *backgroundAppsView) rebuild() {
 	if v.src != nil {
 		apps = v.src.List()
 	}
-	v.list.SetItems(v.rows.widgets(apps)...)
+	v.list.SetItems(v.rows.Of(apps)...)
 	if len(apps) == 0 {
 		v.pages.Show("empty")
 		return
@@ -116,7 +116,7 @@ func backgroundAppKey(a backgroundapps.App) backgroundapps.App {
 }
 
 // row is one app: its icon, its name over its status message, and Stop.
-func (v *backgroundAppsView) row(a backgroundapps.App) listRow[backgroundapps.App] {
+func (v *backgroundAppsView) row(a backgroundapps.App) widgets.KeptRow[backgroundapps.App] {
 	row := widget.NewItem(v.font, a.Name, "")
 	row.SetSmall(true)
 	row.SetEllipsize(true)
@@ -131,9 +131,9 @@ func (v *backgroundAppsView) row(a backgroundapps.App) listRow[backgroundapps.Ap
 		shelllocale.T("dropdown-background-apps-stop-failed", i18n.Str("app", name)),
 		func(ctx context.Context) error { return v.src.Stop(ctx, instance) })
 	row.AddAction(stop)
-	return listRow[backgroundapps.App]{
-		root: widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(stop) }),
-		set: func(a backgroundapps.App) {
+	return widgets.KeptRow[backgroundapps.App]{
+		Root: widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(stop) }),
+		Show: func(a backgroundapps.App) {
 			row.SetDescription(a.Message)
 			v.stops.follow(stop, instance)
 		},

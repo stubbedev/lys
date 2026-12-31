@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -107,7 +108,7 @@ type energySection struct {
 	box   *widget.Box
 	pages *widget.Stack
 	list  *widget.ItemGroup
-	rows  *listRows[energyRowKey, energyRow]
+	rows  *widgets.KeptRows[energyRowKey, energyRow]
 	quits *stopButtons[appenergy.Target]
 }
 
@@ -117,7 +118,7 @@ func (v *batteryView) energySection() widget.Widget {
 	card, list := itemCard()
 	card.AddClass("battery-energy")
 	s.list = list
-	s.rows = newListRows(func(r energyRow) energyRowKey { return r.energyRowKey }, s.row)
+	s.rows = widgets.NewKeptRows(func(r energyRow) energyRowKey { return r.energyRowKey }, s.row)
 	s.pages = pageStack()
 	s.pages.Add("apps", card)
 	s.pages.Add("none", v.infoNote("battery-energy-none", shelllocale.T("dropdown-battery-energy-none")))
@@ -158,7 +159,7 @@ func (s *energySection) apply() {
 			usage: appEnergyUsage(r, a),
 		}
 	}
-	s.list.SetItems(s.rows.widgets(rows)...)
+	s.list.SetItems(s.rows.Of(rows)...)
 	s.pages.Show("apps")
 }
 
@@ -178,7 +179,7 @@ type energyRow struct {
 	usage string
 }
 
-func (s *energySection) row(a energyRow) listRow[energyRow] {
+func (s *energySection) row(a energyRow) widgets.KeptRow[energyRow] {
 	v := s.view
 	row := widget.NewItem(v.font, a.name, "")
 	row.SetSmall(true)
@@ -209,7 +210,7 @@ func (s *energySection) row(a energyRow) listRow[energyRow] {
 			s.quits.follow(quit, a.target)
 		}
 	}
-	return listRow[energyRow]{root: widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(buttons...) }), set: set}
+	return widgets.KeptRow[energyRow]{Root: widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem { return buttonItems(buttons...) }), Show: set}
 }
 
 func (s *energySection) follow(life context.Context) {

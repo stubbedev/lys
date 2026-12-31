@@ -447,7 +447,7 @@ func TestTreemanSearchFiltersTheList(t *testing.T) {
 	ctx := newTestContext(t, config.Defaults())
 	ctx.Treeman = src
 	v := openView(t, ctx, treemanDropdown).(*treemanView)
-	shell := v.cards.at("acme-shell")
+	shell := v.cards.At("acme-shell")
 	head := treetest.WithClass(shell, "treeman-repo-header")[0].(*widget.Item)
 	doOnLoopOf(ctx, func() { head.ClickAt(widget.Point{}) })
 	if shell.fold.Revealed() {
@@ -480,7 +480,7 @@ func TestTreemanSearchFiltersTheList(t *testing.T) {
 	if n := len(shownCards(v)); n != 2 || !slices.Equal(rowBranches(shell), []string{"master", "feat"}) {
 		t.Errorf("cleared: %d cards, acme-shell rows %q, want both cards and every row", n, rowBranches(shell))
 	}
-	if shell.fold.Revealed() || !v.cards.at("acme-ui").fold.Revealed() {
+	if shell.fold.Revealed() || !v.cards.At("acme-ui").fold.Revealed() {
 		t.Error("clearing the query lost the folds as they were")
 	}
 	if chips := treetest.WithClass(v.list, "treeman-stat"); len(chips) != 2 {

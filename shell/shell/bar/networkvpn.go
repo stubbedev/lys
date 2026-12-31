@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/vpntext"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/styling"
 	"github.com/stubbedev/lys/lib/portalrequest"
 	"github.com/stubbedev/lys/lib/render"
@@ -119,13 +120,13 @@ type netVPNs struct {
 	*widget.Box
 	v        *networkView
 	rows     *widget.ItemGroup
-	profiles *listRows[string, network.VPN]
+	profiles *widgets.KeptRows[string, network.VPN]
 	add      *widget.Item
 }
 
 func newNetVPNs(v *networkView) *netVPNs {
 	s := &netVPNs{v: v}
-	s.profiles = newListRows(func(r network.VPN) string { return r.UUID }, s.row)
+	s.profiles = widgets.NewKeptRows(func(r network.VPN) string { return r.UUID }, s.row)
 	card, rows := itemCard()
 	card.AddClass("network-list")
 	s.rows = rows
@@ -143,7 +144,7 @@ func newNetVPNs(v *networkView) *netVPNs {
 
 // apply lists the profiles, the add row last.
 func (s *netVPNs) apply(profiles []network.VPN) {
-	s.rows.SetItems(append(s.profiles.widgets(profiles), s.add)...)
+	s.rows.SetItems(append(s.profiles.Of(profiles), s.add)...)
 }
 
 // row is a VPN on lys-ui's Item: the state glyph as the media, the
@@ -151,7 +152,7 @@ func (s *netVPNs) apply(profiles []network.VPN) {
 // the action. Activating the row toggles the tunnel; the edit button keeps its own click. The name and a
 // reason keep to one line each, the tooltip holding the reason whole.
 // Its context menu does as the row and its edit button do.
-func (s *netVPNs) row(r network.VPN) listRow[network.VPN] {
+func (s *netVPNs) row(r network.VPN) widgets.KeptRow[network.VPN] {
 	v, uuid := s.v, r.UUID
 	row := widget.NewItem(v.font, "", "")
 	row.SetSmall(true)
@@ -166,11 +167,11 @@ func (s *netVPNs) row(r network.VPN) listRow[network.VPN] {
 	gear := widget.NewThemeIcon(symbolic.Settings, int(v.px))
 	row.AddAction(iconButton(gear, edit.Label, edit.OnClick, "network-vpn-edit", css.Ghost, css.Icon, css.Small))
 	var look vpnLook
-	return listRow[network.VPN]{
-		root: widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem {
+	return widgets.KeptRow[network.VPN]{
+		Root: widget.NewContextMenuFunc(v.font, row, func() []widget.MenuItem {
 			return []widget.MenuItem{{Label: shelllocale.T(look.toggle), OnClick: toggle}, edit}
 		}),
-		set: func(r network.VPN) {
+		Show: func(r network.VPN) {
 			look = vpnLookOf(r.State)
 			row.SetTitle(r.Name)
 			row.SetDescription(vpnRowCaption(r))

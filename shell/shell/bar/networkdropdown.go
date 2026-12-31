@@ -87,7 +87,7 @@ type networkView struct {
 	state        netListState
 	cur          netState
 	cache        []apSnapshot
-	rows         *listRows[apRowKey, apSnapshot]
+	rows         *widgets.KeptRows[apRowKey, apSnapshot]
 	selection    *apSnapshot
 	signIn       eapTarget
 	pendingSSID  string
@@ -216,7 +216,7 @@ func newNetworkView(ctx ModuleContext, deps netDeps) *networkView {
 	v.password = newNetPasswordForm(v)
 	v.enterprise = newNetEnterpriseForm(v)
 	v.list = widget.NewItemGroup()
-	v.rows = newListRows(apRowKeyOf, v.row)
+	v.rows = widgets.NewKeptRows(apRowKeyOf, v.row)
 	v.listCard = widget.NewBox(widget.Column, 0, 0)
 	v.listCard.AddClass(css.Card, "network-list")
 	v.listCard.Append(dropdownScroll(v.list, "network-list-scroll"), true)
@@ -336,7 +336,7 @@ func (v *networkView) rebuildList() {
 	if len(live) > 0 || len(v.cache) == 0 || v.state != netScanning {
 		v.cache = mergeWithCache(live, v.cache, connected, v.cur.known)
 	}
-	v.list.SetItems(v.rows.widgets(v.cache)...)
+	v.list.SetItems(v.rows.Of(v.cache)...)
 	v.availSection.SetVisible(wifiAvail)
 	v.password.SetVisible(wifiAvail && v.state == netPasswordEntry)
 	v.enterprise.SetVisible(wifiAvail && v.state == netEnterpriseEntry)
@@ -417,7 +417,7 @@ func apRowKeyOf(ap apSnapshot) apRowKey {
 // button, shown while hovered or focused, as the action. Activating the
 // row - any part of it but the forget button, which keeps its own
 // click - selects the network.
-func (v *networkView) row(ap apSnapshot) listRow[apSnapshot] {
+func (v *networkView) row(ap apSnapshot) widgets.KeptRow[apSnapshot] {
 	ssid := ap.ssid
 	row := widget.NewItem(v.font, ap.ssid, rowSecurityLabel(ap))
 	row.SetSmall(true)
@@ -432,7 +432,7 @@ func (v *networkView) row(ap apSnapshot) listRow[apSnapshot] {
 	row.SetMedia(ring, widget.MediaBare)
 	set := func(ap apSnapshot) { ring.setPercent(signalStep(ap.strength)) }
 	if !ap.known {
-		return listRow[apSnapshot]{root: widget.NewContextMenu(v.font, row, connect), set: set}
+		return widgets.KeptRow[apSnapshot]{Root: widget.NewContextMenu(v.font, row, connect), Show: set}
 	}
 	forget := widget.MenuItem{Label: shelllocale.T("dropdown-network-forget"), OnClick: func() { v.askForget(ssid, v.forget) }}
 	forgetBtn := v.ghostText(forget.Label, "network-item-forget", forget.OnClick)
@@ -443,7 +443,7 @@ func (v *networkView) row(ap apSnapshot) listRow[apSnapshot] {
 	trailing.Add("actions", forgetBtn)
 	trailing.Show("idle")
 	row.AddAction(trailing)
-	return listRow[apSnapshot]{root: widget.NewContextMenu(v.font, newRevealSlot(row, trailing, "idle", "actions"), connect, forget), set: set}
+	return widgets.KeptRow[apSnapshot]{Root: widget.NewContextMenu(v.font, newRevealSlot(row, trailing, "idle", "actions"), connect, forget), Show: set}
 }
 
 // find is the cached entry for ssid.
