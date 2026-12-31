@@ -17,7 +17,6 @@ import (
 	"github.com/stubbedev/lys/agents/checkpoint"
 	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/lib/mediatype"
-	"github.com/stubbedev/lys/lib/sqlitedb"
 	"github.com/stubbedev/lys/lib/sqlitedb/sqlitedbtest"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/textsearch"
@@ -137,15 +136,10 @@ func TestASessionIsStoredWithItsSetup(t *testing.T) {
 }
 
 func TestASessionThatNeverAskedStillNeverAsks(t *testing.T) {
-	const before = 8
-	path := filepath.Join(t.TempDir(), "agents.db")
-	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: migrations[:before]})
-	check(t, err)
-	s := over(db)
+	s, today := openedBefore(t, "$.approvals")
 	never := session(t, s, "never", func(x *Session) { x.Approvals = "all" })
 	rules := session(t, s, "rules")
-	check(t, s.Close())
-	s = opened(t, path)
+	s = today()
 	for _, want := range []agentsapi.Session{never, rules} {
 		if want.ID == never.ID {
 			want.Approvals = agentsapi.ApproveAll
@@ -601,6 +595,7 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		INSERT INTO checkpoints (workspace, message, files) SELECT s.workspace, m.id, 'f' FROM messages m JOIN sessions s ON s.id = m.session WHERE m.id % 3 = 0;
 		INSERT INTO checkpoints (workspace, rewind, files) SELECT 'w1', id, 'f' FROM rewinds;
 		UPDATE messages SET dropped = 1 WHERE id % 50 = 0;
+		UPDATE messages SET said = 'w' || (id % 20) WHERE id % 3 = 0;
 		INSERT INTO written SELECT session, 'f' || id, 'd' FROM messages;
 		INSERT INTO consents SELECT id, 'lsp ' || num, 'd' FROM workspaces;
 		INSERT INTO allowances (id, workspace, rule, folders, says) SELECT 'a' || num, 'w' || (num % 20 + 1), 'r' || num, 'null', 's' FROM sessions WHERE num <= 5000;
@@ -683,7 +678,9 @@ func TestEveryQueryUsesItsIndex(t *testing.T) {
 		"seen":                  {seenSQL, []any{"s1", "f"}, []string{"SEARCH seen USING PRIMARY KEY (session=? AND path=?)"}},
 		"usage add":             {usageAddSQL, []any{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1}, nil},
 		"usage":                 {usageSQL, []any{1, 2, 10}, []string{"SEARCH usage USING INDEX usage_by_time (at>? AND at<?)"}},
-		"message add":           {messageAddSQL, []any{"s1", "answer", "", "", 1, nil, nil, nil, 0, 1}, nil},
+		"message add":           {messageAddSQL, []any{"s1", "answer", "", "", 1, nil, nil, nil, 0, 1, "s1"}, nil},
+		"history":               {historySQL, []any{"w1", 9, "text", "ran", 10}, []string{"SEARCH m USING INDEX messages_said (said=? AND id<?)", "SEARCH s USING INDEX sessions_by_id (id=?)", "SEARCH p USING INDEX sqlite_autoindex_parts_1 (message=?)"}},
+		"history of session":    {historyOfSessionSQL, []any{"s1", 9, "text", "ran", 10}, []string{"SEARCH m USING COVERING INDEX messages_said_in (session=? AND dropped=? AND id<?)", "SEARCH s USING INDEX sessions_by_id (id=?)", "SEARCH p USING INDEX sqlite_autoindex_parts_1 (message=?)"}},
 		"message finish":        {messageFinishSQL, []any{"{}", nil, 0, 1}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
 		"message close":         {messageCloseSQL, []any{1}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
 		"introduced set":        {introducedSetSQL, []any{"{}", 1}, []string{"SEARCH messages USING INTEGER PRIMARY KEY (rowid=?)"}},
@@ -1000,17 +997,13 @@ func TestWhatASessionWroteIsItsOwn(t *testing.T) {
 }
 
 func TestAnOlderStoreFindsEveryTitleAndMemoryStill(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "agents.db")
-	db, err := sqlitedb.Open(t.Context(), sqlitedb.Config{Path: path, Migrations: sqlitedbtest.Before(t, migrations, `, instance)`)})
-	check(t, err)
-	s := over(db)
+	s, today := openedBefore(t, `, instance)`)
 	session(t, s, "one", func(x *Session) { x.Title = "Größe messen" })
 	session(t, s, "two", func(x *Session) { x.Title = "Get it going" })
 	must(s.SetMemory(t.Context(), Memory{ID: "m", Title: "Builds", Content: "with just and nix", Updated: start}))(t)
 	changes := 0
 	for range 2 {
-		check(t, s.Close())
-		s = opened(t, path)
+		s = today()
 		for title, want := range map[string]string{"g": "two one", "grosse": "", "größe m": "one", "goi": "two"} {
 			if got := ids(must(s.SearchSessions(t.Context(), agentsapi.SearchSessions{Words: title}))(t).Sessions); got != want {
 				t.Errorf("%q finds %q, want %q", title, got, want)

@@ -123,3 +123,31 @@ func TestAnOldCommandIsShortened(t *testing.T) {
 		}
 	}
 }
+
+func TestTheHistoryIsOfTheWorkspaceAsked(t *testing.T) {
+	with(t, modeltest.Func(sayOK), nil, func(t *testing.T, h *harness) {
+		h.ask("go")
+		if err := h.record("ls", "", 0); err != nil {
+			t.Fatal(err)
+		}
+		w := h.view().Session.Workspace
+		if got, err := h.PromptHistory(t.Context(), agentsapi.HistoryOf{Workspace: w, Session: h.id}); err != nil || !slices.Equal(got, []agentsapi.PastPrompt{{Text: "ls", Command: true}, {Text: "go"}}) {
+			t.Errorf("the user said %+v, %v", got, err)
+		}
+		other, err := h.OpenWorkspace(t.Context(), agentsapi.OpenWorkspace{Root: h.dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, tc := range map[string]struct {
+			req  agentsapi.HistoryOf
+			want error
+		}{
+			"no workspace": {agentsapi.HistoryOf{Workspace: "gone"}, agentsapi.ErrNotFound}, "no session": {agentsapi.HistoryOf{Workspace: w, Session: "gone"}, agentsapi.ErrNotFound},
+			"another workspace": {agentsapi.HistoryOf{Workspace: other.ID, Session: h.id}, agentsapi.ErrInvalid},
+		} {
+			if got, err := h.PromptHistory(t.Context(), tc.req); !errors.Is(err, tc.want) {
+				t.Errorf("%s gives %+v, %v", name, got, err)
+			}
+		}
+	})
+}

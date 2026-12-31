@@ -15,7 +15,7 @@ import (
 const (
 	messageColumns = `id, kind, provider, model, created, finish, sent, introduced, keeps`
 
-	messageAddSQL    = `INSERT INTO messages (session, kind, provider, model, created, finish, sent, introduced, keeps, open) VALUES (?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?) RETURNING id`
+	messageAddSQL    = `INSERT INTO messages (session, kind, provider, model, created, finish, sent, introduced, keeps, open, said) VALUES (?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?, (SELECT workspace FROM sessions WHERE id = ? AND parent IS NULL)) RETURNING id`
 	messageFinishSQL = `UPDATE messages SET finish = ?, sent = ?, open = ? WHERE id = ?`
 	messageCloseSQL  = `UPDATE messages SET open = 0 WHERE id = ?`
 	introducedSetSQL = `UPDATE messages SET introduced = ? WHERE id = ?`
@@ -34,6 +34,15 @@ const (
 	openSQL           = `SELECT id, session FROM messages WHERE open = 1 ORDER BY id`
 )
 
+// saidIn is the session of whose workspace a message of a kind is in the
+// history, "" when it is in none. One of an agent is in none either.
+func saidIn(session agentsapi.SessionID, kind agentsapi.Kind) agentsapi.SessionID {
+	if kind == agentsapi.KindPrompt || kind == agentsapi.KindCommand {
+		return session
+	}
+	return ""
+}
+
 func addMessage(ctx context.Context, tx *sql.Tx, session agentsapi.SessionID, m *Message) error {
 	finish, err := optional(m.Finish, m.Finish != nil)
 	if err != nil {
@@ -48,7 +57,7 @@ func addMessage(ctx context.Context, tx *sql.Tx, session agentsapi.SessionID, m 
 		return err
 	}
 	open := m.Kind == agentsapi.KindAnswer && m.Finish == nil
-	if err := tx.QueryRowContext(ctx, messageAddSQL, session, m.Kind, m.Model.Provider, m.Model.Model, m.Created.UnixMilli(), finish, sent, introduced, m.Keeps, open).Scan(&m.ID); err != nil {
+	if err := tx.QueryRowContext(ctx, messageAddSQL, session, m.Kind, m.Model.Provider, m.Model.Model, m.Created.UnixMilli(), finish, sent, introduced, m.Keeps, open, saidIn(session, m.Kind)).Scan(&m.ID); err != nil {
 		return err
 	}
 	for i, p := range m.Parts {

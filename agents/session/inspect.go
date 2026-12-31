@@ -55,8 +55,20 @@ func (l *live) record(ctx context.Context, ran agentsapi.Ran) error {
 }
 
 // PromptHistory implements agentsapi.Inspections.
-func (s *Service) PromptHistory(context.Context, agentsapi.HistoryOf) ([]agentsapi.PastPrompt, error) {
-	return nil, errUnsupported
+func (s *Service) PromptHistory(ctx context.Context, req agentsapi.HistoryOf) ([]agentsapi.PastPrompt, error) {
+	if _, err := s.deps.Store.Workspace(ctx, req.Workspace); err != nil {
+		return nil, err
+	}
+	if req.Session != "" {
+		session, err := s.deps.Store.Session(ctx, req.Session)
+		if err != nil {
+			return nil, err
+		}
+		if session.Workspace != req.Workspace {
+			return nil, agentsapi.Errorf(agentsapi.CodeInvalid, "the session %s is of another workspace", req.Session)
+		}
+	}
+	return s.deps.Store.PromptHistory(ctx, req)
 }
 
 // LanguageServers implements agentsapi.Inspections.

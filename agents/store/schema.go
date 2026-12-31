@@ -220,4 +220,10 @@ var migrations = []sqlitedb.Migration{
 		textsearch.Texts{Table: "memory_texts", Columns: []string{"title", "content"}},
 	),
 	{Schema: textsearch.KeepVocabulary("session_titles")},
+	{Schema: `
+	ALTER TABLE messages ADD COLUMN said TEXT;
+	UPDATE messages SET said = (SELECT workspace FROM sessions WHERE id = messages.session AND parent IS NULL) WHERE kind = 'prompt';
+	CREATE INDEX messages_said ON messages (said, id) WHERE said IS NOT NULL AND dropped IS NULL;
+	CREATE INDEX messages_said_in ON messages (session, dropped, id, said) WHERE said IS NOT NULL;
+	`},
 }
