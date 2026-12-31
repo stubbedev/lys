@@ -114,7 +114,9 @@ type List struct {
 	hover int
 	// dropRow is the item a drag over the list would drop into
 	// (SetDropRow), -1 for none.
-	dropRow  int
+	dropRow int
+	// told is how many rows the model had when the list last heard of it.
+	told     int
 	rows     map[int]*listRow
 	order    []*listRow
 	orderBuf []*listRow
@@ -447,6 +449,7 @@ func (l *List) changed() {
 		}
 	}
 	clear(l.parked)
+	l.told = n
 	l.countLines()
 	l.offY = min(max(0, l.offY), l.scrollMax())
 	l.clampTo(n)
@@ -454,16 +457,31 @@ func (l *List) changed() {
 	l.InvalidateLayout()
 }
 
-// RowsChanged is Refresh for a caller that knows which rows changed:
-// the length is re-queried, and of the cached row widgets those stale
-// reports are asked for again while the others are kept.
+// RowsChanged is Refresh for a caller that knows which rows changed: of
+// the cached row widgets those stale reports are asked for again, and
+// the others are kept and repaint only where one before them grew or
+// shrank. A model of another length than the list was told of has all of
+// it laid out; with that length and nothing stale there is nothing to do.
 func (l *List) RowsChanged(stale func(i int) bool) {
-	for i := range l.rows {
+	for i := range l.parked {
 		if stale(i) {
-			l.evict(i)
+			delete(l.parked, i)
 		}
 	}
-	l.changed()
+	gone := false
+	for i, r := range l.rows {
+		if stale(i) {
+			l.InvalidateRect(r.Bounds().Intersect(l.view))
+			l.evict(i)
+			gone = true
+		}
+	}
+	switch {
+	case l.model.len() != l.told:
+		l.changed()
+	case gone:
+		l.rearrange()
+	}
 }
 
 // RowsInserted tells the list that the model now holds n new rows from
@@ -491,6 +509,7 @@ func (l *List) RowsRemoved(i, n int) {
 func (l *List) reindex(at, gone, come int) {
 	to := func(i int) int { return movedIndex(i, at, gone, come) }
 	n, c := l.model.len(), l.columns()
+	l.told = n
 	was := n + gone - come
 	l.lines.resize(l.linesOf(was))
 	held := l.lines.at(l.offY) * c

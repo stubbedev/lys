@@ -62,6 +62,13 @@ func (s *served) List(ctx context.Context, v notesapi.View, after notesapi.Place
 	return s.Notes.List(ctx, v, after, limit)
 }
 
+func (s *served) Find(ctx context.Context, words string, limit uint32) (notesapi.Found, error) {
+	if s.refused != nil {
+		return notesapi.Found{}, s.refused
+	}
+	return s.Notes.Find(ctx, words, limit)
+}
+
 func (s *served) Create(ctx context.Context, folder string, text []byte) (notesapi.Created, error) {
 	made, err := s.Notes.Create(ctx, folder, text)
 	if s.created != nil {

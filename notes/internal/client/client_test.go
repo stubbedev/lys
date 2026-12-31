@@ -3,6 +3,7 @@ package client
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -920,5 +921,148 @@ func TestCtrlCommaOpensThePageOfTheNotesInSettings(t *testing.T) {
 	hs.key(',', app.ModCtrl)
 	if want := []settingspage.Setting{{Path: settingspage.NotesPath}}; !reflect.DeepEqual(hs.settings, want) {
 		t.Errorf("it opened %+v, want %+v", hs.settings, want)
+	}
+}
+
+// soups are more notes than the list shows at once, each other one with a leek,
+// and two in a folder.
+func soups(t *testing.T) func(*served) {
+	return func(s *served) {
+		for i := range 40 {
+			s.written(t, notesapi.ID(fmt.Sprintf("soup%02d.md", i)), fmt.Sprintf("# Soup %02d\n\nwith a %s\n", i, []string{"leek", "bean"}[i%2]), time.Duration(i+1)*time.Hour)
+		}
+		s.written(t, "work/plan.md", "# Plan\n\nship it\n", 100*time.Hour)
+		s.written(t, "work/list.md", "# List\n\nbuy it\n", 101*time.Hour)
+	}
+}
+
+// inView are the rows of the list on screen, by what they are of.
+func (hs *harness) inView() map[notesapi.ID]widget.Widget {
+	hs.lay(windowWidth, windowHeight)
+	out := map[notesapi.ID]widget.Widget{}
+	hs.Run(func() {
+		widget.CollectDamage(hs.c.Root())
+		for _, w := range hs.c.list.list.Children() {
+			at, _ := w.(widget.AccessibleItem).AccessibleItem()
+			out[hs.c.list.rows.All()[at-1].ID] = w
+		}
+	})
+	return out
+}
+
+// redraws reports whether anything of the list is drawn after do.
+func (hs *harness) redraws(do func()) (drawn bool) {
+	hs.inView()
+	hs.Do(do)
+	hs.lay(windowWidth, windowHeight)
+	hs.Run(func() {
+		rects, _ := widget.CollectDamage(hs.c.Root())
+		drawn = slices.ContainsFunc(rects, func(r render.Rect) bool { return !r.Intersect(hs.c.list.list.Bounds()).Empty() })
+	})
+	return drawn
+}
+
+func (hs *harness) offset() (y int) {
+	hs.Run(func() { y = hs.c.list.list.AxisRange(widget.Column).Offset })
+	return y
+}
+
+func TestASearchDrawsOnlyWhatItChanges(t *testing.T) {
+	hs := newHarness(t, soups(t), setup{})
+	hs.Do(func() { hs.c.list.find("so") })
+	was := hs.inView()
+	if len(was) == 0 {
+		t.Fatal("nothing is found")
+	}
+	if hs.redraws(func() { hs.c.list.find("soup") }) {
+		t.Error("a search that finds the same draws the list again")
+	}
+	if now := hs.inView(); !maps.Equal(now, was) {
+		t.Error("a search that finds the same makes rows again")
+	}
+	for _, words := range []string{"soup leek", "soup"} {
+		was := hs.inView()
+		hs.Do(func() { hs.c.list.find(words) })
+		now, stay := hs.inView(), 0
+		for id, w := range now {
+			if before, stood := was[id]; stood {
+				stay++
+				if before != w {
+					t.Errorf("the search for %q makes the row of %v again", words, id)
+				}
+			}
+		}
+		if stay == 0 || len(now) == stay && len(now) == len(was) {
+			t.Errorf("the search for %q has %d rows in view, %d of them from before", words, len(now), stay)
+		}
+	}
+}
+
+func TestAnotherPlaceStartsAtItsTop(t *testing.T) {
+	hs := newHarness(t, soups(t), setup{})
+	hs.inView()
+	hs.Do(func() { hs.c.list.list.Select(30) })
+	hs.inView()
+	if hs.offset() == 0 {
+		t.Fatal("the list is not scrolled")
+	}
+	hs.Do(func() { hs.c.show(Place{Kind: PlaceFolder, Name: "work"}) })
+	hs.inView()
+	hs.Run(func() {
+		if e, any := hs.c.list.rows.Selected(); any {
+			t.Errorf("%v is selected", e.ID)
+		}
+	})
+	if y := hs.offset(); y != 0 || len(hs.listed()) != 2 {
+		t.Errorf("the list is at %d of %q", y, hs.listed())
+	}
+}
+
+func TestTheListShowsTheLastAnswerUntilTheNext(t *testing.T) {
+	hs := newHarness(t, soups(t), setup{})
+	was, focused := hs.listed(), hs.Focused
+	asks := func(words string, waits func()) {
+		t.Helper()
+		hs.Do(func() {
+			hs.c.list.find(words)
+			waits()
+		})
+	}
+	asks("zebra", func() {
+		if got := len(hs.c.list.rows.All()); got != len(was) || hs.c.list.empty.Visible() {
+			t.Errorf("before the answer the list has %d rows of %d", got, len(was))
+		}
+		for _, key := range []widget.KeyAction{widget.KeyDown, widget.KeyEnter} {
+			field := &searchField{l: hs.c.list}
+			if !field.InterceptKey(hs.c.list.search, key, 0) || hs.Focused != focused {
+				t.Error("a key goes to a row that is not an answer")
+			}
+		}
+	})
+	says := func() (out []string) {
+		hs.Run(func() { out = treetest.Labels(hs.c.list.empty) })
+		return out
+	}
+	if got := says(); len(hs.listed()) != 0 || !slices.Contains(got, locale.T().Get("notes-nothing-found")) {
+		t.Errorf("nothing is found and it says %q", got)
+	}
+	var page widget.Widget
+	hs.Run(func() { page = hs.c.list.empty.Children()[0] })
+	hs.searches("zebras")
+	hs.Run(func() {
+		if hs.c.list.empty.Children()[0] != page {
+			t.Error("nothing is found again and it is said anew")
+		}
+	})
+	hs.searches("")
+	hs.notes.refused = errors.New("away")
+	hs.searches("soup")
+	if got := says(); len(hs.listed()) != 0 || !slices.Contains(got, locale.T().Get("notes-read-failed")) {
+		t.Errorf("a search that fails leaves %q and says %q", hs.listed(), got)
+	}
+	hs.notes.refused = nil
+	hs.Do(hs.c.Changed)
+	if len(hs.listed()) == 0 {
+		t.Error("the search is not made again")
 	}
 }

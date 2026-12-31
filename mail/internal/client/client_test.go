@@ -128,7 +128,11 @@ func TestPagesLoadAsTheListNearsItsEndAndVisitEachMessageOnce(t *testing.T) {
 		t.Fatalf("first page %d rows", len(got))
 	}
 	for range 5 {
-		hs.do(func() { hs.c.messages.ahead(len(hs.c.messages.rows.All()) - 1) })
+		hs.do(func() {
+			hs.layout()
+			hs.c.messages.list.RevealRow(len(hs.c.messages.rows.All()) - 1)
+			hs.layout()
+		})
 	}
 	got := hs.messageSubjects()
 	if len(got) != len(all) || len(slices.Compact(slices.Sorted(slices.Values(got)))) != len(all) {

@@ -32,6 +32,8 @@ type entry struct {
 	detail string
 	// section is the letter or the month that the row is under, "" for none.
 	section string
+	// leads is that it is the first of its section, which it then names.
+	leads bool
 }
 
 func (e entry) ids() []contactsapi.CardID {
@@ -62,12 +64,6 @@ func personEntry(s contactsapi.Summary) entry {
 	return entry{key: string(s.ID), who: []contactsapi.Summary{s}, title: name, detail: detail}
 }
 
-// query is what the list has: what is in a place, or whom words find.
-type query struct {
-	place Place
-	words string
-}
-
 // answer are the rows of a query, and what was searched for instead of its
 // words, "" for nothing else.
 type answer struct {
@@ -75,24 +71,27 @@ type answer struct {
 	instead string
 }
 
-func (q query) answer(ctx context.Context, service Service, now time.Time, months [12]string) (answer, error) {
-	if q.words != "" {
-		found, err := service.Find(ctx, q.words, contactsapi.MaxFound)
+func answerTo(ctx context.Context, q listrows.Query[Place], service Service, now time.Time, months [12]string) (answer, error) {
+	if q.Words != "" {
+		found, err := service.Find(ctx, q.Words, contactsapi.MaxFound)
 		return answer{rows: entriesOf(found.People), instead: found.Instead}, err
 	}
-	rows, err := q.read(ctx, service, now, months)
+	rows, err := q.Place.read(ctx, service, now, months)
+	for i := range rows {
+		rows[i].leads = rows[i].section != "" && (i == 0 || rows[i-1].section != rows[i].section)
+	}
 	return answer{rows: rows}, err
 }
 
-// read are the rows of the place of q.
-func (q query) read(ctx context.Context, service Service, now time.Time, months [12]string) ([]entry, error) {
-	switch q.place.Kind {
+// read are the rows of p.
+func (p Place) read(ctx context.Context, service Service, now time.Time, months [12]string) ([]entry, error) {
+	switch p.Kind {
 	case PlaceDays:
 		return daysToCome(ctx, service, now, months)
 	case PlaceDuplicates:
 		return pairsToSettle(ctx, service)
 	default:
-		all, err := service.AllPeople(ctx, q.place.filter())
+		all, err := service.AllPeople(ctx, p.filter())
 		out := entriesOf(all)
 		for i, s := range all {
 			out[i].section = s.Section()
@@ -192,7 +191,7 @@ type people struct {
 	root    *widget.Box
 	pane    *listPane
 	list    *widget.List
-	rows    *listrows.Rows[entry, string]
+	rows    *listrows.Rows[Place, entry, string]
 	shows   *widget.Box
 	letters *letters
 	empty   *widget.Box
@@ -202,15 +201,19 @@ type people struct {
 	side    *widget.Button
 	add     *widget.Button
 
-	at query
+	// at is what was asked for last. The list shows the last answer until there
+	// is one to it.
+	at listrows.Query[Place]
 	// gen counts the queries, so that an answer to one that was left is dropped.
 	gen int
-	// known is that there was an answer, and unread why there was none.
+	// known is that the list shows an answer to at, and unread why there was none.
 	known  bool
 	unread error
 	// reading is that the people are being read, and again that they changed
 	// meanwhile.
 	reading, again bool
+	// says is what stands in the place of an empty list.
+	says emptiness
 	// left is where the row was that is being taken away, for the one after it to
 	// be shown, and -1 for none.
 	left int
@@ -222,7 +225,7 @@ type people struct {
 func newPeople(c *Client) *people {
 	cfg, t := c.cfg, locale.T()
 	l := &people{c: c, left: -1}
-	l.rows, l.list = listrows.New(keysOf, func(i int, e entry) widget.Widget { return l.row(i, e) })
+	l.rows, l.list = listrows.New[Place](keysOf, l.row)
 	l.list.SetVariedHeights(true)
 	l.list.AddClass("contacts-list")
 	l.list.SetAccessibleName(t.Get("contacts-list"))
@@ -232,9 +235,7 @@ func newPeople(c *Client) *people {
 		if !l.telling {
 			c.page.showEntries(l.chosen())
 		}
-		if e, any := l.rows.At(l.list.Selected()); any {
-			l.letters.mark(e.section)
-		}
+		l.markLetter()
 	}
 	l.list.OnActivate = func(i int) {
 		if e, ok := l.rows.At(i); ok {
@@ -300,23 +301,22 @@ type searchField struct {
 // InterceptKey implements widget.KeyInterceptor.
 func (f *searchField) InterceptKey(_ widget.Widget, a widget.KeyAction, _ widget.Mods) bool {
 	l := f.l
+	if a != widget.KeyDown && a != widget.KeyEnter {
+		return false
+	}
+	if !l.known || len(l.rows.All()) == 0 {
+		return true
+	}
 	switch a {
 	case widget.KeyDown:
-		if len(l.rows.All()) == 0 {
-			return true
-		}
 		if len(l.list.Selection()) == 0 {
 			l.list.Select(0)
 		}
 		l.c.focus(l.list)
-		return true
 	case widget.KeyEnter:
-		if e, any := l.rows.At(max(0, l.list.Selected())); any {
-			l.list.OnActivate(slices.IndexFunc(l.rows.All(), func(o entry) bool { return o.key == e.key }))
-		}
-		return true
+		l.list.OnActivate(max(0, l.list.Selected()))
 	}
-	return false
+	return true
 }
 
 // typed begins a search with what is typed in the list.
@@ -327,39 +327,33 @@ func (l *people) typed(r rune) {
 	l.find(string(r))
 }
 
-// show lists what is in p from the first.
+// show lists what is in p.
 func (l *people) show(p Place) {
 	l.search.SetText("")
-	l.ask(query{place: p})
+	l.ask(listrows.Query[Place]{Place: p})
 }
 
 func (l *people) find(words string) {
-	if words = strings.TrimSpace(words); words != l.at.words {
-		l.ask(query{place: l.at.place, words: words})
+	if words = strings.TrimSpace(words); words != l.at.Words {
+		l.ask(listrows.Query[Place]{Place: l.at.Place, Words: words})
 	}
 }
 
-func (l *people) ask(q query) {
-	searching := l.at.words != "" && q.words != ""
+func (l *people) ask(q listrows.Query[Place]) {
 	l.at = q
 	l.gen++
-	l.known, l.reading, l.again, l.unread = searching && l.known, false, false, nil
-	if !searching {
-		l.rows.Reset(nil)
-	}
+	l.known, l.reading, l.again, l.unread = false, false, false, nil
 	l.name()
-	l.settle()
 	l.refresh()
 }
 
 // name tells what is listed.
 func (l *people) name() {
-	if l.at.words != "" {
+	if l.at.Words != "" {
 		l.title.SetText(locale.T().Get("contacts-found"))
 		return
 	}
-	l.instead.Tell("")
-	l.title.SetText(l.c.title(l.at.place))
+	l.title.SetText(l.c.title(l.at.Place))
 }
 
 // refresh reads again what is in the list.
@@ -370,13 +364,17 @@ func (l *people) refresh() {
 	}
 	l.reading = true
 	gen, q, service, now, months := l.gen, l.at, l.c.cfg.Service, l.c.cfg.now(), l.c.cfg.Clock.Months
-	ask(l.c, func(ctx context.Context) (answer, error) { return q.answer(ctx, service, now, months) }, func(got answer, err error) {
+	ask(l.c, func(ctx context.Context) (answer, error) { return answerTo(ctx, q, service, now, months) }, func(got answer, err error) {
 		if gen != l.gen {
 			return
 		}
 		l.reading, l.unread = false, err
 		if err != nil {
 			l.c.cfg.Log.Printf("contacts: %v", err)
+			if !l.known {
+				l.instead.Tell("")
+				l.hold(nil)
+			}
 			l.settle()
 			return
 		}
@@ -392,28 +390,41 @@ func (l *people) refresh() {
 
 // become shows entries, with the one that is open selected.
 func (l *people) become(entries []entry) {
-	was := l.rows.All()
-	l.telling = true
-	l.rows.Become(entries)
-	l.telling = false
-	first := func(rows []entry, i int) bool { return i == 0 || rows[i].section != rows[i-1].section }
-	l.list.RowsChanged(func(i int) bool {
-		at := slices.IndexFunc(was, func(e entry) bool { return e.key == entries[i].key })
-		return at >= 0 && first(was, at) != first(entries, i)
-	})
-	l.letters.become(entries)
+	l.hold(entries)
 	l.settle()
 	l.mark()
+}
+
+// hold has the rows be entries, the answer to what was asked. What was chosen
+// in another place is not shown on.
+func (l *people) hold(entries []entry) {
+	chosen := len(l.list.Selection()) > 0
+	l.telling = true
+	another := l.rows.Answer(l.at, entries)
+	l.telling = false
+	if another && chosen {
+		l.c.page.clear()
+	}
+	l.letters.become(entries)
+	l.markLetter()
+}
+
+// markLetter shows which letter the row selected is under.
+func (l *people) markLetter() {
+	if e, any := l.rows.At(l.list.Selected()); any {
+		l.letters.mark(e.section)
+	}
 }
 
 // mark selects what is open. Where nothing is, or it was taken away here, the
 // row that is in its place is opened.
 func (l *people) mark() {
-	if len(l.list.Selection()) > 1 {
-		return
+	chosen := l.chosen()
+	if v, many := l.c.page.view.(*several); many && !slices.Equal(keysOf(v.entries), keysOf(chosen)) {
+		l.c.page.showEntries(chosen)
 	}
-	if _, many := l.c.page.view.(*several); many {
-		l.c.page.showEntries(l.chosen())
+	if len(chosen) > 1 {
+		return
 	}
 	rows, open := l.rows.All(), l.c.page.key()
 	of := func(e entry) bool {
@@ -442,7 +453,7 @@ func (l *people) mark() {
 			return
 		}
 		l.list.Select(min(next, len(rows)-1))
-	case l.c.page.vacant() && len(rows) > 0 && l.at.words == "":
+	case l.c.page.vacant() && len(rows) > 0 && l.at.Words == "":
 		l.list.Select(0)
 	default:
 		tell(l.list.UnselectAll)
@@ -524,45 +535,77 @@ func (l *people) settle() {
 	shows := len(l.rows.All()) > 0
 	l.shows.SetVisible(shows)
 	l.empty.SetVisible(!shows)
-	l.empty.Clear()
 	if shows {
 		return
 	}
-	title, detail, next := l.says()
-	if title == "" {
+	says := l.nothing()
+	if says == l.says {
 		return
 	}
-	state := widgets.EmptyState(l.c.cfg.Face(styling.Body), placeLooks[l.at.place.Kind].icon, title, detail)
-	if len(next) > 0 {
+	l.says = says
+	l.empty.Clear()
+	if says == (emptiness{}) {
+		return
+	}
+	state := widgets.EmptyState(l.c.cfg.Face(styling.Body), says.icon, says.title, says.detail)
+	if next := says.next.actions(l.c); len(next) > 0 {
 		state.SetChild(l.c.offers(next))
 	}
 	l.empty.Append(state, true)
 }
 
-// says is what an empty list does, and what there is to do about it.
-func (l *people) says() (title, detail string, next []action) {
-	t := locale.T()
-	switch {
-	case l.unread != nil:
-		return t.Get("contacts-read-failed"), t.Get("contacts-read-failed-detail"), []action{l.c.actions.sync}
-	case !l.known:
-		return "", "", nil
-	case l.at.words != "":
-		return t.Get("contacts-nobody-found"), t.Get("contacts-nobody-found-detail"), nil
-	}
-	switch l.at.place.Kind {
-	case PlaceDays:
-		return t.Get("contacts-no-days"), t.Get("contacts-no-days-detail"), nil
-	case PlaceDuplicates:
-		return t.Get("contacts-no-pairs"), t.Get("contacts-no-pairs-detail"), nil
-	case PlaceGroup:
-		return t.Get("contacts-none-in-group"), t.Get("contacts-none-in-group-detail"), nil
+// emptiness is what an empty list says, and what there is to do about it.
+type emptiness struct {
+	icon, title, detail string
+	next                remedy
+}
+
+// remedy is what there is to do about an empty list.
+type remedy uint8
+
+const (
+	noRemedy remedy = iota
+	readAgain
+	addPeople
+)
+
+func (r remedy) actions(c *Client) []action {
+	switch r {
+	case readAgain:
+		return []action{c.actions.sync}
+	case addPeople:
+		return []action{c.actions.begin, c.actions.importFiles}
 	default:
-		return t.Get("contacts-none"), t.Get("contacts-none-detail"), []action{l.c.actions.begin, l.c.actions.importFiles}
+		return nil
 	}
 }
 
-func (l *people) row(i int, e entry) widget.Widget {
+func (l *people) nothing() emptiness {
+	t, icon := locale.T(), placeLooks[l.at.Place.Kind].icon
+	says := func(title string, next remedy) emptiness {
+		return emptiness{icon: icon, title: t.Get(title), detail: t.Get(title + "-detail"), next: next}
+	}
+	switch {
+	case l.unread != nil:
+		return says("contacts-read-failed", readAgain)
+	case !l.known:
+		return emptiness{}
+	case l.at.Words != "":
+		return says("contacts-nobody-found", noRemedy)
+	}
+	switch l.at.Place.Kind {
+	case PlaceDays:
+		return says("contacts-no-days", noRemedy)
+	case PlaceDuplicates:
+		return says("contacts-no-pairs", noRemedy)
+	case PlaceGroup:
+		return says("contacts-none-in-group", noRemedy)
+	default:
+		return says("contacts-none", addPeople)
+	}
+}
+
+func (l *people) row(e entry) widget.Widget {
 	cfg := l.c.cfg
 	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
 	line.AddClass("contacts-row")
@@ -586,8 +629,7 @@ func (l *people) row(i int, e entry) widget.Widget {
 		said = append(said, e.detail)
 	}
 	line.AppendAligned(text, true, widget.AlignCenter)
-	before, any := l.rows.At(i - 1)
-	if e.section != "" && (!any || before.section != e.section) {
+	if e.leads {
 		section := widget.NewLabel(cfg.Face(styling.Caption), e.section, 0)
 		section.AddClass(css.CaptionHeading, css.DimLabel)
 		line.AppendAligned(section, false, widget.AlignCenter)

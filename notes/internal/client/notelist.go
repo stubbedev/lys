@@ -41,10 +41,20 @@ const (
 	excerptLines = 2
 )
 
-// query is what the list has: the notes of a place, or those words find.
-type query struct {
-	place Place
-	words string
+// listed is a note as the list shows it.
+type listed struct {
+	notesapi.Entry
+	// foldered is that it says which folder it is in.
+	foldered bool
+}
+
+// listing are entries as the list shows them for q.
+func listing(q listrows.Query[Place], entries []notesapi.Entry) []listed {
+	out := make([]listed, len(entries))
+	for i, e := range entries {
+		out[i] = listed{Entry: e, foldered: e.ID.Folder() != "" && (q.Words != "" || q.Place.Kind != PlaceFolder)}
+	}
+	return out
 }
 
 type thumbKey struct {
@@ -56,7 +66,7 @@ type noteList struct {
 	c      *Client
 	root   *widget.Box
 	list   *widget.List
-	rows   *listrows.Rows[notesapi.Entry, notesapi.ID]
+	rows   *listrows.Rows[Place, listed, notesapi.ID]
 	scroll *widget.Overlay
 	empty  *widget.Box
 	title  *widget.Label
@@ -67,16 +77,20 @@ type noteList struct {
 	side       *widget.Button
 	add        *widget.Button
 
-	at query
+	// at is what was asked for last. The list shows the last answer until there
+	// is one to it.
+	at listrows.Query[Place]
 	// gen counts the queries, so that an answer to one that was left is dropped.
 	gen int
-	// read is that there was an answer, done that it had the last note, and
-	// unread why there was none.
+	// read is that the list shows an answer to at, done that it had the last
+	// note, and unread why there was none.
 	read, done bool
 	unread     error
 	// reading is that the notes are being read, and again that they changed
 	// meanwhile.
 	reading, again bool
+	// says is what stands in the place of an empty list.
+	says emptiness
 	// left is where the note was that is being deleted, for the one after it to
 	// be shown, and -1 for none.
 	left int
@@ -89,9 +103,9 @@ type noteList struct {
 	wanted map[thumbKey]bool
 }
 
-func keysOf(entries []notesapi.Entry) []notesapi.ID {
-	out := make([]notesapi.ID, len(entries))
-	for i, e := range entries {
+func keysOf(rows []listed) []notesapi.ID {
+	out := make([]notesapi.ID, len(rows))
+	for i, e := range rows {
 		out[i] = e.ID
 	}
 	return out
@@ -100,12 +114,8 @@ func keysOf(entries []notesapi.Entry) []notesapi.ID {
 func newNoteList(c *Client) *noteList {
 	cfg, t := c.cfg, locale.T()
 	l := &noteList{c: c, left: -1, thumbs: lru.New[thumbKey, image.Image](thumbsKept), wanted: map[thumbKey]bool{}}
-	l.rows, l.list = listrows.New(keysOf, func(i int, e notesapi.Entry) widget.Widget {
-		if i >= len(l.rows.All())-pageAhead {
-			cfg.Host.Invoke(l.more)
-		}
-		return l.row(e)
-	})
+	l.rows, l.list = listrows.New[Place](keysOf, l.row)
+	l.rows.ReadOn(pageAhead, func() { cfg.Host.Invoke(l.more) })
 	l.list.SetVariedHeights(true)
 	l.list.AddClass("notes-list")
 	l.list.SetAccessibleName(t.Get("notes-list"))
@@ -172,7 +182,7 @@ type searchField struct {
 func (f *searchField) InterceptKey(_ widget.Widget, a widget.KeyAction, _ widget.Mods) bool {
 	switch a {
 	case widget.KeyDown, widget.KeyEnter:
-		if len(f.l.rows.All()) == 0 {
+		if !f.l.read || len(f.l.rows.All()) == 0 {
 			return true
 		}
 		if _, any := f.l.rows.Selected(); !any {
@@ -184,51 +194,50 @@ func (f *searchField) InterceptKey(_ widget.Widget, a widget.KeyAction, _ widget
 	return false
 }
 
-// show lists the notes of p from the first.
+// show lists the notes of p.
 func (l *noteList) show(p Place) {
 	l.search.SetText("")
-	l.ask(query{place: p})
+	l.ask(listrows.Query[Place]{Place: p})
 }
 
 func (l *noteList) find(words string) {
-	if words = strings.TrimSpace(words); words != l.at.words {
-		l.ask(query{place: l.at.place, words: words})
+	if words = strings.TrimSpace(words); words != l.at.Words {
+		l.ask(listrows.Query[Place]{Place: l.at.Place, Words: words})
 	}
 }
 
-func (l *noteList) ask(q query) {
+func (l *noteList) ask(q listrows.Query[Place]) {
 	l.at = q
 	l.gen++
 	l.read, l.done, l.reading, l.again, l.unread = false, false, false, false, nil
-	l.rows.Reset(nil)
-	title := q.place.title()
-	if q.words != "" {
+	title := q.Place.title()
+	if q.Words != "" {
 		title = locale.T().Get("notes-found")
-	} else {
-		l.instead.Tell("")
 	}
 	l.title.SetText(title)
-	l.settle()
 	l.refresh()
 }
 
-// refresh reads again as much as there is in the list, a page at least.
+// refresh reads again as much as there is of the answer, a page at least.
 func (l *noteList) refresh() {
 	if l.reading {
 		l.again = true
 		return
 	}
-	covering := max(pageSize, len(l.rows.All()))
+	covering := pageSize
+	if l.read {
+		covering = max(covering, len(l.rows.All()))
+	}
 	l.reading = true
 	gen, q, service, now := l.gen, l.at, l.c.cfg.Service, l.c.cfg.now()
 	ask(l.c, func(ctx context.Context) (notesapi.Found, error) {
-		if q.words != "" {
-			return service.Find(ctx, q.words, foundLimit)
+		if q.Words != "" {
+			return service.Find(ctx, q.Words, foundLimit)
 		}
 		var all []notesapi.Entry
 		for after := (notesapi.Place{}); len(all) < covering; after = all[len(all)-1].Place() {
 			want := min(covering-len(all), notesapi.MaxEntries)
-			some, err := service.List(ctx, q.place.view(now), after, uint32(want)) //nolint:gosec // from 1 to notesapi.MaxEntries
+			some, err := service.List(ctx, q.Place.view(now), after, uint32(want)) //nolint:gosec // from 1 to notesapi.MaxEntries
 			if err != nil {
 				return notesapi.Found{}, err
 			}
@@ -245,10 +254,14 @@ func (l *noteList) refresh() {
 		l.reading, l.unread = false, err
 		if err != nil {
 			l.c.cfg.Log.Printf("notes: %v", err)
+			if !l.read {
+				l.instead.Tell("")
+				l.hold(nil)
+			}
 			l.settle()
 			return
 		}
-		l.read, l.done = true, q.words != "" || len(found.Entries) < covering
+		l.read, l.done = true, q.Words != "" || len(found.Entries) < covering
 		l.instead.Tell(found.Instead)
 		l.become(found.Entries)
 		if l.again {
@@ -265,7 +278,7 @@ func (l *noteList) more() {
 		return
 	}
 	l.reading = true
-	gen, view, after := l.gen, l.at.place.view(l.c.cfg.now()), rows[len(rows)-1].Place()
+	gen, view, after := l.gen, l.at.Place.view(l.c.cfg.now()), rows[len(rows)-1].Place()
 	ask(l.c, func(ctx context.Context) ([]notesapi.Entry, error) {
 		return l.c.cfg.Service.List(ctx, view, after, pageSize)
 	}, func(entries []notesapi.Entry, err error) {
@@ -284,18 +297,27 @@ func (l *noteList) more() {
 			l.refresh()
 			return
 		}
-		l.become(append(slices.Clone(rows), entries...))
+		all := make([]notesapi.Entry, 0, len(rows)+len(entries))
+		for _, r := range rows {
+			all = append(all, r.Entry)
+		}
+		l.become(append(all, entries...))
 	})
 }
 
 // become shows entries, with the note that is open selected.
 func (l *noteList) become(entries []notesapi.Entry) {
-	l.telling = true
-	l.rows.Become(entries)
-	l.telling = false
+	l.hold(entries)
 	l.settle()
 	l.mark()
 	l.c.page.Renamed()
+}
+
+// hold has the rows be entries, the answer to what was asked.
+func (l *noteList) hold(entries []notesapi.Entry) {
+	l.telling = true
+	l.rows.Answer(l.at, listing(l.at, entries))
+	l.telling = false
 }
 
 // mark selects the note that is open. Where none is, or it was deleted here,
@@ -312,7 +334,7 @@ func (l *noteList) mark() {
 			return
 		}
 		l.list.Select(min(next, len(rows)-1))
-	case l.c.page.vacant() && len(rows) > 0 && l.at.words == "":
+	case l.c.page.vacant() && len(rows) > 0 && l.at.Words == "":
 		l.list.Select(0)
 	default:
 		l.telling = true
@@ -324,7 +346,7 @@ func (l *noteList) mark() {
 // markOpen selects the note that is open, false for one that is not listed.
 func (l *noteList) markOpen() bool {
 	open := l.c.page.id()
-	at := slices.IndexFunc(l.rows.All(), func(e notesapi.Entry) bool { return e.ID == open })
+	at := slices.IndexFunc(l.rows.All(), func(e listed) bool { return e.ID == open })
 	if at < 0 {
 		return false
 	}
@@ -338,12 +360,13 @@ func (l *noteList) markOpen() bool {
 
 // entry is what the list has of a note, false for one it does not.
 func (l *noteList) entry(id notesapi.ID) (notesapi.Entry, bool) {
-	return l.rows.At(slices.IndexFunc(l.rows.All(), func(e notesapi.Entry) bool { return e.ID == id }))
+	e, ok := l.rows.At(slices.IndexFunc(l.rows.All(), func(e listed) bool { return e.ID == id }))
+	return e.Entry, ok
 }
 
 // leave has the note after id open once id is gone.
 func (l *noteList) leave(id notesapi.ID) {
-	l.left = slices.IndexFunc(l.rows.All(), func(e notesapi.Entry) bool { return e.ID == id })
+	l.left = slices.IndexFunc(l.rows.All(), func(e listed) bool { return e.ID == id })
 }
 
 // stay has the note open that was left, as it is still there.
@@ -353,49 +376,71 @@ func (l *noteList) settle() {
 	shows := len(l.rows.All()) > 0
 	l.scroll.SetVisible(shows)
 	l.empty.SetVisible(!shows)
-	l.empty.Clear()
 	if shows {
 		return
 	}
-	title, detail, next := l.says()
-	if title == "" {
+	says := l.nothing()
+	if says == l.says {
 		return
 	}
-	state := widgets.EmptyState(l.c.cfg.Face(styling.Body), placeLooks[l.at.place.Kind].icon, title, detail)
-	if next != nil {
-		state.SetChild(widgets.WordedButton(l.c.cfg.Face(styling.Body), next.icon, locale.T().Get(next.name), func() { next.do(l.c) }))
+	l.says = says
+	l.empty.Clear()
+	if says == (emptiness{}) {
+		return
+	}
+	state := widgets.EmptyState(l.c.cfg.Face(styling.Body), says.icon, says.title, says.detail)
+	if next, offered := stepOf(says.next); offered {
+		state.SetChild(widgets.WordedButton(l.c.cfg.Face(styling.Body), next.icon, locale.T().Get(says.next), func() { next.do(l.c) }))
 	}
 	l.empty.Append(state, true)
 }
 
 // step is what there is to do about an empty list.
 type step struct {
-	name, icon string
-	do         func(*Client)
+	icon string
+	do   func(*Client)
 }
 
-// says is what an empty list does, and what there is to do about it.
-func (l *noteList) says() (title, detail string, next *step) {
-	t, write := locale.T(), &step{name: newName, icon: symbolic.SquarePen, do: func(c *Client) { c.Write("") }}
+// stepOf is the step of a name, false for none.
+func stepOf(name string) (step, bool) {
+	switch name {
+	case newName:
+		return step{icon: symbolic.SquarePen, do: func(c *Client) { c.Write("") }}, true
+	case readAgainName:
+		return step{icon: symbolic.RefreshCw, do: (*Client).Changed}, true
+	default:
+		return step{}, false
+	}
+}
+
+// emptiness is what an empty list says, and the name of the step to take about
+// it, "" for none.
+type emptiness struct{ icon, title, detail, next string }
+
+func (l *noteList) nothing() emptiness {
+	t, icon := locale.T(), placeLooks[l.at.Place.Kind].icon
+	says := func(title, next string, args ...i18n.Arg) emptiness {
+		return emptiness{icon: icon, title: t.Get(title), detail: t.Get(title+"-detail", args...), next: next}
+	}
 	switch {
 	case l.unread != nil:
-		return t.Get("notes-read-failed"), t.Get("notes-read-failed-detail"), &step{name: readAgainName, icon: symbolic.RefreshCw, do: (*Client).Changed}
+		return says("notes-read-failed", readAgainName)
 	case !l.read:
-		return "", "", nil
-	case l.at.words != "":
-		return t.Get("notes-nothing-found"), t.Get("notes-nothing-found-detail"), nil
+		return emptiness{}
+	case l.at.Words != "":
+		return says("notes-nothing-found", "")
 	}
-	switch l.at.place.Kind {
+	switch l.at.Place.Kind {
 	case PlaceToday:
-		return t.Get("notes-none-today"), t.Get("notes-none-today-detail"), write
+		return says("notes-none-today", newName)
 	case PlacePinned:
-		return t.Get("notes-none-pinned"), t.Get("notes-none-pinned-detail", i18n.Str("key", pinKeys[0].Label())), nil
+		return says("notes-none-pinned", "", i18n.Str("key", pinKeys[0].Label()))
 	case PlaceTag:
-		return t.Get("notes-none-tagged"), t.Get("notes-none-tagged-detail"), nil
+		return says("notes-none-tagged", "")
 	case PlaceFolder:
-		return t.Get("notes-none-in-folder"), t.Get("notes-none-in-folder-detail"), write
+		return says("notes-none-in-folder", newName)
 	default:
-		return t.Get("notes-none"), t.Get("notes-none-detail"), write
+		return says("notes-none", newName)
 	}
 }
 
@@ -414,7 +459,7 @@ func (l *noteList) drag(rows []int) *widget.DragContent {
 	return &widget.DragContent{Content: transfer.URIs(files...), OnDone: func(transfer.Action) { l.c.dragged = nil }}
 }
 
-func (l *noteList) row(e notesapi.Entry) widget.Widget {
+func (l *noteList) row(e listed) widget.Widget {
 	cfg := l.c.cfg
 	name := editing.Called(e.Title)
 	when := shelllocale.Desktop().Recent(time.Unix(0, e.Modified).In(cfg.Zone), cfg.now())
@@ -448,7 +493,8 @@ func (l *noteList) row(e notesapi.Entry) widget.Widget {
 	lines.AddClass(css.Caption, css.DimLabel)
 	text := widget.NewBox(widget.Column, cfg.Space(tokens.Space2XS), 0)
 	text.Append(lines, false)
-	if in := e.ID.Folder(); in != "" && (l.at.words != "" || l.at.place.Kind != PlaceFolder) {
+	if e.foldered {
+		in := e.ID.Folder()
 		name := widget.NewLabel(cfg.Face(styling.Caption), in, 0)
 		name.SetEllipsize(widget.EllipsizeEnd)
 		name.AddClass(css.Caption)
@@ -461,7 +507,7 @@ func (l *noteList) row(e notesapi.Entry) widget.Widget {
 	}
 	under := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
 	under.Append(text, true)
-	if picture := l.picture(e); picture != nil {
+	if picture := l.picture(e.Entry); picture != nil {
 		under.AppendAligned(picture, false, widget.AlignStart)
 	}
 	row := widget.NewBox(widget.Column, cfg.Space(tokens.Space2XS), cfg.Space(tokens.SpaceSM))

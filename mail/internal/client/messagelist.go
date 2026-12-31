@@ -57,13 +57,20 @@ type messageList struct {
 	search        *widget.SearchEntry
 	instead       *widgets.Instead
 	narrow        *narrowing
-	cur           *listing
-	view          View
-	rows          *listrows.Rows[msgRow, rowKey]
-	state         listState
-	loading       bool
-	gen           int
-	want          int64
+	// question is what the list shows the answer to, and asked what it is to show
+	// once that is answered, nil for nothing.
+	question
+	asked *question
+	// place is the folder that is listed or that a search was begun in.
+	place Source
+	view  View
+	rows  *listrows.Rows[Source, msgRow, rowKey]
+	state listState
+	// says is what stands in the place of the messages.
+	says    nothing
+	loading bool
+	gen     int
+	want    int64
 	// refreshing is that a refresh runs, and again how many messages the one
 	// asked for meanwhile covers, notAgain for none.
 	refreshing bool
@@ -80,6 +87,12 @@ type messageList struct {
 	can     offers
 	// aim is the row an action of its own is done to, nil for those selected.
 	aim *msgRow
+}
+
+// question is what a list is asked for, and the messages it has of it.
+type question struct {
+	cur *listing
+	of  listrows.Query[Source]
 }
 
 const notAgain = -1
@@ -141,25 +154,33 @@ func newMessageList(c *Client, view View, filter listFilter) *messageList {
 }
 
 func (m *messageList) listRows() {
-	m.rows, m.list = listrows.New(rowKeys, func(i int, r msgRow) widget.Widget {
-		m.ahead(i)
-		return m.row(r)
-	})
+	m.rows, m.list = listrows.New[Source](rowKeys, func(r msgRow) widget.Widget { return m.row(r) })
+	m.rows.ReadOn(pageAhead, func() { m.c.cfg.Host.Invoke(m.more) })
 }
 
-func (m *messageList) source() Source { return m.cur.source }
+// latest is the listing that was asked for last.
+func (m *messageList) latest() *listing {
+	if m.asked != nil {
+		return m.asked.cur
+	}
+	return m.cur
+}
+
+func (m *messageList) source() Source { return m.latest().source }
 
 func (m *messageList) settle() {
 	shows := m.state == listReady && len(m.rows.All()) > 0
 	m.scroll.SetVisible(shows)
 	m.empty.SetVisible(!shows)
-	if _, searched := m.source().Terms(); !searched || m.state != listLoading {
-		m.instead.Tell(m.cur.next.Instead)
-	}
+	m.instead.Tell(m.cur.next.Instead)
 	if shows {
 		return
 	}
 	says := m.nothing()
+	if says.same(m.says) {
+		return
+	}
+	m.says = says
 	m.empty.Clear()
 	page := widgets.EmptyState(m.c.cfg.Face(styling.Body), symbolic.Mail, says.title, says.detail)
 	if says.do != nil {
@@ -178,12 +199,17 @@ type nothing struct {
 	do            func()
 }
 
+// same reports whether n reads as o does, which then does the same.
+func (n nothing) same(o nothing) bool {
+	return n.title == o.title && n.detail == o.detail && n.icon == o.icon && n.offer == o.offer
+}
+
 func (m *messageList) nothing() nothing {
 	t := locale.T()
 	again := func(title, detail string, do func()) nothing {
 		return nothing{t.Get(title), t.Get(detail), syncIcon, t.Get("mail-try-again"), do}
 	}
-	terms, searched := m.source().Terms()
+	terms, searched := m.cur.source.Terms()
 	switch {
 	case m.state == listLoading:
 		return nothing{title: t.Get("mail-loading")}
@@ -195,7 +221,7 @@ func (m *messageList) nothing() nothing {
 		return again("mail-unavailable", "mail-unavailable-detail", m.c.Start)
 	case len(m.c.accounts) == 0:
 		return nothing{t.Get("mail-no-accounts"), t.Get("mail-no-accounts-detail"), settingsIcon, t.Get("mail-open-settings"), m.c.openAccounts}
-	case m.narrow.cur.on():
+	case m.cur.only != mailapi.Filter{}:
 		return nothing{t.Get("mail-filter-empty"), t.Get("mail-filter-empty-detail"), clearAction.Icon, clearAction.Title(t), func() { m.narrow.set(listFilter{}) }}
 	case searched:
 		return nothing{title: t.Get("mail-search-empty", i18n.Str("terms", terms)), detail: t.Get("mail-search-empty-detail")}
@@ -214,7 +240,7 @@ func (m *messageList) nothing() nothing {
 // unreached is the first account whose mail is listed that gets no new mail.
 func (m *messageList) unreached() (mailapi.Account, bool) {
 	at := slices.IndexFunc(m.c.accounts, func(a mailapi.Account) bool {
-		return accountStates[a.State].empty != "" && (m.source().Unified() || a.ID == m.source().Account())
+		return accountStates[a.State].empty != "" && (m.cur.source.Unified() || a.ID == m.cur.source.Account())
 	})
 	if at < 0 {
 		return mailapi.Account{}, false
@@ -227,15 +253,34 @@ func (m *messageList) unavailable() {
 	m.settle()
 }
 
+// load asks for the messages of s. Those of the last answer stay until there is
+// another.
 func (m *messageList) load(s Source) {
 	m.gen++
-	m.cur = newListing(s, m.only())
+	terms, searched := s.Terms()
+	if !searched {
+		m.place = s
+	}
+	m.asked = &question{cur: newListing(s, m.only()), of: listrows.Query[Source]{Place: m.place, Words: terms}}
 	m.loading, m.refreshing, m.again = false, false, notAgain
-	m.state = listLoading
 	m.title.SetText(m.c.titleOf(s))
-	m.rows.Reset(nil)
-	m.settle()
+	if m.state != listReady {
+		m.state = listLoading
+		m.settle()
+	}
 	m.more()
+}
+
+// answered has the list show what was asked for last, which came to s.
+func (m *messageList) answered(s listState) {
+	if m.asked != nil {
+		m.question, m.asked = *m.asked, nil
+	}
+	m.state = s
+	m.relist()
+	if m.anchor() < 0 {
+		m.c.reader.stop()
+	}
 }
 
 func (m *messageList) only() mailapi.Filter {
@@ -245,7 +290,7 @@ func (m *messageList) only() mailapi.Filter {
 // refresh brings the first covering messages up to date, a page at least, and
 // leaves the view and the selection where they are.
 func (m *messageList) refresh(covering int) {
-	if m.state != listReady || m.only() != m.cur.only {
+	if m.asked != nil || m.state != listReady || m.only() != m.cur.only {
 		m.reload()
 		return
 	}
@@ -323,13 +368,7 @@ func (m *messageList) lists(id int64) bool {
 	return slices.ContainsFunc(m.rows.All(), func(r msgRow) bool { return r.ID == id })
 }
 
-func (m *messageList) reload() {
-	keep := m.selectedID()
-	if keep != 0 && m.want == 0 {
-		m.want = keep
-	}
-	m.load(m.cur.source)
-}
+func (m *messageList) reload() { m.load(m.source()) }
 
 func (m *messageList) reveal(id int64) { m.want = id }
 
@@ -349,11 +388,12 @@ func (m *messageList) fetch(ctx context.Context, l *listing) (page mailapi.Found
 }
 
 func (m *messageList) more() {
-	if m.loading || m.cur.done {
+	l := m.latest()
+	if m.loading || l.done {
 		return
 	}
 	m.loading = true
-	gen, l := m.gen, m.cur
+	gen := m.gen
 	off(m.c, func(ctx context.Context) (mailapi.Found, error) { return m.fetch(ctx, l) },
 		func(page mailapi.Found, err error) {
 			if gen != m.gen {
@@ -361,28 +401,19 @@ func (m *messageList) more() {
 			}
 			m.loading = false
 			if errors.Is(err, mailapi.ErrNotSynced) && len(l.items) == 0 {
-				m.state = listSyncing
-				m.settle()
+				m.answered(listSyncing)
 				return
 			}
 			if err != nil {
 				if len(l.items) == 0 {
-					m.state = listFailed
-					m.settle()
+					m.answered(listFailed)
 				}
 				m.c.fail(locale.T().Get("mail-load-failed"), err)
 				return
 			}
 			l.add(page)
-			m.state = listReady
-			m.relist()
+			m.answered(listReady)
 		})
-}
-
-func (m *messageList) ahead(i int) {
-	if i >= len(m.rows.All())-pageAhead {
-		m.c.cfg.Host.Invoke(m.more)
-	}
 }
 
 // anchor is the row the selection is held by, -1 for none.
@@ -414,8 +445,7 @@ func (m *messageList) selectedID() int64 {
 
 func (m *messageList) relist() {
 	keep := m.selectedID()
-	m.show()
-	if m.want == 0 && m.lists(keep) {
+	if another := m.show(); !another && m.want == 0 && m.lists(keep) {
 		m.want = keep
 	}
 	m.pick()
@@ -452,16 +482,19 @@ func (m *messageList) unselect() {
 	}
 }
 
-func (m *messageList) show() {
+// show has the rows be those of the listing, and reports whether they are of
+// another place than before.
+func (m *messageList) show() (another bool) {
 	rows := m.cur.rows(m.view)
 	for i, r := range rows {
 		rows[i].FromName = m.c.names.Of(r.FromAddr, r.FromName)
 	}
 	m.changing = true
-	m.rows.Become(rows)
+	another = m.rows.Answer(m.of, rows)
 	m.changing = false
 	m.tell()
 	m.settle()
+	return another
 }
 
 func (m *messageList) showFlag(ids []int64, flag mailapi.Flag, set bool) {
@@ -497,8 +530,10 @@ func (m *messageList) tell() {
 		m.bar.SetVisible(!several)
 	}
 	words := locale.T().Get("mail-picked", i18n.Int("count", int64(n)))
+	told := m.c.reader.tallied && words == m.counted.Text()
 	m.counted.SetText(words)
 	switch r, one := m.one(); {
+	case told && n > 1:
 	case n > 1:
 		m.c.reader.tally(words)
 	case m.c.reader.tallied:

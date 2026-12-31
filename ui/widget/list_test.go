@@ -219,6 +219,122 @@ func TestListRowsChangedRequeriesOnlyTheStaleRows(t *testing.T) {
 	}
 }
 
+// boxedPassages are passages in a box each, which has what is in it be as
+// long as it stands.
+type boxedPassages struct{ passages }
+
+func (m *boxedPassages) Row(i int) *Box {
+	return NewBox(Column, 0, 0).Append(m.passages.Row(i), false)
+}
+
+// TestListRowsChangedCostsOnlyTheStaleRows pins what RowsChanged owes:
+// nothing where no row it holds is stale, one build and that row's
+// pixels where one is, and what is below it where its height changed.
+func TestListRowsChangedCostsOnlyTheStaleRows(t *testing.T) {
+	const rowPx, stale = 40, 2
+	for _, tc := range []struct {
+		name   string
+		varied bool
+		// stale is the row that changed, -1 for none, and px its new height.
+		stale, px int
+		// arranged is how many rows have what is in them arranged, and damaged how far down
+		// from the row's top the damage goes.
+		arranged, damaged int
+	}{
+		{"none, even", false, -1, rowPx, 0, 0},
+		{"none, varied", true, -1, rowPx, 0, 0},
+		{"one out of view", true, 90, 2 * rowPx, 0, 0},
+		{"one, even", false, stale, rowPx, 1, rowPx},
+		{"one, varied", true, stale, rowPx, 1, rowPx},
+		{"one that grew", true, stale, 2 * rowPx, 5, variedH - stale*rowPx},
+		{"one that shrank", true, stale, rowPx / 2, 6, variedH - stale*rowPx},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &boxedPassages{passages{areas: slices.Repeat([]int{variedW * rowPx}, 100)}}
+			l := NewList(m, 0)
+			l.SetVariedHeights(tc.varied)
+			layUntilSettled(t, l, variedW, variedH)
+			// The list hears of the length of its model.
+			l.RowsChanged(func(int) bool { return false })
+			layUntilSettled(t, l, variedW, variedH)
+			CollectDamage(l)
+			before := places(l)
+			arranges := map[*listRow]int{}
+			for _, r := range l.realized() {
+				arranges[r] = ArrangeCount(r.row.(*Box).Children()[0])
+			}
+			made, generation, extent, arranged := m.made, DamageGeneration(), l.naturalH(), l.arranges
+
+			if tc.stale >= 0 {
+				m.areas[tc.stale] = variedW * tc.px
+			}
+			l.RowsChanged(func(i int) bool { return i == tc.stale })
+			held := tc.arranged > 0
+			if !held && (DamageGeneration() != generation || LayoutPending(l) || l.arranges != arranged) {
+				t.Error("nothing changed that the list holds, and it owes a frame")
+			}
+			if held {
+				layUntilSettled(t, l, variedW, variedH)
+			}
+			checkView(t, l, tc.name)
+			if got := m.made - made; held && got != 1+max(0, len(l.realized())-len(before)) || !held && got != 0 {
+				t.Errorf("%d rows are made", got)
+			}
+			got := 0
+			for _, r := range l.realized() {
+				if ArrangeCount(r.row.(*Box).Children()[0]) != arranges[r] {
+					got++
+				}
+			}
+			if got != tc.arranged {
+				t.Errorf("%d rows are arranged, want %d", got, tc.arranged)
+			}
+			want := render.Rect{}
+			if held {
+				want = render.Rect{Y: before[tc.stale].Y, W: variedW, H: tc.damaged}
+				if tc.varied && l.naturalH()-extent != tc.px-rowPx {
+					t.Errorf("the rows are %d tall, and were %d", l.naturalH(), extent)
+				}
+			}
+			var drawn render.Rect
+			rects, _ := CollectDamage(l)
+			for _, r := range rects {
+				drawn = drawn.Union(r.Intersect(l.view))
+			}
+			if drawn != want {
+				t.Errorf("%+v is drawn, want %+v", drawn, want)
+			}
+		})
+	}
+}
+
+// TestListRowsChangedKeepsTheParkedRows pins that rows scrolled out of
+// view stay made, but for a stale one.
+func TestListRowsChangedKeepsTheParkedRows(t *testing.T) {
+	const rowPx, stale = 50, 1
+	m := &passages{areas: slices.Repeat([]int{variedW * rowPx}, 40)}
+	l := variedList(t, m)
+	l.RowsChanged(func(int) bool { return false })
+	layUntilSettled(t, l, variedW, variedH)
+	l.SetAxisOffset(Column, 3*rowPx)
+	layUntilSettled(t, l, variedW, variedH)
+	made, rows := m.made, l.realized()[0]
+	m.areas[stale] = variedW * 2 * rowPx
+	l.RowsChanged(func(i int) bool { return i == stale })
+	l.SetAxisOffset(Column, 0)
+	layUntilSettled(t, l, variedW, variedH)
+	if m.made != made+1 {
+		t.Errorf("%d rows are made on the way back, want the stale one", m.made-made)
+	}
+	if got := l.rows[stale].Bounds().H; got != 2*rowPx {
+		t.Errorf("the stale row is %d tall", got)
+	}
+	if l.rows[rows.idx] != rows {
+		t.Error("a row that stayed in view was made again")
+	}
+	checkView(t, l, "the way back")
+}
+
 // TestListResetDropsEverything pins Reset: the rows, the selection
 // and the scroll go, and the dropped selection is reported once; a
 // Reset with nothing selected reports nothing.

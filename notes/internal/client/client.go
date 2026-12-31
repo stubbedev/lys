@@ -257,7 +257,10 @@ func (c *Client) Write(text string) {
 }
 
 // picked is the note that an action is about.
-func (c *Client) picked() (notesapi.Entry, bool) { return c.list.rows.Selected() }
+func (c *Client) picked() (notesapi.Entry, bool) {
+	e, ok := c.list.rows.Selected()
+	return e.Entry, ok
+}
 
 func (c *Client) togglePin() {
 	e, ok := c.picked()

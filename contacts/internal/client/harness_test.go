@@ -76,6 +76,9 @@ func (s *served) AllPeople(ctx context.Context, f contactsapi.Filter) ([]contact
 }
 
 func (s *served) Find(ctx context.Context, words string, limit uint32) (contactsapi.Found, error) {
+	if s.unread != nil {
+		return contactsapi.Found{}, s.unread
+	}
 	return s.Service.Find(ctx, words, int(limit))
 }
 

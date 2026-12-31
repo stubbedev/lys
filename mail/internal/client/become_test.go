@@ -21,10 +21,10 @@ func TestSwitchingTheViewCopiesEachRowAFixedNumberOfTimes(t *testing.T) {
 		for i := range int64(messages) {
 			m.cur.items = append(m.cur.items, mailapi.Summary{ID: i + 1, Thread: i / 2})
 		}
-		m.rows.Become(m.cur.rows(Threaded))
+		m.rows.Answer(m.of, m.cur.rows(Threaded))
 		return testbuild.Allocated(func() {
-			m.rows.Become(m.cur.rows(Flat))
-			m.rows.Become(m.cur.rows(Threaded))
+			m.rows.Answer(m.of, m.cur.rows(Flat))
+			m.rows.Answer(m.of, m.cur.rows(Threaded))
 		}).Bytes
 	}
 	const factor, slack = 8, 2

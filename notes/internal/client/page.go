@@ -28,12 +28,14 @@ type page struct {
 	bar *widget.Box
 	// where is the folder the note is in and when it changed.
 	where *widget.Label
-	back  *widget.Button
-	alone *widget.Button
-	pin   *widget.Button
-	more  *widget.Button
-	body  *widget.Box
-	note  *editing.Note
+	// titled is what the window is titled.
+	titled string
+	back   *widget.Button
+	alone  *widget.Button
+	pin    *widget.Button
+	more   *widget.Button
+	body   *widget.Box
+	note   *editing.Note
 	// versions is in the place of the note while it is compared with what it was.
 	versions *versions
 	// coming is the note that is being read, "" for none, and gen counts them.
@@ -228,7 +230,10 @@ func (p *page) Renamed() {
 		}
 	}
 	p.where.SetText(where)
-	p.c.cfg.Host.SetTitle(title)
+	if title != p.titled {
+		p.titled = title
+		p.c.cfg.Host.SetTitle(title)
+	}
 }
 
 // ChooseIcon implements editing.Place.
