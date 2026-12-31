@@ -1791,7 +1791,7 @@ func (c *Browser) follow() bool {
 func (c *Browser) entriesShown(changed bool) {
 	empty := c.ui.empty
 	switch {
-	case c.s.loading:
+	case c.s.loading || c.s.walking:
 		empty.show("", shelllocale.T("file-chooser-loading"))
 	case c.s.listErr != nil && !c.s.searching():
 		empty.show(symbolic.Lock, shelllocale.T("file-chooser-unreadable"))
@@ -2040,8 +2040,8 @@ func (c *Browser) cancelWalk() {
 }
 
 // setSearch filters the cached listing in memory, or, searching
-// subfolders, starts a walk that streams its matches in; a newer query
-// cancels it.
+// subfolders, starts a walk that streams its matches in, the rows shown
+// that match staying meanwhile; a newer query cancels it.
 func (c *Browser) setSearch(query string) {
 	c.cancelWalk()
 	c.s.setSearch(query)
@@ -2052,15 +2052,19 @@ func (c *Browser) setSearch(query string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	c.stopWalk = cancel
 	s, root, hidden, mounts := c.s, c.s.dir, c.s.hidden, c.mounts
+	follow := func(took func() bool) {
+		c.d.Invoke(func() {
+			if ctx.Err() == nil && c.s == s && took() {
+				c.follow()
+			}
+		})
+	}
 	c.offLoop.Go(func() {
 		walkSearch(ctx, mounts, folderSearch{root: root, query: query, kinds: s.kinds, showHidden: hidden}, func(found []Entry) {
 			ranked := rankMatches(found, root, query)
-			c.d.Invoke(func() {
-				if ctx.Err() == nil && c.s == s && s.addFound(query, ranked) {
-					c.follow()
-				}
-			})
+			follow(func() bool { return s.addFound(query, ranked) })
 		})
+		follow(func() bool { return s.endSearch(query) })
 	})
 }
 

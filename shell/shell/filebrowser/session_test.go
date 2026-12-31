@@ -137,6 +137,7 @@ func TestSessionRecursiveResultsAreForTheCurrentQueryOnly(t *testing.T) {
 	if !s.addFound("a", rankMatches([]Entry{deep, txt}, s.dir, "a")) {
 		t.Fatal("a batch for the live query was dropped")
 	}
+	s.endSearch("a")
 	// The type filter still applies; the label is relative.
 	if len(s.entries) != 1 || s.displayName(s.entries[0]) != filepath.Join("pics", "a.png") {
 		t.Fatalf("entries = %v", names(s.entries))
@@ -152,6 +153,89 @@ func TestSessionRecursiveResultsAreForTheCurrentQueryOnly(t *testing.T) {
 	s.setSearch("a")
 	if got := s.displayName(deep); got != "a.png" {
 		t.Errorf("plain label = %q", got)
+	}
+}
+
+// A walk starts with the rows shown that it will find: never one that
+// does not match, is hidden, or lies in a place no walk reads. Each stays
+// once when the walk finds it, and goes when the walk ends without it.
+func TestARecursiveSearchCarriesTheMatchesShown(t *testing.T) {
+	root := t.TempDir()
+	at := func(rel string) Entry { return entry(filepath.Join(root, rel), false, 0) }
+	for _, tc := range []struct {
+		name     string
+		dir      string
+		shown    []Entry
+		hidden   bool
+		query    string
+		carried  []string
+		batch    []Entry
+		streamed []string
+		ended    []string
+	}{
+		{
+			"a longer query", root,
+			[]Entry{at("ab.txt"), at("sub/ab.png"), at("ac.txt")},
+			false, "ab",
+			[]string{"ab.txt", "sub/ab.png"},
+			[]Entry{at("sub/ab.png"), at("z/ab.go")},
+			[]string{"ab.txt", "sub/ab.png", "z/ab.go"},
+			[]string{"sub/ab.png", "z/ab.go"},
+		},
+		{
+			"no match shown", root,
+			[]Entry{at("ac.txt")},
+			false, "ab",
+			nil,
+			[]Entry{at("z/ab.go")},
+			[]string{"z/ab.go"},
+			[]string{"z/ab.go"},
+		},
+		{
+			"hidden files no longer shown", root,
+			[]Entry{at(".git/ab"), at("ab.txt")},
+			false, "ab",
+			[]string{"ab.txt"},
+			nil,
+			[]string{"ab.txt"},
+			nil,
+		},
+		{
+			"hidden files shown", root,
+			[]Entry{at(".git/ab"), at("ab.txt")},
+			true, "ab",
+			[]string{".git/ab", "ab.txt"},
+			nil,
+			[]string{".git/ab", "ab.txt"},
+			nil,
+		},
+		{"the recent files", recentLocation, []Entry{at("ab.txt")}, false, "ab", nil, nil, nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := open(t, FilesAndFolders, root, nil)
+			s.dir, s.entries, s.hidden, s.recursive = tc.dir, tc.shown, tc.hidden, true
+			shows := func(when string, want []string) {
+				t.Helper()
+				var got []string
+				for _, e := range s.entries {
+					got = append(got, s.displayName(e))
+				}
+				if !slices.Equal(got, want) {
+					t.Errorf("%s the search shows %v, want %v", when, got, want)
+				}
+			}
+			s.setSearch(tc.query)
+			shows("at once", tc.carried)
+			s.addFound(tc.query, rankMatches(tc.batch, s.dir, tc.query))
+			shows("with a batch found", tc.streamed)
+			if s.endSearch("old") || !s.walking {
+				t.Error("the end of a superseded walk ended the live one")
+			}
+			if !s.endSearch(tc.query) || s.walking {
+				t.Error("the end of the walk was dropped")
+			}
+			shows("once the walk ended", tc.ended)
+		})
 	}
 }
 

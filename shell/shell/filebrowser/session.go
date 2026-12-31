@@ -48,8 +48,12 @@ type session struct {
 	recursive bool
 	hidden    bool
 	// found accumulates the streamed recursive matches for search, in
-	// rank order.
-	found []match
+	// rank order. It starts with the rows shown that match, whose paths
+	// carried holds until the walk finds them too; walking is set until
+	// the walk ends.
+	found   []match
+	carried map[string]struct{}
+	walking bool
 
 	view view
 	// cols read the Size and Kind columns the view sorts by, a file's
@@ -380,10 +384,44 @@ func (s *session) displayName(e Entry) string {
 	return e.Name()
 }
 
-// setSearch changes the query, dropping the previous matches.
+// setSearch changes the query. A recursive one keeps the rows shown that
+// match it, as its walk will find them, until the walk ends.
 func (s *session) setSearch(query string) {
-	s.search, s.found = query, nil
+	shown := s.entries
+	s.dropSearch()
+	s.search = query
+	if s.searching() {
+		s.walking = true
+		s.carry(shown)
+	}
 	s.refresh()
+}
+
+func (s *session) dropSearch() {
+	s.search, s.found, s.carried, s.walking = "", nil, nil, false
+}
+
+// carry makes those of shown that a walk for the query would find the
+// first matches.
+func (s *session) carry(shown []Entry) {
+	if VirtualLocation(s.dir) {
+		return
+	}
+	query, prefix := newTextFilter(s.search), dirPrefix(s.dir)
+	kept := make([]Entry, 0, len(shown))
+	s.carried = make(map[string]struct{}, len(shown))
+	for _, e := range shown {
+		if query.matches(e.Name()) && (s.hidden || !hiddenBelow(strings.TrimPrefix(e.Path, prefix))) {
+			kept = append(kept, e)
+			s.carried[e.Path] = struct{}{}
+		}
+	}
+	s.found = rankMatches(kept, s.dir, s.search)
+}
+
+// hiddenBelow reports a hidden name on the relative path rel.
+func hiddenBelow(rel string) bool {
+	return slices.ContainsFunc(strings.Split(rel, "/"), func(name string) bool { return hiddenName(name, nil) })
 }
 
 // addFound merges a batch of recursive matches for query, ranked and
@@ -393,7 +431,42 @@ func (s *session) addFound(query string, batch []match) bool {
 	if query != s.search || !s.recursive {
 		return false
 	}
+	s.confirm(batch)
 	s.found, _ = mergeSorted(s.found, batch, compareMatches)
+	s.refresh()
+	return true
+}
+
+// confirm drops the carried matches batch holds, which take their place.
+func (s *session) confirm(batch []match) {
+	if len(s.carried) == 0 {
+		return
+	}
+	confirmed := make(map[string]struct{}, len(batch))
+	for _, m := range batch {
+		if _, ok := s.carried[m.entry.Path]; ok {
+			confirmed[m.entry.Path] = struct{}{}
+			delete(s.carried, m.entry.Path)
+		}
+	}
+	s.dropFound(confirmed)
+}
+
+func (s *session) dropFound(paths map[string]struct{}) {
+	s.found = slices.DeleteFunc(s.found, func(m match) bool {
+		_, drop := paths[m.entry.Path]
+		return drop
+	})
+}
+
+// endSearch ends the walk for query: a carried match it did not find is
+// gone. It reports false for a superseded query, as addFound does.
+func (s *session) endSearch(query string) bool {
+	if query != s.search || !s.recursive {
+		return false
+	}
+	s.dropFound(s.carried)
+	s.carried, s.walking = nil, false
 	s.refresh()
 	return true
 }
@@ -407,7 +480,7 @@ func (s *session) goTo(dir string) {
 		s.forward = nil
 		s.dir = dir
 	}
-	s.search, s.found = "", nil
+	s.dropSearch()
 	s.refresh()
 }
 
@@ -427,7 +500,7 @@ func (s *session) walkHistory(from, to *[]string) bool {
 	*from = (*from)[:len(*from)-1]
 	*to = append(*to, s.dir)
 	s.dir = dir
-	s.search, s.found = "", nil
+	s.dropSearch()
 	s.refresh()
 	return true
 }

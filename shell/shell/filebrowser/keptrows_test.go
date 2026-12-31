@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
@@ -160,6 +161,51 @@ func TestASearchKeepsTheRowsItLists(t *testing.T) {
 			hs.run(func() { d.CheckWhole(t) })
 		})
 	}
+}
+
+// Typing on in a search of subfolders never empties the view: the rows
+// that still match stay, the same widgets, until the walk has its own,
+// and only a walk that ended says there is nothing.
+func TestARecursiveSearchKeepsTheRowsThatStillMatch(t *testing.T) {
+	hs, d := frameBrowser(t, treetest.DrawRaster, treetest.ReportSizes[1], false)
+	walked := func() {
+		t.Helper()
+		waittest.Until(t, func() bool {
+			var walking bool
+			hs.run(func() { walking = hs.c.s.walking })
+			return !walking
+		}, "the walk to end")
+		settleThumbs(t, hs, d)
+	}
+	search := func(query string) (text string, empty bool) {
+		hs.run(func() {
+			hs.c.setSearch(query)
+			text, empty = hs.c.ui.empty.Text(), hs.c.ui.empty.Visible()
+		})
+		return text, empty
+	}
+	hs.run(func() { hs.c.toggleRecursive(true) })
+	search("holiday 0")
+	walked()
+	was := hs.shownRows()
+	if _, empty := search("holiday 00"); empty {
+		t.Error("typing on emptied the view while matches were shown")
+	}
+	walked()
+	now := hs.shownRows()
+	if got := remade(was, now); len(now) == 0 || len(got) > 0 {
+		t.Errorf("typing on shows %d rows and made those of %q again", len(now), got)
+	}
+	if text, empty := search("nothing-is-called-this"); !empty || text != shelllocale.T("file-chooser-loading") {
+		t.Errorf("a walk under way with no match shows %q (shown %v), want %q", text, empty, shelllocale.T("file-chooser-loading"))
+	}
+	walked()
+	hs.run(func() {
+		if empty := hs.c.ui.empty; !empty.Visible() || empty.Text() != shelllocale.T("file-chooser-no-results") {
+			t.Errorf("a walk that found nothing shows %q (shown %v), want %q", empty.Text(), empty.Visible(), shelllocale.T("file-chooser-no-results"))
+		}
+		d.CheckWhole(t)
+	})
 }
 
 // Sorting by size counts the folders listed, where that order is the one
