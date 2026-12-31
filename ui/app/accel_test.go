@@ -364,21 +364,6 @@ func TestScopedAccelCoversItsSubtreeAndInnerScopesWin(t *testing.T) {
 	}
 }
 
-func TestMenuRowsShowTheirActionsAccelerators(t *testing.T) {
-	a := accelApp()
-	save := widget.NewAction("save", func() {})
-	if err := a.AddAccel("ctrl+s", save); err != nil {
-		t.Fatal(err)
-	}
-	items := a.withAccels([]widget.MenuItem{
-		{Label: "File", Items: []widget.MenuItem{widget.ActionItem("Save", save), {Label: "Explicit", Action: save, Accel: "F2"}}},
-	})
-	sub := items[0].Items
-	if sub[0].Accel != "Ctrl+S" || sub[1].Accel != "F2" {
-		t.Errorf("accel labels %q %q, want the registry's Ctrl+S and the explicit F2", sub[0].Accel, sub[1].Accel)
-	}
-}
-
 func TestShiftTabAcceleratorsMatchISOLeftTab(t *testing.T) {
 	a := accelApp()
 	fired := 0

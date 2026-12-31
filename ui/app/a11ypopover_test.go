@@ -69,7 +69,7 @@ func (s *popoverStage) open(cfg PopoverConfig) (*Popover, error) {
 
 func (s *popoverStage) openMenu(t *testing.T, items ...widget.MenuItem) *MenuPopover {
 	t.Helper()
-	m, err := openMenuPopover(MenuPopoverConfig{Anchor: s.button, Face: testFace(t), SizePx: 13, Items: items}, s.open)
+	m, err := accelApp().openMenuPopover(MenuPopoverConfig{Anchor: s.button, Face: testFace(t), SizePx: 13, Items: items}, s.open)
 	if err != nil {
 		t.Fatal(err)
 	}

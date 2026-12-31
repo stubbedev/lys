@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"slices"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget"
@@ -65,6 +64,7 @@ func (s SubmenuSide) gravity(dir widget.Direction) Gravity {
 // action runs.
 type MenuPopover struct {
 	cfg    MenuPopoverConfig
+	accels *accelTable
 	open   menuOpener
 	levels []*menuLevel
 }
@@ -80,18 +80,17 @@ type menuLevel struct {
 
 // OpenMenuPopover opens the root level over host.
 func (a *Application) OpenMenuPopover(host Host, cfg MenuPopoverConfig) (*MenuPopover, error) {
-	cfg.Items = a.withAccels(cfg.Items)
 	if cfg.AccelLabel == nil {
 		cfg.AccelLabel = displayAccel
 	}
-	return openMenuPopover(cfg, func(pc PopoverConfig) (*Popover, error) { return a.OpenPopover(host, pc) })
+	return a.openMenuPopover(cfg, func(pc PopoverConfig) (*Popover, error) { return a.OpenPopover(host, pc) })
 }
 
-func openMenuPopover(cfg MenuPopoverConfig, open menuOpener) (*MenuPopover, error) {
+func (a *Application) openMenuPopover(cfg MenuPopoverConfig, open menuOpener) (*MenuPopover, error) {
 	if cfg.Anchor == nil || cfg.Face == nil {
 		return nil, errors.New("app: a menu popover needs an anchor and a face")
 	}
-	m := &MenuPopover{cfg: cfg, open: open}
+	m := &MenuPopover{cfg: cfg, accels: a.accels, open: open}
 	root := m.newLevel(0, cfg.Items)
 	pop, err := open(PopoverConfig{
 		Anchor: cfg.Anchor, Content: root.menu, Parent: cfg.Parent, Gravity: cfg.Gravity, Gap: cfg.Gap,
@@ -110,11 +109,15 @@ func openMenuPopover(cfg MenuPopoverConfig, open menuOpener) (*MenuPopover, erro
 	return m, nil
 }
 
-// rows wraps a level's items: a leaf closes the whole chain, then
-// acts.
+// rows wraps a level's items: an action's row without an accelerator of
+// its own shows the one the application binds, and a leaf closes the
+// whole chain, then acts.
 func (m *MenuPopover) rows(items []widget.MenuItem) []widget.MenuItem {
 	rows := make([]widget.MenuItem, len(items))
 	for i, it := range items {
+		if it.Accel == "" && it.Action != nil {
+			it.Accel = m.accels.keysFor(it.Action)
+		}
 		if run := it.Run(); run != nil && len(it.Items) == 0 {
 			it.OnClick = func() {
 				m.Dismiss()
@@ -242,19 +245,6 @@ func (m *MenuPopover) Dismiss() {
 
 // Closed reports whether the menu has gone away.
 func (m *MenuPopover) Closed() bool { return len(m.levels) == 0 || m.levels[0].pop.Closed() }
-
-func (a *Application) withAccels(items []widget.MenuItem) []widget.MenuItem {
-	out := slices.Clone(items)
-	for i := range out {
-		if out[i].Accel == "" && out[i].Action != nil {
-			out[i].Accel = a.accels.keysFor(out[i].Action)
-		}
-		if len(out[i].Items) > 0 {
-			out[i].Items = a.withAccels(out[i].Items)
-		}
-	}
-	return out
-}
 
 // displayAccel writes an accelerator the canonical way, Ctrl+R; a
 // string that does not parse shows as it is.

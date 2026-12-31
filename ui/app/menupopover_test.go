@@ -61,7 +61,7 @@ func TestMenuPopoverNestsSubmenus(t *testing.T) {
 		{Label: "Locked", Disabled: true, Items: []widget.MenuItem{{Label: "x"}}},
 	}
 	f := &fakeMenuOpener{}
-	m, err := openMenuPopover(MenuPopoverConfig{
+	m, err := accelApp().openMenuPopover(MenuPopoverConfig{
 		Anchor: AnchorRect(render.Rect{W: 10, H: 10}), Face: face, SizePx: 13, Items: items,
 		OnClosed: func() { closed++ },
 	}, f.open)
@@ -132,7 +132,7 @@ func TestMenuPopoverSetItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &fakeMenuOpener{}
-	m, _ := openMenuPopover(MenuPopoverConfig{
+	m, _ := accelApp().openMenuPopover(MenuPopoverConfig{
 		Anchor: AnchorRect(render.Rect{}), Face: face, SizePx: 13,
 		Items: []widget.MenuItem{{Label: "Sub", Items: []widget.MenuItem{{Label: "x"}}}},
 	}, f.open)
@@ -152,7 +152,7 @@ func TestMenuPopoverSetItems(t *testing.T) {
 	if m.Depth() != 1 || len(m.Level(0).Items()) != 2 || m.Closed() {
 		t.Errorf("after SetItems: depth %d, %d rows", m.Depth(), len(m.Level(0).Items()))
 	}
-	if _, err := openMenuPopover(MenuPopoverConfig{Face: face}, f.open); err == nil {
+	if _, err := accelApp().openMenuPopover(MenuPopoverConfig{Face: face}, f.open); err == nil {
 		t.Error("no anchor: want an error")
 	}
 }
@@ -166,7 +166,7 @@ func TestMenuPopoverRootTakesKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &fakeMenuOpener{}
-	m, _ := openMenuPopover(MenuPopoverConfig{
+	m, _ := accelApp().openMenuPopover(MenuPopoverConfig{
 		Anchor: AnchorRect(render.Rect{}), Face: face, SizePx: 13,
 		Items: []widget.MenuItem{{Label: "Sub", Items: []widget.MenuItem{{Label: "x"}}}},
 	}, f.open)
@@ -204,7 +204,7 @@ func TestSubmenuSideAndAccelLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &fakeMenuOpener{}
-	m, _ := openMenuPopover(MenuPopoverConfig{
+	m, _ := accelApp().openMenuPopover(MenuPopoverConfig{
 		Anchor: AnchorRect(render.Rect{}), Face: face, SizePx: 13,
 		Items:      []widget.MenuItem{{Label: "Save", Accel: "Ctrl+S", OnClick: func() {}}},
 		AccelLabel: func(a string) string { return "<" + a + ">" },
@@ -212,4 +212,54 @@ func TestSubmenuSideAndAccelLabel(t *testing.T) {
 	if lbl := m.Level(0).AccelLabel; lbl == nil || lbl("Ctrl+S") != "<Ctrl+S>" {
 		t.Error("AccelLabel did not reach the menu")
 	}
+}
+
+// A row shows the accelerator the application binds to its action, one of
+// its own over it and none for an action without, at every level: as the
+// menu opens and after a live update of it alike.
+func TestMenuPopoverRowsShowTheirActionsAccelerators(t *testing.T) {
+	face, err := render.LoadFont(goregular.TTF)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := accelApp()
+	save := widget.NewAction("save", func() {})
+	if err := a.AddAccel("ctrl+s", save); err != nil {
+		t.Fatal(err)
+	}
+	rows := func() []widget.MenuItem {
+		return []widget.MenuItem{
+			widget.ActionItem("Save", save),
+			{Label: "Explicit", Action: save, Accel: "F2"},
+			{Label: "Unbound", Action: widget.NewAction("unbound", func() {})},
+		}
+	}
+	tree := func() []widget.MenuItem {
+		return append(rows(), widget.MenuItem{Label: "More", Items: rows()})
+	}
+	f := &fakeMenuOpener{}
+	m, err := a.openMenuPopover(MenuPopoverConfig{Anchor: AnchorRect(render.Rect{}), Face: face, SizePx: 13, Items: tree()}, f.open)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Level(0).ClickAt(rowPoint(m.Level(0), len(rows())))
+	if m.Depth() != 2 {
+		t.Fatalf("depth %d, want the submenu open", m.Depth())
+	}
+	shows := func(when string) {
+		t.Helper()
+		for depth := range m.Depth() {
+			for i, want := range []string{"Ctrl+S", "F2", ""} {
+				if it := m.Level(depth).Items()[i]; it.Accel != want {
+					t.Errorf("%s, level %d: %s shows %q, want %q", when, depth, it.Label, it.Accel, want)
+				}
+			}
+		}
+	}
+	shows("opened")
+	m.SetItems(tree()...)
+	if m.Depth() != 2 {
+		t.Fatalf("depth %d after the update, want the submenu still open", m.Depth())
+	}
+	shows("updated")
 }
