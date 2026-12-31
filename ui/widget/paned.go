@@ -202,15 +202,23 @@ func (p *Paned) Position() int { return p.arranged }
 // and under SetMaxPosition, and fires
 // OnPositionChanged when the arranged position moved.
 func (p *Paned) SetPosition(pos int) {
-	p.position, p.positionSet, p.fromEnd = pos, true, false
-	p.rearrange()
+	p.request(pos, false)
 }
 
 // SetEndSize asks for an end pane px pixels along the axis, which it
 // keeps as the paned resizes, the start pane taking the rest: a side pane
 // at the end edge. The arrangement clamps it as it does a position.
 func (p *Paned) SetEndSize(px int) {
-	p.position, p.positionSet, p.fromEnd = px, true, true
+	p.request(px, true)
+}
+
+// request asks for px pixels of the start pane, or of the end one. A move by
+// the user replaces the request, so what was asked for before it counts anew.
+func (p *Paned) request(px int, fromEnd bool) {
+	if p.positionSet && p.position == px && p.fromEnd == fromEnd {
+		return
+	}
+	p.position, p.positionSet, p.fromEnd = px, true, fromEnd
 	p.rearrange()
 }
 

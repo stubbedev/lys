@@ -11,7 +11,7 @@ package widget
 // edge of the view, and how far into it the view starts, stay put when a
 // height above turns out other than estimated, when the list's width
 // changes and its rows wrap anew, when a row in view grows, and when
-// RowsInserted or RowsRemoved tell of rows before it.
+// RowsMoved tells of rows before it.
 func (l *List) SetVariedHeights(on bool) {
 	if on == (l.heights != nil) {
 		return
@@ -141,5 +141,48 @@ func (l *List) askAgain() {
 	if now := l.naturalH(); now != l.asked {
 		l.asked = now
 		l.dropLayout()
+	}
+}
+
+// measuredAt is how tall line i was measured, 0 for one that was not.
+func (h *lineHeights) measuredAt(i int) int {
+	b := &h.blocks[h.blockOf(i)]
+	if b.heights == nil {
+		return 0
+	}
+	return int(b.heights[i-b.first])
+}
+
+// follow makes the lines those of n rows, line i being line to[i] now, or
+// gone where that is -1. Those stays reports keep their order, and each
+// keeps the height it was measured at.
+func (h *lineHeights) follow(to []int, stays []bool, n int) {
+	type line struct{ at, px int }
+	var moved []line
+	for i, at := range to {
+		if at >= 0 && !stays[i] {
+			if px := h.measuredAt(i); px > 0 {
+				moved = append(moved, line{at, px})
+			}
+		}
+	}
+	for end := len(to); end > 0; {
+		start := end
+		for start > 0 && !stays[start-1] {
+			start--
+		}
+		h.remove(start, end-start)
+		end = start - 1
+	}
+	next := 0
+	for i, at := range to {
+		if stays[i] {
+			h.insert(next, at-next)
+			next = at + 1
+		}
+	}
+	h.insert(next, n-next)
+	for _, l := range moved {
+		h.set(l.at, l.px)
 	}
 }

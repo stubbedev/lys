@@ -146,15 +146,17 @@ type Command struct {
 	// sizePx is the search's, the items' and the empty state's text size.
 	sizePx float64
 	// input is the search entry, nil for a list without a search row.
-	input     *Entry
-	column    *Box
-	list      *Box
-	scroll    *Scroll
-	empty     *Label
-	headings  []*Label
-	rows      []*commandRow
-	shown     []*commandRow
-	highlight int
+	input    *Entry
+	column   *Box
+	list     *Box
+	scroll   *Scroll
+	empty    *Label
+	headings []*Label
+	// separators are the lines between groups, as many as ever showed.
+	separators []*Separator
+	rows       []*commandRow
+	shown      []*commandRow
+	highlight  int
 	// revealPending is a highlight set before the command first
 	// painted, revealed by every Arrange until then: an opening popover
 	// lays its list out at its natural height before the compositor
@@ -211,26 +213,62 @@ func (c *Command) build(search *Box, groups []CommandGroup) {
 	c.column.Append(c.scroll, true)
 	c.initComposite(c, c.column)
 	c.boxed = true
+	c.highlight = -1
 	c.SetGroups(groups...)
 }
 
 func (c *Command) elementName() (Widget, string) { return c, "command" }
 
-// SetGroups replaces the groups and clears the query.
+// commandFace is what an item's row shows, but for whether its check is on.
+type commandFace struct {
+	label, detail, shortcut string
+	icon, trailing          Widget
+	checks, disabled        bool
+}
+
+func (it CommandItem) face() commandFace {
+	return commandFace{it.Label, it.Detail, it.Shortcut, it.Icon, it.Trailing, it.Check != CommandNoCheck, it.Disabled}
+}
+
+// SetGroups replaces the groups and clears the query. An item that looks as
+// one there was does, with the same Icon and Trailing widgets, keeps its row,
+// and where the same rows show the highlight stays.
 func (c *Command) SetGroups(groups ...CommandGroup) {
-	c.headings, c.rows = c.headings[:0], c.rows[:0]
+	kept := make(map[commandFace][]*commandRow, len(c.rows))
+	for _, r := range c.rows {
+		kept[r.item.face()] = append(kept[r.item.face()], r)
+	}
+	c.rows = nil
 	for g, grp := range groups {
-		h := NewLabel(TextFace{Font: c.face, Px: lengths().PxF(commandSmallPx)}, grp.Heading, 0)
-		h.AddClass("heading")
-		c.headings = append(c.headings, h)
+		if g == len(c.headings) {
+			h := NewLabel(TextFace{Font: c.face, Px: lengths().PxF(commandSmallPx)}, "", 0)
+			h.AddClass("heading")
+			c.headings = append(c.headings, h)
+		}
+		c.headings[g].SetText(grp.Heading)
 		for _, it := range grp.Items {
-			c.rows = append(c.rows, c.newRow(g, it))
+			face := it.face()
+			if same := kept[face]; len(same) > 0 {
+				kept[face] = same[1:]
+				c.rows = append(c.rows, same[0].become(g, it))
+			} else {
+				c.rows = append(c.rows, c.newRow(g, it))
+			}
 		}
 	}
 	if c.input != nil {
 		c.input.SetText("")
 	}
-	c.filter()
+	if c.show() {
+		c.moveHighlight(c.firstEnabled(0, 1))
+	}
+}
+
+// become has the row be of item it of group g, which looks as its own does.
+func (r *commandRow) become(g int, it CommandItem) *commandRow {
+	r.setCheck(it.Check)
+	r.item, r.group = it, g
+	return r
 }
 
 // newRow builds the row for item it of group g.
@@ -317,15 +355,22 @@ func score(query string, it CommandItem) (int, bool) {
 // filter shows the rows matching the query, best first within each
 // group and the groups by their best match, and highlights the first.
 func (c *Command) filter() {
-	q := c.Query()
-	c.shown = c.shown[:0]
+	c.show()
+	c.moveHighlight(c.firstEnabled(0, 1))
+}
+
+// show lists the rows matching the query, and reports whether they are
+// others than it listed, or in another order.
+func (c *Command) show() (changed bool) {
+	q, was := c.Query(), c.shown
+	c.shown = make([]*commandRow, 0, len(c.rows))
 	for _, r := range c.rows {
 		if s, ok := score(q, r.item); ok {
 			r.score = s
 			c.shown = append(c.shown, r)
 		}
 	}
-	best := make(map[int]int, len(c.headings))
+	best := make(map[int]int)
 	for _, r := range c.shown {
 		if b, ok := best[r.group]; !ok || r.score > b {
 			best[r.group] = r.score
@@ -340,24 +385,34 @@ func (c *Command) filter() {
 		}
 		return b.score - a.score
 	})
-	c.list.Clear()
+	list, separators := make([]Widget, 0, len(c.shown)), 0
 	for i, r := range c.shown {
 		if i == 0 || r.group != c.shown[i-1].group {
 			if i > 0 {
-				sep := NewSeparator(Horizontal)
-				sep.AddClass("separator")
-				c.list.Append(sep, false)
+				list = append(list, c.separator(separators))
+				separators++
 			}
 			if h := c.headings[r.group]; h.Text() != "" {
-				c.list.Append(h, false)
+				list = append(list, h)
 			}
 		}
-		c.list.Append(r, false)
+		list = append(list, r)
 	}
 	if len(c.shown) == 0 {
-		c.list.Append(c.empty, false)
+		list = append(list, c.empty)
 	}
-	c.moveHighlight(c.firstEnabled(0, 1))
+	c.list.SetChildren(list...)
+	return !slices.Equal(was, c.shown)
+}
+
+// separator is the nth line between groups.
+func (c *Command) separator(n int) *Separator {
+	if n == len(c.separators) {
+		sep := NewSeparator(Horizontal)
+		sep.AddClass("separator")
+		c.separators = append(c.separators, sep)
+	}
+	return c.separators[n]
 }
 
 // firstEnabled is the first shown row from i on in step's direction

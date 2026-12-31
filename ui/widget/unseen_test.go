@@ -1,6 +1,9 @@
 package widget
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // testDot is a small SVG icon.
 func testDot() *Icon {
@@ -54,6 +57,12 @@ func TestDropdownBuildsSlotIconsOnce(t *testing.T) {
 	if slot > len(rows)+1 {
 		t.Errorf("five measures built %d icons, want one per row and the face's", slot)
 	}
+	d.SetRows(slices.Clone(rows), 0)
+	SizeWithin(d, Size{W: 300, H: 40})
+	if built != slot {
+		t.Errorf("the same rows built %d icons", built-slot)
+	}
+	rows[0].Leading = NewDropdownIcon("dot", dot)
 	d.SetRows(rows, 0)
 	SizeWithin(d, Size{W: 300, H: 40})
 	if built == slot {

@@ -28,6 +28,7 @@ const (
 // change. A pick suppresses its own recompute (the completing guard);
 // an exact single match, an empty prefix, and no matches all close the
 // list - showing the typed text as its own only match teaches nothing.
+// The matches there are again stay as they show, the highlight with them.
 func (e *Entry) recomputeCompletion() {
 	if e.completing {
 		return
@@ -49,13 +50,13 @@ func (e *Entry) recomputeCompletion() {
 		e.closeCompletion()
 		return
 	}
-	if len(e.complete) != len(matches) || !slices.Equal(e.complete, matches) {
-		e.InvalidateLayout()
+	if slices.Equal(e.complete, matches) {
+		return
 	}
-	e.complete = matches
+	e.complete = slices.Clone(matches)
 	e.completeSel = 0
 	e.resettleInk()
-	e.Invalidate()
+	e.InvalidateLayout()
 }
 
 // RefreshCompletion asks Completion again for the text as it stands:
@@ -71,7 +72,6 @@ func (e *Entry) closeCompletion() {
 	e.completeSel = 0
 	e.resettleInk()
 	e.InvalidateLayout()
-	e.Invalidate()
 }
 
 // completionOpen reports whether the list is showing.

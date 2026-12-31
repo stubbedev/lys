@@ -45,6 +45,8 @@ type ColumnView[T any] struct {
 	// winOff and winLen are the window of the sorted, filtered rows the
 	// view shows (SetWindow); winLen 0 shows them all.
 	winOff, winLen int
+	// shown are the source rows the list holds, in order.
+	shown []int
 	// onChanged hears every recompute: a data table resyncing its
 	// selection and pager after a sort.
 	onChanged func()
@@ -153,7 +155,7 @@ func (v *ColumnView[T]) SetWindow(offset, limit int) {
 		return
 	}
 	v.winOff, v.winLen = offset, limit
-	v.recompute()
+	v.rearrange()
 }
 
 // SetColumns replaces the columns: a column toggled visible or hidden.
@@ -193,12 +195,13 @@ const (
 // order. A column without a Sort function clears the sort instead.
 func (v *ColumnView[T]) SortBy(col int, order SortOrder) {
 	if col < 0 || col >= len(v.cols) || v.cols[col].Sort == nil {
-		v.sortBy, v.sortOrder = -1, Ascending
-	} else {
-		v.sortBy, v.sortOrder = col, order
+		col, order = -1, Ascending
 	}
-	v.buildHeader()
-	v.recompute()
+	if col != v.sortBy || order != v.sortOrder {
+		v.sortBy, v.sortOrder = col, order
+		v.buildHeader()
+	}
+	v.rearrange()
 }
 
 // SortedBy reports the active sort column (-1 when none) and its
@@ -219,14 +222,14 @@ func (v *ColumnView[T]) SetFilter(keep func(T) bool) {
 		v.search.keep = keep
 		v.search.on = true
 	}
-	v.recompute()
+	v.rearrange()
 }
 
 // AddFilter appends a filter to the stack and returns its handle;
 // every enabled filter must accept a row for it to show.
 func (v *ColumnView[T]) AddFilter(keep func(T) bool) *ViewFilter[T] {
 	f := v.vm.addFilter(keep)
-	v.recompute()
+	v.rearrange()
 	return f
 }
 
@@ -234,27 +237,30 @@ func (v *ColumnView[T]) AddFilter(keep func(T) bool) *ViewFilter[T] {
 // dropping it.
 func (v *ColumnView[T]) SetFilterStatus(f *ViewFilter[T], on bool) {
 	if v.vm.setFilterStatus(f, on) {
-		v.recompute()
+		v.rearrange()
 	}
 }
 
 // PopFilter drops the most recently added filter.
 func (v *ColumnView[T]) PopFilter() {
 	v.vm.popFilter()
-	v.recompute()
+	v.rearrange()
 }
 
 // ClearFilters drops every filter, SetFilter's slot included.
 func (v *ColumnView[T]) ClearFilters() {
 	v.vm.clearFilters()
 	v.search = nil
-	v.recompute()
+	v.rearrange()
 }
 
 // EnableRowDrag turns row drag-and-drop on: rows become drag sources
 // offering the internal reorder mime, and a row dropped on another
 // fires OnRowReorder with the two visible indices.
 func (v *ColumnView[T]) EnableRowDrag(on bool) {
+	if on == v.dragRows {
+		return
+	}
 	v.dragRows = on
 	v.recompute()
 }
@@ -305,8 +311,25 @@ func (v *ColumnView[T]) cycleSort(col int) {
 	}
 }
 
-// recompute rebuilds the permutation and tells the List.
+// recompute has the list show the model anew, in columns that may be others.
 func (v *ColumnView[T]) recompute() {
+	v.permute()
+	v.refill()
+}
+
+// rearrange is recompute for the model and the columns there were: where the
+// same rows show in the same order, they stay as they are.
+func (v *ColumnView[T]) rearrange() {
+	if v.permute() {
+		v.refill()
+	} else if v.onChanged != nil {
+		v.onChanged()
+	}
+}
+
+// permute sorts and filters the rows, and reports whether others show than
+// did, or in another order.
+func (v *ColumnView[T]) permute() (changed bool) {
 	var cmp func(a, b T) int
 	if v.sortBy >= 0 && v.sortBy < len(v.cols) && v.cols[v.sortBy].Sort != nil && v.vm.src != nil {
 		less := v.cols[v.sortBy].Sort
@@ -319,10 +342,21 @@ func (v *ColumnView[T]) recompute() {
 			return c
 		}
 	}
-	v.recomputing = true
-	defer func() { v.recomputing = false }()
 	v.vm.setSort(cmp)
 	v.vm.rebuild()
+	from := min(v.winOff, v.vm.len())
+	shown := v.vm.order[from : from+v.Rows()]
+	if slices.Equal(shown, v.shown) {
+		return false
+	}
+	v.shown = slices.Clone(shown)
+	return true
+}
+
+// refill builds the rows shown anew.
+func (v *ColumnView[T]) refill() {
+	v.recomputing = true
+	defer func() { v.recomputing = false }()
 	v.rows.set()
 	v.list.Reset()
 	v.InvalidateLayout()

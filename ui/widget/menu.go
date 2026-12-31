@@ -2,6 +2,7 @@ package widget
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -255,6 +256,31 @@ type menuRow struct {
 	i       int
 	kind    ItemKind
 	hovered bool
+	// shows is what the row was last told to show.
+	shows menuFace
+}
+
+// menuFace is what a row shows of its item: of a submenu, that there is one.
+type menuFace struct {
+	label, accel     string
+	kind             ItemKind
+	mnemonic         rune
+	icon             *Icon
+	checked, submenu bool
+	enabled, inert   bool
+}
+
+func (it MenuItem) face() menuFace {
+	return menuFace{
+		label: it.Label, accel: it.Accel, kind: it.Kind, mnemonic: it.Mnemonic, icon: it.Icon,
+		checked: (it.Kind == ItemCheck || it.Kind == ItemRadio) && it.IsChecked(), submenu: len(it.Items) > 0,
+		enabled: it.Enabled(), inert: it.inert(),
+	}
+}
+
+// sameMenu reports whether two trees of items show alike at every level.
+func sameMenu(a, b []MenuItem) bool {
+	return slices.EqualFunc(a, b, func(a, b MenuItem) bool { return a.face() == b.face() && sameMenu(a.Items, b.Items) })
 }
 
 func (r *menuRow) item() *MenuItem { return &r.menu.items[r.i] }
@@ -333,8 +359,13 @@ func NewMenu(tf TextFace, items ...MenuItem) *Menu {
 
 // SetItems replaces the rows in place - a live model update that
 // keeps the menu (and its popover) open; the hovered row stays when it
-// still exists.
+// still exists. Items that show what the rows do already, with the same
+// Icons, only replace what the rows run.
 func (m *Menu) SetItems(items ...MenuItem) {
+	if m.showsItems(items) {
+		m.items = items
+		return
+	}
 	m.items, m.labelsDir = items, labelsDirection(items)
 	m.mnemonics, m.mnemRunes = resolveMnemonics(items)
 	if m.hovered >= len(items) || m.hovered >= 0 && !m.selectable(m.hovered) {
@@ -342,6 +373,19 @@ func (m *Menu) SetItems(items ...MenuItem) {
 	}
 	m.buildRows()
 	m.InvalidateLayout()
+}
+
+// showsItems reports whether the rows show items already.
+func (m *Menu) showsItems(items []MenuItem) bool {
+	if len(items) != len(m.items) {
+		return false
+	}
+	for i := range items {
+		if items[i].face() != m.rows[i].shows {
+			return false
+		}
+	}
+	return true
 }
 
 // accelText is a row's accelerator as displayed.
@@ -396,9 +440,10 @@ func (m *Menu) rowsFit() bool {
 // :disabled, check and radio rows :checked while on.
 func (m *Menu) syncRowStates() {
 	for i := range m.items {
-		it := &m.items[i]
-		m.rows[i].SetEnabled(!it.inert())
-		m.rows[i].SetState(StateChecked, (it.Kind == ItemCheck || it.Kind == ItemRadio) && it.IsChecked())
+		face := m.items[i].face()
+		m.rows[i].shows = face
+		m.rows[i].SetEnabled(!face.inert)
+		m.rows[i].SetState(StateChecked, face.checked)
 	}
 }
 

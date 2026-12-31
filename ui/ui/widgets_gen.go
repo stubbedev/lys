@@ -6972,6 +6972,13 @@ type ListBoxRowBuilder struct {
 	base[*widget.ListBoxRow, *ListBoxRowBuilder]
 }
 
+// ListBoxRow builds a widget.ListBoxRow with widget.NewListBoxRow.
+func ListBoxRow(child Node) *ListBoxRowBuilder {
+	b := &ListBoxRowBuilder{}
+	b.init(b, func(s *Scope) *widget.ListBoxRow { return widget.NewListBoxRow(build(s, child)) })
+	return b
+}
+
 // Activatable calls (*widget.ListBoxRow).SetActivatable.
 func (b *ListBoxRowBuilder) Activatable(on bool) *ListBoxRowBuilder {
 	b.do(func(s *Scope, w *widget.ListBoxRow) { w.SetActivatable(on) })

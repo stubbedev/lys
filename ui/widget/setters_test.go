@@ -683,12 +683,6 @@ var quietSetters = map[string][]string{
 // have, by why.
 var costlySetters = map[string][]string{
 	"it takes functions, and one equals no other": {"ColumnView.SetColumns"},
-	"its rows are built anew, not kept by key": {
-		"Command.SetGroups", "ComboEntry.SetItems", "Dropdown.SetItems", "Dropdown.SetRows", "Menu.SetItems", "MenuStack.SetItems",
-	},
-	"it is about to return for what it has": {
-		"Paned.SetPosition", "Paned.SetEndSize",
-	},
 }
 
 // setterReason is why name is among by, "" where it is not.

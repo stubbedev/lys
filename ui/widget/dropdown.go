@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"fmt"
 	"math"
+	"slices"
+	"sync/atomic"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/text"
@@ -37,10 +39,8 @@ type Dropdown struct {
 	face     render.Font
 	sizePx   float64
 	dir      Direction
-	items    []string
 	selected int
-	// entries are the rich rows (their labels mirrored in items).
-	entries []DropdownRow
+	entries  []DropdownRow
 	// rowIcons are the rows' icons, by row, each built and linked under
 	// the dropdown the first time it is needed (nil until then, and for
 	// a row without one): the face shows the selected row's, and one
@@ -110,15 +110,25 @@ type DropdownRow struct {
 // face is what the closed dropdown shows for the row.
 func (r DropdownRow) face() string { return cmp.Or(r.Face, r.Label) }
 
+// same reports whether the rows show alike, their icon the same one.
+func (r DropdownRow) same(o DropdownRow) bool {
+	return r.Label == o.Label && r.Leading.id == o.Leading.id && r.Header == o.Header && r.Detail == o.Detail && r.Face == o.Face
+}
+
 // DropdownIcon is a row's leading widget, the zero value none. Its
 // build is called for the list row and for the face, so each owns its
 // instance; its shape names the icons that size alike, so the closed
 // dropdown builds and measures one icon of each shape for the width of
-// every row, not every row's icon.
+// every row, not every row's icon. It equals itself and no other icon: a
+// caller that sets the same rows again keeps their icons to say so.
 type DropdownIcon struct {
 	shape string
 	build func() Widget
+	// id tells the icon from every other, as functions do not compare.
+	id uint64
 }
+
+var dropdownIcons atomic.Uint64
 
 // NewDropdownIcon is a leading widget build makes, as wide as every
 // other icon of the dropdown's rows that names the same shape. An
@@ -128,7 +138,7 @@ func NewDropdownIcon(shape string, build func() Widget) DropdownIcon {
 	if shape == "" || build == nil {
 		panic(fmt.Sprintf("widget.NewDropdownIcon: shape %q, build set %v: a row icon needs both", shape, build != nil))
 	}
-	return DropdownIcon{shape: shape, build: build}
+	return DropdownIcon{shape: shape, build: build, id: dropdownIcons.Add(1)}
 }
 
 // Set reports whether the row has a leading widget.
@@ -138,9 +148,10 @@ func (i DropdownIcon) Set() bool { return i.build != nil }
 // a header moves to the nearest selectable row after it (before it at
 // the end).
 func NewDropdownRows(tf TextFace, items []DropdownRow, selected int) *Dropdown {
-	return buildDropdown("widget.NewDropdownRows", tf, items, selected)
+	return buildDropdown("widget.NewDropdownRows", tf, slices.Clone(items), selected)
 }
 
+// buildDropdown is a dropdown over entries, which are its own from here on.
 func buildDropdown(ctor string, tf TextFace, entries []DropdownRow, selected int) *Dropdown {
 	face, sizePx := tf.Font, tf.Px
 	d := &Dropdown{face: requireFace(ctor, face), sizePx: sizePx, entries: entries, selected: -1}
@@ -150,23 +161,15 @@ func buildDropdown(ctor string, tf TextFace, entries []DropdownRow, selected int
 	d.faceArrow.SetElement("arrow")
 	setParents(d, &d.faceBtn)
 	setParents(&d.faceBtn, &d.faceArrow)
-	d.items = make([]string, len(entries))
-	for i, e := range entries {
-		d.items[i] = e.Label
-	}
-	if len(entries) > 0 {
-		d.selected = d.selectableFrom(min(max(selected, 0), len(entries)-1))
-	}
+	d.selected = d.selectableIn(selected)
 	return d
 }
 
 // SetItems replaces the items (GTK's DropDown.set_model) and selects
 // selected, clamped as the constructor clamps it. It fires no
 // OnSelect: the caller is choosing what shows, not the user. An open
-// list closes at once. Items the dropdown already holds as plain rows
-// only move the selection: a choice that shows segments fills its
-// dropdown before they exist and again once they do, and the second
-// fill has nothing to rebuild.
+// list closes at once. Items the dropdown already holds only move the
+// selection, and an open list stays open over them.
 func (d *Dropdown) SetItems(items []string, selected int) {
 	rows := make([]DropdownRow, len(items))
 	for i, label := range items {
@@ -177,38 +180,46 @@ func (d *Dropdown) SetItems(items []string, selected int) {
 
 // SetRows is SetItems over rich rows.
 func (d *Dropdown) SetRows(rows []DropdownRow, selected int) {
-	d.Close()
-	if !d.sameRows(rows) {
-		d.entries = rows
-		d.items = make([]string, len(rows))
-		for i, e := range rows {
-			d.items[i] = e.Label
+	if slices.EqualFunc(rows, d.entries, DropdownRow.same) {
+		if i := d.selectableIn(selected); i != d.selected {
+			d.showSelected(i)
 		}
-		clearParents(d.rowIcons...)
-		d.rowIcons, d.shapeRows = nil, nil
-		d.labelSets++
+		return
 	}
-	d.selected = -1
-	if len(rows) > 0 {
-		d.selected = d.selectableFrom(min(max(selected, 0), len(rows)-1))
-	}
+	d.Close()
+	d.entries = slices.Clone(rows)
+	clearParents(d.rowIcons...)
+	d.rowIcons, d.shapeRows = nil, nil
+	d.labelSets++
+	d.selected = d.selectableIn(selected)
 	d.InvalidateLayout()
 }
 
-// sameRows reports whether rows are the plain label rows the dropdown
-// already holds: no leading widget either side that a rebuild would
-// re-make, and the same texts and headers in the same order.
-func (d *Dropdown) sameRows(rows []DropdownRow) bool {
-	if len(rows) != len(d.entries) {
-		return false
+// selectableIn is the row selecting i selects, clamped into the rows there
+// are; -1 when none can be.
+func (d *Dropdown) selectableIn(i int) int {
+	return d.selectableFrom(min(max(i, 0), len(d.entries)-1))
+}
+
+// showSelected has row i be the one selected, on the face and in the list
+// if that is open.
+func (d *Dropdown) showSelected(i int) {
+	d.selected = i
+	d.arrangeFace()
+	d.Invalidate()
+	if d.hugs {
+		d.InvalidateLayout()
 	}
-	for i, r := range rows {
-		was := d.entries[i]
-		if r.Leading.Set() || was.Leading.Set() || r.Label != was.Label || r.Header != was.Header || r.Detail != was.Detail || r.Face != was.Face {
-			return false
+	if !d.Opened() {
+		return
+	}
+	row := 0
+	for j, e := range d.entries {
+		if !e.Header {
+			d.popover.list.rows[row].setCheck(CommandCheckOf(j == i))
+			row++
 		}
 	}
-	return true
 }
 
 // selectableFrom is the first non-header row at or after i, else the
@@ -232,8 +243,10 @@ func (d *Dropdown) Selected() int { return d.selected }
 
 // Items returns the item labels, row order.
 func (d *Dropdown) Items() []string {
-	out := make([]string, len(d.items))
-	copy(out, d.items)
+	out := make([]string, len(d.entries))
+	for i, e := range d.entries {
+		out[i] = e.Label
+	}
 	return out
 }
 
@@ -255,10 +268,10 @@ func (d *Dropdown) Direction() Direction { return d.dir }
 
 // Selection returns the selected item's label, empty when none.
 func (d *Dropdown) Selection() string {
-	if d.selected < 0 || d.selected >= len(d.items) {
+	if d.selected < 0 || d.selected >= len(d.entries) {
 		return ""
 	}
-	return d.items[d.selected]
+	return d.entries[d.selected].Label
 }
 
 // SetSelected moves the selection to i (clamped) and fires OnSelect
@@ -267,22 +280,17 @@ func (d *Dropdown) SetSelected(i int) { d.selectIndex(i) }
 
 // selectIndex clamps i, repaints, and fires OnSelect once on change.
 func (d *Dropdown) selectIndex(i int) {
-	if len(d.items) == 0 {
+	if len(d.entries) == 0 {
 		return
 	}
-	i = min(max(i, 0), len(d.items)-1)
+	i = min(max(i, 0), len(d.entries)-1)
 	if d.entries[i].Header {
 		return // a caption is not a choice
 	}
 	if i == d.selected {
 		return
 	}
-	d.selected = i
-	d.arrangeFace()
-	d.Invalidate()
-	if d.hugs {
-		d.InvalidateLayout()
-	}
+	d.showSelected(i)
 	if d.OnSelect != nil {
 		d.OnSelect(i)
 	}
@@ -424,7 +432,7 @@ func (d *Dropdown) Measure(axis Axis, forSize int) Sizes {
 		return d.measureStore(axis, forSize, Sizes{Min: min(d.leastWidth(), w), Nat: w})
 	}
 	w := atScale(dropdownMinW)
-	for i := range d.items {
+	for i := range d.entries {
 		w = max(w, d.itemWidth(i))
 	}
 	least := d.leastWidth()
@@ -459,7 +467,7 @@ func (d *Dropdown) leastWidth() int {
 // whole, the least width with nothing selected: what a dropdown sized to
 // its value asks for, where Measure asks for its widest item.
 func (d *Dropdown) SelectionWidth() int {
-	if d.selected < 0 || d.selected >= len(d.items) {
+	if d.selected < 0 || d.selected >= len(d.entries) {
 		return d.leastWidth()
 	}
 	return max(d.leastWidth(), d.itemWidth(d.selected))

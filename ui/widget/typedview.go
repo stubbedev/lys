@@ -276,6 +276,19 @@ func (r *typedRows[T]) unbind(i int) {
 	r.pool = append(r.pool, row)
 }
 
+// refile implements rowRefiler: the rows bound follow their items.
+func (r *typedRows[T]) refile(to func(int) int) {
+	live := make(map[int]*typedRow[T], len(r.live))
+	for i, row := range r.live {
+		if j := to(i); j >= 0 {
+			live[j] = row
+		} else {
+			r.unbind(i)
+		}
+	}
+	r.live = live
+}
+
 // typedCore is what TypedList and TypedGrid share: the view model, the
 // recycling adapter over it, the underlying List, and a typed
 // selection tracked by source index so it survives sorting and
@@ -304,66 +317,77 @@ func (c *typedCore[T]) init(l *List, model ColumnModel[T], factory TypedFactory[
 	c.vm.rebuild()
 }
 
-// recompute rebuilds the order and everything under it, carrying the
-// typed selection across: the selected items keep their rows, or lose
-// them when a filter hides them.
-func (c *typedCore[T]) recompute() {
-	c.syncing = true
-	had := c.sources()
-	n := 0
-	if c.vm.src != nil {
-		n = c.vm.src.Len()
-	}
-	c.list.Reset()
+// reorder sorts and filters the items anew. They are the ones there were,
+// so those that still show keep their rows, their selection and their place
+// in view.
+func (c *typedCore[T]) reorder() {
+	was := slices.Clone(c.vm.order)
 	c.vm.rebuild()
-	c.reapply(n)
-	c.list.changed()
+	if slices.Equal(was, c.vm.order) {
+		return
+	}
+	to := make([]int, len(was))
+	for i, src := range was {
+		to[i] = c.vm.visible(src)
+	}
+	c.syncing = true
+	c.list.RowsMoved(to)
 	c.syncing = false
-	if after := c.sources(); !slices.Equal(had, after) && c.changed != nil {
+	had := len(c.sel)
+	c.track(c.list.Selection())
+	if len(c.sel) != had && c.changed != nil {
 		c.changed(c.items())
 	}
 }
 
-// reapply translates the tracked source selection back into visible
-// rows after a rebuild: hidden items drop out, the rest stay selected
-// wherever they landed.
-func (c *typedCore[T]) reapply(n int) {
-	kept := make(map[int]struct{}, len(c.sel))
-	for src := range c.sel {
-		if src < n {
-			kept[src] = struct{}{}
+// reread is for items that may be others than there were, in number, place
+// or value. Where the same ones of them show, the rows bound take their
+// items as they are now and nothing else moves; else every row is bound
+// anew from the top.
+func (c *typedCore[T]) reread() {
+	was, had := slices.Clone(c.vm.order), c.sources()
+	c.vm.rebuild()
+	if slices.Equal(was, c.vm.order) {
+		for i, row := range c.rows.live {
+			c.rebind(i, row)
 		}
+		return
 	}
-	c.sel = kept
-	vis := make(map[int]struct{}, len(c.sel))
-	for src := range c.sel {
+	c.syncing = true
+	c.list.Reset()
+	c.reselect(had)
+	c.syncing = false
+	if !slices.Equal(had, c.sources()) && c.changed != nil {
+		c.changed(c.items())
+	}
+}
+
+// reselect selects the items had, by their source index, of those that show.
+func (c *typedCore[T]) reselect(had []int) {
+	var rows []int
+	for _, src := range had {
 		if i := c.vm.visible(src); i >= 0 {
-			vis[i] = struct{}{}
-		}
-	}
-	sel := -1
-	for i := range vis {
-		if sel < 0 || i < sel {
-			sel = i
+			rows = append(rows, i)
 		}
 	}
 	s := &c.list.selection
 	if s.mode == SelectionMultiple {
-		s.multi = vis
-		s.sel, s.cursor = sel, sel
-		c.sel = map[int]struct{}{}
-		for i := range vis {
-			c.sel[c.vm.source(i)] = struct{}{}
-		}
-	} else {
-		s.sel, s.cursor = -1, -1
-		c.sel = map[int]struct{}{}
-		if sel >= 0 {
-			s.sel, s.cursor = sel, sel
-			c.sel[c.vm.source(sel)] = struct{}{}
+		c.list.SelectRows(rows...)
+	} else if len(rows) > 0 {
+		s.sel, s.cursor = rows[0], rows[0]
+		c.list.selectionSync()
+	}
+	c.track(rows)
+}
+
+// track keeps the items of the visible rows as the selected ones.
+func (c *typedCore[T]) track(rows []int) {
+	c.sel = map[int]struct{}{}
+	for _, i := range rows {
+		if src := c.vm.source(i); src >= 0 {
+			c.sel[src] = struct{}{}
 		}
 	}
-	c.list.selectionSync()
 }
 
 // sources is the tracked selection as ascending source indices.
@@ -394,12 +418,7 @@ func (c *typedCore[T]) listSelectionChanged(vis []int) {
 	if c.syncing {
 		return
 	}
-	c.sel = map[int]struct{}{}
-	for _, i := range vis {
-		if src := c.vm.source(i); src >= 0 {
-			c.sel[src] = struct{}{}
-		}
-	}
+	c.track(vis)
 	if c.changed != nil {
 		c.changed(c.items())
 	}
@@ -421,9 +440,14 @@ func (c *typedCore[T]) itemChanged(src int) {
 		return
 	}
 	if row, ok := c.rows.live[i]; ok {
-		row.item = c.vm.at(i)
-		c.factory.Bind(row.item, row.w)
+		c.rebind(i, row)
 	}
+}
+
+// rebind has the row bound to visible item i show it as it is now.
+func (c *typedCore[T]) rebind(i int, row *typedRow[T]) {
+	row.item = c.vm.at(i)
+	c.factory.Bind(row.item, row.w)
 }
 
 // TypedList is a virtualized list over typed items, relm4's
@@ -475,13 +499,14 @@ func (l *TypedList[T]) SetModel(m ColumnModel[T]) {
 		return
 	}
 	l.core.vm.setModel(m)
-	l.core.recompute()
+	l.core.reread()
 }
 
 // Refresh re-reads the model: the order is rebuilt under the current
-// sort and filters and the visible rows rebind. The hook a
+// sort and filters and the visible rows rebind, in place where the order is
+// what it was. The hook a
 // TypedItems model reports wholesale changes through.
-func (l *TypedList[T]) Refresh() { l.core.recompute() }
+func (l *TypedList[T]) Refresh() { l.core.reread() }
 
 // ItemChanged rebinds the row showing source item i, when one is
 // showing. The hook a TypedItems model reports an in-place edit
@@ -494,14 +519,14 @@ func (l *TypedList[T]) ItemChanged(i int) { l.core.itemChanged(i) }
 // them.
 func (l *TypedList[T]) SetSort(cmp func(a, b T) int) {
 	l.core.vm.setSort(cmp)
-	l.core.recompute()
+	l.core.reorder()
 }
 
 // AddFilter appends a filter to the stack and returns its handle;
 // every enabled filter must accept an item for it to show.
 func (l *TypedList[T]) AddFilter(keep func(T) bool) *ViewFilter[T] {
 	f := l.core.vm.addFilter(keep)
-	l.core.recompute()
+	l.core.reorder()
 	return f
 }
 
@@ -509,20 +534,20 @@ func (l *TypedList[T]) AddFilter(keep func(T) bool) *ViewFilter[T] {
 // dropping it.
 func (l *TypedList[T]) SetFilterStatus(f *ViewFilter[T], on bool) {
 	if l.core.vm.setFilterStatus(f, on) {
-		l.core.recompute()
+		l.core.reorder()
 	}
 }
 
 // PopFilter drops the most recently added filter.
 func (l *TypedList[T]) PopFilter() {
 	l.core.vm.popFilter()
-	l.core.recompute()
+	l.core.reorder()
 }
 
 // ClearFilters drops every filter.
 func (l *TypedList[T]) ClearFilters() {
 	l.core.vm.clearFilters()
-	l.core.recompute()
+	l.core.reorder()
 }
 
 // SelectedItems returns the selection as items, in visible order.

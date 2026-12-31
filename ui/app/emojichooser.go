@@ -39,7 +39,7 @@ func (a *Application) EmojiChooser(host Host, onPick func(emoji string)) (*Popov
 	if face == nil {
 		return nil, ErrNoDialogFace
 	}
-	glyph := emojiFace(18)
+	glyph := emojiFace(emojiPx)
 	if glyph == nil {
 		glyph = face
 	}
@@ -53,54 +53,107 @@ func (a *Application) EmojiChooser(host Host, onPick func(emoji string)) (*Popov
 			onPick(e)
 		}
 	}
-	results := widget.NewBox(widget.Column, 6, 0)
-	rebuild := func(query string) {
-		results.Clear()
-		add := func(items []emoji.Emoji) {
-			grid := widget.NewFlowBox(4, 4)
-			grid.SetSelectionMode(widget.SelectionNone)
-			grid.SetMaxChildrenPerLine(9)
-			for _, e := range items {
-				item := e
-				btn := widget.NewButton(widget.NewLabel(widget.TextFace{Font: glyph, Px: 18}, item.Glyph, 0), 6, 2)
-				btn.OnClick = func() { pick(item.Glyph) }
-				grid.Append(btn)
-			}
-			results.Append(grid, false)
-		}
-		if query != "" {
-			add(emoji.Matches(query, 200))
-			return
-		}
-		for _, cat := range emoji.Categories() {
-			if len(cat.Items) == 0 {
-				continue
-			}
-			name := widget.NewLabel(widget.TextFace{Font: face, Px: 12}, cat.Name, 0)
-			name.AddClass(css.DimLabel)
-			results.Append(name, false)
-			add(cat.Items)
-		}
-		results.InvalidateLayout()
-	}
-	rebuild("")
-
-	search := widget.NewSearchEntry(widget.TextFace{Font: face, Px: 13}, "search emoji")
-	search.SetDelay(0)
-	search.OnSearchChanged = func(q string) { rebuild(q) }
-
-	column := widget.NewBox(widget.Column, 8, 10)
-	column.Append(search.Entry, false)
-	scroll := widget.NewScroll(results)
-	scroll.SetMaxContentHeight(260)
-	column.Append(scroll, true)
-
 	var err error
 	pop, err = a.OpenPopover(host, PopoverConfig{
-		Content:   column,
+		Content:   newEmojiPicker(face, glyph, pick),
 		MaxHeight: 320,
 	})
 	return pop, err
+}
+
+// emojiPx is an emoji's size in the chooser, emojiPerLine the most in a line,
+// emojiGap the room between them, emojiHeight the most they take before they
+// scroll, and emojiMatches the most a search finds.
+const (
+	emojiPx      = 18
+	emojiPerLine = 9
+	emojiGap     = 4
+	emojiHeight  = 260
+	emojiMatches = 200
+)
+
+// emojiPicker is the chooser's content: the search over the categories, or
+// over what it finds.
+type emojiPicker struct {
+	*widget.Box
+	search     *widget.SearchEntry
+	categories *widget.Scroll
+	found      *widget.KeyedRows[emoji.Emoji, string]
+	grid       *widget.GridView
+}
+
+// newEmojiPicker paints the emoji with glyph and all else with face; pick
+// takes the one chosen.
+func newEmojiPicker(face, glyph render.Font, pick func(emoji string)) *emojiPicker {
+	p := &emojiPicker{Box: widget.NewBox(widget.Column, 8, 10)}
+	shown := func(e emoji.Emoji) *widget.Label {
+		l := widget.NewLabel(widget.TextFace{Font: glyph, Px: emojiPx}, e.Glyph, 0)
+		l.SetAlignment(render.AlignCenter)
+		return l
+	}
+	button := func(e emoji.Emoji) *widget.Button {
+		btn := widget.NewButton(shown(e), 6, 2)
+		btn.OnClick = func() { pick(e.Glyph) }
+		return btn
+	}
+	sections := widget.NewBox(widget.Column, 6, 0)
+	cell := widget.Size{}
+	for _, cat := range emoji.Categories() {
+		if len(cat.Items) == 0 {
+			continue
+		}
+		name := widget.NewLabel(widget.TextFace{Font: face, Px: 12}, cat.Name, 0)
+		name.AddClass(css.DimLabel)
+		sections.Append(name, false)
+		flow := widget.NewFlowBox(emojiGap, emojiGap)
+		flow.SetSelectionMode(widget.SelectionNone)
+		flow.SetMaxChildrenPerLine(emojiPerLine)
+		for _, e := range cat.Items {
+			btn := button(e)
+			if cell == (widget.Size{}) {
+				cell = widget.SizeWithin(btn, widget.Size{W: emojiHeight, H: emojiHeight})
+			}
+			flow.Append(btn)
+		}
+		sections.Append(flow, false)
+	}
+	p.categories = widget.NewScroll(sections)
+	p.categories.SetMaxContentHeight(emojiHeight)
+
+	p.found, p.grid = widget.NewKeyedGrid(widget.KeyedBy(func(e emoji.Emoji) string { return e.Glyph }),
+		func(e emoji.Emoji) widget.Widget { return shown(e) }, cell.W, cell.H)
+	p.grid.SetMaxColumns(emojiPerLine)
+	p.grid.SetColumnSpacing(emojiGap)
+	p.grid.SetRowSpacing(emojiGap)
+	p.grid.SetSelectionMode(widget.SelectionNone)
+	p.grid.SetSingleClickActivate(true)
+	p.grid.SetMaxHeight(emojiHeight)
+	p.grid.OnActivate = func(i int) {
+		if e, ok := p.found.At(i); ok {
+			pick(e.Glyph)
+		}
+	}
+	p.grid.SetVisible(false)
+
+	p.search = widget.NewSearchEntry(widget.TextFace{Font: face, Px: 13}, "search emoji")
+	p.search.SetDelay(0)
+	p.search.OnSearchChanged = p.show
+
+	p.Append(p.search.Entry, false)
+	p.Append(p.categories, true)
+	p.Append(p.grid, true)
+	return p
+}
+
+// show shows what query finds, the categories for none.
+func (p *emojiPicker) show(query string) {
+	p.categories.SetVisible(query == "")
+	p.grid.SetVisible(query != "")
+	if query == "" {
+		return
+	}
+	p.found.Become(emoji.Matches(query, emojiMatches))
+	p.grid.SetAxisOffset(widget.Column, 0)
 }
 
 // EmojiInserter is the insertion half an emoji target offers: Entry

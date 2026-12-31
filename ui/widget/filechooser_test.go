@@ -575,8 +575,8 @@ func TestFileChooserPlacesReadAgainstTheirButtons(t *testing.T) {
 // the text color, directory or not (#362).
 func TestFileChooserRowsInsetTheirKindAndName(t *testing.T) {
 	c := newChooser(t, FileModeOpen, nil)
-	for i, e := range c.model.entries {
-		row := c.model.Row(i).(*Box)
+	for _, e := range c.listing {
+		row := c.row(e).(*Box)
 		row.Arrange(render.Rect{W: 300, H: 28})
 		kids := row.Children()
 		sym, name := kids[0].(*Symbol), kids[1].(*Label)

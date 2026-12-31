@@ -9869,15 +9869,12 @@
     "imports": [
       "ui/widget"
     ],
-    "external": [
-      "reflect",
-      "slices"
-    ],
     "testImports": [
       "lib/render"
     ],
     "testExternal": [
       "math/rand/v2",
+      "slices",
       "testing"
     ]
   },

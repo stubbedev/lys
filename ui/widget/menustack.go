@@ -23,7 +23,7 @@ type MenuStack struct {
 	face   render.Font
 	sizePx float64
 	// path is the visible chain, root first; the last level paints.
-	path []*Menu
+	path []*stackLevel
 	// OnDismiss runs when the stack as a whole should close.
 	OnDismiss func()
 
@@ -34,6 +34,17 @@ type MenuStack struct {
 	popRequested bool
 	dismissed    bool
 }
+
+// stackLevel is a level of a MenuStack: the submenu of row from of the
+// level above it, and its items, less the back row.
+type stackLevel struct {
+	*Menu
+	from  int
+	items []MenuItem
+}
+
+// heads is how many rows head the level above its items.
+func (l *stackLevel) heads() int { return len(l.Menu.items) - len(l.items) }
 
 // BackLabelPrefix leads the back row's label (the parent row's label
 // follows).
@@ -50,9 +61,22 @@ func NewMenuStack(tf TextFace, items ...MenuItem) *MenuStack {
 
 // SetItems replaces the whole tree and returns to its root level - the
 // shape a live model update takes (a tray application re-publishing
-// its menu while it is open).
+// its menu while it is open). A tree that shows what the last did, with the
+// same Icons, only replaces what its rows run, at the level that is open.
 func (s *MenuStack) SetItems(items ...MenuItem) {
-	s.path = []*Menu{s.level(items, "")}
+	if len(s.path) > 0 && sameMenu(s.path[0].items, items) {
+		parent := ""
+		for i, l := range s.path {
+			if i > 0 {
+				of := items[l.from]
+				items, parent = of.Items, of.Label
+			}
+			l.items = items
+			l.SetItems(s.rows(items, parent)...)
+		}
+		return
+	}
+	s.path = []*stackLevel{{Menu: s.level(items, ""), from: -1, items: items}}
 	s.InvalidateLayout()
 }
 
@@ -60,25 +84,29 @@ func (s *MenuStack) SetItems(items ...MenuItem) {
 func (s *MenuStack) Depth() int { return len(s.path) }
 
 // Top returns the visible level.
-func (s *MenuStack) Top() *Menu { return s.path[len(s.path)-1] }
+func (s *MenuStack) Top() *Menu { return s.path[len(s.path)-1].Menu }
 
-// level builds one Menu; a non-empty parent label heads it with the
+// rows are a level's items; a non-empty parent label heads them with the
 // back row.
-func (s *MenuStack) level(items []MenuItem, parent string) *Menu {
-	rows := items
-	if parent != "" {
-		rows = make([]MenuItem, 0, len(items)+1)
-		rows = append(rows, MenuItem{Label: BackLabelPrefix + parent, OnClick: func() { s.popRequested = true }})
-		rows = append(rows, items...)
+func (s *MenuStack) rows(items []MenuItem, parent string) []MenuItem {
+	if parent == "" {
+		return items
 	}
-	m := NewMenu(TextFace{Font: s.face, Px: s.sizePx}, rows...)
+	rows := make([]MenuItem, 0, len(items)+1)
+	rows = append(rows, MenuItem{Label: BackLabelPrefix + parent, OnClick: func() { s.popRequested = true }})
+	return append(rows, items...)
+}
+
+// level builds one Menu over the rows of a level.
+func (s *MenuStack) level(items []MenuItem, parent string) *Menu {
+	m := NewMenu(TextFace{Font: s.face, Px: s.sizePx}, s.rows(items, parent)...)
 	m.OnDismiss = func() { s.dismissed = true }
 	m.dispatch = func(activate func()) { s.dispatch(func(*Menu) { activate() }) }
 	m.OnSubmenu = func(index int, sub []MenuItem) {
 		if open := m.items[index].OnOpen; open != nil {
 			open()
 		}
-		s.path = append(s.path, s.level(sub, m.items[index].Label))
+		s.path = append(s.path, &stackLevel{Menu: s.level(sub, m.items[index].Label), from: index - s.path[len(s.path)-1].heads(), items: sub})
 		s.InvalidateLayout()
 	}
 	return m

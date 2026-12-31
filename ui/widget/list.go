@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"time"
@@ -206,7 +207,19 @@ type rowUnbinder interface {
 	unbind(i int)
 }
 
-type modelRecycler interface{ recycles() bool }
+type modelRecycler interface {
+	recycles() bool
+	// refiles has a rowRefiler follow its rows, false for a model that is
+	// none.
+	refiles(to func(int) int) bool
+}
+
+// rowRefiler is a model that recycles and can follow its bound rows to
+// other indexes: it files each under the one to gives it, and unbinds
+// those of rows that are gone, for which that is -1.
+type rowRefiler interface {
+	refile(to func(int) int)
+}
 
 // modelAdapter binds a typed model to the erased interface.
 type modelAdapter[W Widget] struct {
@@ -226,6 +239,14 @@ func (a modelAdapter[W]) unbind(i int) {
 	if u, ok := any(a.m).(rowUnbinder); ok {
 		u.unbind(i)
 	}
+}
+
+func (a modelAdapter[W]) refiles(to func(int) int) bool {
+	r, ok := any(a.m).(rowRefiler)
+	if ok {
+		r.refile(to)
+	}
+	return ok
 }
 
 // NewList wraps a model with a uniform row height in pixels; zero
@@ -357,12 +378,26 @@ func (l *List) cellSpan(i int) (x, w int) {
 	return x, w
 }
 
-// syncSelected mirrors membership into the cached row proxies'
-// :selected state; SetState restyles only the rows that flipped.
+// syncSelected mirrors membership and the cursor's ring into the cached
+// row proxies, of which only those that flipped restyle and repaint.
 // Virtualization means the rest are seeded by newRow as they scroll in.
 func (l *List) syncSelected() {
 	for i, r := range l.rows {
-		r.SetState(StateSelected, l.isSelected(i))
+		if on := l.isSelected(i); r.HasState(StateSelected) != on {
+			r.SetState(StateSelected, on)
+			r.Invalidate()
+		}
+	}
+	l.syncRing()
+}
+
+// syncRing repaints the rows the keyboard cursor's ring left and reached.
+func (l *List) syncRing() {
+	for i, r := range l.rows {
+		if on := l.cursorRinged(i); r.ringed != on {
+			r.ringed = on
+			r.Invalidate()
+		}
 	}
 }
 
@@ -370,11 +405,11 @@ func (l *List) syncSelected() {
 func (l *List) count() int { return l.model.len() }
 
 // selectionSync implements selectionHost: the checkbox rows and the
-// proxies' :selected state follow membership, and the list repaints.
+// proxies' :selected state follow membership.
 func (l *List) selectionSync() {
 	l.syncChecks()
 	l.syncSelected()
-	l.Invalidate()
+	MarkA11yChanged()
 }
 
 // selectionNotify implements selectionHost: OnSelectionChanged.
@@ -463,19 +498,7 @@ func (l *List) changed() {
 // shrank. A model of another length than the list was told of has all of
 // it laid out; with that length and nothing stale there is nothing to do.
 func (l *List) RowsChanged(stale func(i int) bool) {
-	for i := range l.parked {
-		if stale(i) {
-			delete(l.parked, i)
-		}
-	}
-	gone := false
-	for i, r := range l.rows {
-		if stale(i) {
-			l.InvalidateRect(r.Bounds().Intersect(l.view))
-			l.evict(i)
-			gone = true
-		}
-	}
+	gone := l.dropStale(stale)
 	switch {
 	case l.model.len() != l.told:
 		l.changed()
@@ -484,67 +507,140 @@ func (l *List) RowsChanged(stale func(i int) bool) {
 	}
 }
 
-// RowsInserted tells the list that the model now holds n new rows from
-// row i on. The rows after them keep their widgets, their selection and
-// their heights, and what is in view stays where it is, except at the
-// very top, where a new first row comes into view.
-func (l *List) RowsInserted(i, n int) {
-	l.reindex(i, 0, n)
-	l.inserted(i, n)
+// dropStale drops the cached widgets of the rows stale reports, and
+// reports whether one of them was in view.
+func (l *List) dropStale(stale func(i int) bool) (seen bool) {
+	if l.probe != nil && stale(0) {
+		l.probe = nil
+	}
+	for i := range l.parked {
+		if stale(i) {
+			delete(l.parked, i)
+		}
+	}
+	for i, r := range l.rows {
+		if stale(i) {
+			l.invalidateSeen(r)
+			l.evict(i)
+			seen = true
+		}
+	}
+	return seen
 }
+
+// invalidateSeen repaints what of r is in view, where it was laid out.
+func (l *List) invalidateSeen(r *listRow) { l.InvalidateRect(r.Bounds().Intersect(l.view)) }
+
+// RowsInserted tells the list that the model now holds n new rows from
+// row i on, as RowsMoved does.
+func (l *List) RowsInserted(i, n int) { l.rowsSpliced(l.model.len()-n, i, 0, n) }
 
 // RowsRemoved tells the list that the n rows from row i on left the
-// model. The other rows keep their widgets, their selection and their
-// heights, and what is in view of them stays where it is, as far as the
-// content still reaches; at the very top they move up.
-func (l *List) RowsRemoved(i, n int) {
-	l.reindex(i, n, 0)
-	l.removed(i, n)
+// model, as RowsMoved does.
+func (l *List) RowsRemoved(i, n int) { l.rowsSpliced(l.model.len()+n, i, n, 0) }
+
+func (l *List) rowsSpliced(was, at, gone, come int) {
+	to := make([]int, was)
+	for i := range to {
+		to[i] = movedIndex(i, at, gone, come)
+	}
+	l.RowsMoved(to)
 }
 
-// reindex follows gone rows having left the model from row at on and
-// come rows having joined it there: every row the list holds or names by
-// its index keeps to its row, and the first of them in view to its
-// place.
-func (l *List) reindex(at, gone, come int) {
-	to := func(i int) int { return movedIndex(i, at, gone, come) }
-	n, c := l.model.len(), l.columns()
+// RowsMoved tells the list that the model holds other rows now: what was
+// row i is row to[i], or gone where that is -1, and the rows nothing
+// became are new. A row that stays keeps its widget, its selection and its
+// height wherever it went, and only what is seen to change repaints. The
+// first row in view that keeps its order among the others stays where it
+// is, as far as the content still reaches, except at the very top, where a
+// new first row comes into view. OnSelectionChanged fires when a selected
+// row is gone.
+func (l *List) RowsMoved(to []int) { l.follow(to, func(int) bool { return false }) }
+
+// follow is RowsMoved where stale reports the rows, by the index they had,
+// whose widgets no longer show them.
+func (l *List) follow(to []int, stale func(was int) bool) {
+	n, first := l.model.len(), firstMoved(to)
+	if first == len(to) && first == n {
+		l.told = n
+		l.RowsChanged(stale)
+		return
+	}
+	at := func(i int) int {
+		if i < 0 || i >= len(to) {
+			return -1
+		}
+		return to[i]
+	}
+	l.dropStale(stale)
+	for i, r := range l.rows {
+		if at(i) < 0 {
+			l.invalidateSeen(r)
+		}
+	}
 	l.told = n
-	was := n + gone - come
-	l.lines.resize(l.linesOf(was))
+	still := l.standsStill(at)
+	l.moveLines(to, first)
+	l.rekey(first, at)
+	l.hover, l.dropRow, l.gestureRow = at(l.hover), at(l.dropRow), at(l.gestureRow)
+	if l.revealAt > 0 {
+		l.revealAt = at(l.revealAt-1) + 1
+	}
+	if !still {
+		restyleChildren(l)
+	}
+	l.dropLayout()
+	l.owePaint(damageState)
+	l.followed(at)
+}
+
+// standsStill reports whether the rows in view are the same ones in the
+// same order under the indexes to gives them, none joining before them.
+func (l *List) standsStill(to func(int) int) bool {
+	rows := l.realized()
+	for k, r := range rows {
+		if to(r.idx) < 0 || to(r.idx)-to(rows[0].idx) != k {
+			return false
+		}
+	}
+	return len(rows) > 0 && (l.offY > 0 || to(rows[0].idx) == rows[0].idx)
+}
+
+// moveLines has the lines be those of the rows as follow has them, the
+// first row in view that keeps its order keeping its place.
+func (l *List) moveLines(to []int, first int) {
+	c, stays := l.columns(), inOrder(to)
+	l.lines.resize(l.linesOf(len(to)))
 	held := l.lines.at(l.offY) * c
-	if held >= at && held < at+gone {
-		held = at + gone
+	for held < len(to) && !stays[held] {
+		held++
 	}
 	stood := l.lines.top(held/c) - l.offY
-	if lines := l.linesOf(n) - l.linesOf(was); lines > 0 {
-		l.lines.insert(at/c, lines)
-	} else {
-		l.lines.remove(at/c, -lines)
+	switch more := l.linesOf(l.told) - l.linesOf(len(to)); {
+	case l.heights != nil && c == 1:
+		l.heights.follow(to, stays, l.told)
+	case more > 0:
+		l.lines.insert(first/c, more)
+	default:
+		l.lines.remove(first/c, -more)
 	}
-	if l.offY > 0 && held < was {
-		l.carry(l.lines.top(to(held)/c) - stood - l.offY)
+	if l.offY > 0 && held < len(to) {
+		l.carry(l.lines.top(to[held]/c) - stood - l.offY)
 	}
 	l.offY = min(max(0, l.offY), l.scrollMax())
-	l.rekey(at, to)
-	l.hover, l.dropRow, l.gestureRow = to(l.hover), to(l.dropRow), to(l.gestureRow)
-	if l.revealAt > 0 {
-		l.revealAt = to(l.revealAt-1) + 1
-	}
-	restyleChildren(l)
-	l.InvalidateLayout()
 }
 
 // rekey files the cached proxies under the index to gives their row,
-// dropping those of rows gone; a recycling model, which knows its bound
-// rows by the old index, gets back all it bound from row at on.
-func (l *List) rekey(at int, to func(int) int) {
-	if at == 0 {
+// dropping those of rows gone; a recycling model that cannot follow its
+// bound rows gets back all it bound from row first on, the first that
+// moved.
+func (l *List) rekey(first int, to func(int) int) {
+	if first == 0 {
 		l.probe = nil
 	}
-	if a, ok := l.model.(modelRecycler); ok && a.recycles() {
+	if a, ok := l.model.(modelRecycler); ok && a.recycles() && !a.refiles(to) {
 		for i := range l.rows {
-			if i >= at {
+			if i >= first {
 				l.evict(i)
 			}
 		}
@@ -569,8 +665,7 @@ func rekeyed(rows map[int]*listRow, to func(int) int) map[int]*listRow {
 // Refresh re-queries the length and every row widget, keeping the
 // selection and the scroll: rows were inserted, removed, reordered or
 // changed in place, so no cached widget is known to still show the row
-// at its index. RowsInserted and RowsRemoved say which rows came or went,
-// and keep the others.
+// at its index. RowsMoved says where each row went, and keeps them.
 func (l *List) Refresh() {
 	l.evictAll()
 	l.probe = nil
@@ -580,11 +675,11 @@ func (l *List) Refresh() {
 // Reset is for a model whose rows were replaced wholesale (a folder
 // listing for another folder): every cached row widget, the selection
 // and the scroll go, and OnSelectionChanged fires when a selection was
-// dropped.
+// dropped. The range is told anew, even one equal to the last.
 func (l *List) Reset() {
 	l.evictAll()
 	l.probe = nil
-	l.offY, l.hover, l.dropRow = 0, -1, -1
+	l.offY, l.hover, l.dropRow, l.ranges = 0, -1, -1, ScrollRange{}
 	if l.heights != nil {
 		l.heights.forget()
 	}
@@ -745,8 +840,23 @@ func (l *List) layoutRows(line int) {
 		// Parent first: the row measures and styles inside Arrange, and
 		// its cascade must reach the stylesheets above the list.
 		setParents(l, w)
-		ArrangeOwn(w, l.cellRect(i))
+		if w.placed || l.scratch().shift.shifted {
+			ArrangeOwn(w, l.cellRect(i))
+		} else {
+			l.placeNew(w)
+		}
+		w.placed = true
 	}
+}
+
+// placeNew arranges a row that comes into view other than by a scroll: it
+// owes the cell it takes, and nothing where it was laid out before.
+func (l *List) placeNew(r *listRow) {
+	t := l.scratch()
+	st := t.beginShift(l.view, false)
+	ArrangeOwn(r, l.cellRect(r.idx))
+	t.endShift(st)
+	r.Invalidate()
 }
 
 // measureRowH settles the height the rows of an even list share: the
@@ -879,8 +989,13 @@ func (l *List) visible() (first, last int) {
 	if l.view.H > 0 {
 		last = min(n, (l.lines.at(l.offY+l.view.H-1)+1)*c)
 	}
+	scrolls := l.scratch().shift.shifted
 	for i, r := range l.rows {
 		if i < first || i >= last {
+			if r.placed && !scrolls {
+				l.invalidateSeen(r)
+			}
+			r.placed = false
 			l.parkOrEvict(i, r, first, last)
 		}
 	}
@@ -933,7 +1048,7 @@ func (l *List) newRow(i int) *listRow {
 // newProxy wraps model row i with no selection state: all a height
 // probe is, as the height of the rows does not follow what is selected.
 func (l *List) newProxy(i int) *listRow {
-	r := &listRow{list: l, idx: i, row: l.model.row(i)}
+	r := &listRow{list: l, idx: i, row: l.widgetOf(i)}
 	if l.rowElement != "" {
 		r.SetElement(l.rowElement)
 	}
@@ -941,6 +1056,18 @@ func (l *List) newProxy(i int) *listRow {
 		r.SetOnHoverWithin(h.RowHovered)
 	}
 	return r
+}
+
+// widgetOf is the widget of row i: for the first one the probe's or its
+// proxy's, whichever has it, unless the model, which recycles, knows.
+func (l *List) widgetOf(i int) Widget {
+	if a, ok := l.model.(modelRecycler); i > 0 || ok && a.recycles() {
+		return l.model.row(i)
+	}
+	if r := cmp.Or(l.probe, l.rows[0], l.parked[0]); r != nil {
+		return r.row
+	}
+	return l.model.row(i)
 }
 
 // syncChecks mirrors membership into the checkbox rows currently in
@@ -1019,14 +1146,14 @@ func (l *List) SetDropRow(i int) {
 	if i == l.dropRow {
 		return
 	}
-	l.invalidateRing(l.dropRow)
+	l.invalidateRow(l.dropRow)
 	l.dropRow = i
-	l.invalidateRing(i)
+	l.invalidateRow(i)
 }
 
-// invalidateRing repaints item i's row, where a ring over it lies,
-// when it is in view; a row out of view paints its ring as it comes.
-func (l *List) invalidateRing(i int) {
+// invalidateRow repaints item i's row, with the ring over it, when it is
+// in view; a row out of view paints as it comes.
+func (l *List) invalidateRow(i int) {
 	if r, ok := l.rows[i]; ok {
 		r.Invalidate()
 	}
@@ -1364,8 +1491,9 @@ func (l *List) HoverMove(p Point) {
 	if i == l.hover {
 		return
 	}
+	l.invalidateRow(l.hover)
 	l.hover = i
-	l.Invalidate()
+	l.invalidateRow(i)
 	if l.hoverSelect && i >= 0 && (l.mode == SelectionSingle || l.mode == SelectionBrowse) {
 		l.selectOne(i)
 	}
@@ -1435,6 +1563,7 @@ func (l *List) PressEnd() {
 func (l *List) KeyAction(a KeyAction, mods Mods) {
 	if IsEnabled(l) {
 		l.key(a, mods, l.navigate)
+		l.syncRing()
 	}
 }
 
@@ -1486,6 +1615,9 @@ type listRow struct {
 	idx   int
 	row   Widget
 	check *CheckButton
+	// placed is that the row was laid out in the view and never left it
+	// since, and ringed that the keyboard cursor's ring is over it.
+	placed, ringed bool
 }
 
 // Measure wraps the row widget in the row's CSS box: margin, border,

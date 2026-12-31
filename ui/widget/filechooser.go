@@ -54,7 +54,7 @@ type FileChooser struct {
 	places     *Box
 	path       *Label
 	list       *List
-	model      *chooserModel
+	rows       *KeyedRows[FileEntry, string]
 	name       *Entry
 	filterDrop *Dropdown
 	status     *Label
@@ -217,8 +217,7 @@ func NewFileChooser(tf TextFace, cfg FileChooserConfig) *FileChooser {
 		dir: startDir,
 	}
 	th := Current()
-	c.model = &chooserModel{face: face, sizePx: sizePx}
-	c.list = NewList(c.model, int(sizePx)+th.Px(chooserRowPadY))
+	c.rows, c.list = NewKeyedList(KeyedBy(func(e FileEntry) string { return e.Name }), c.row, int(sizePx)+th.Px(chooserRowPadY))
 	c.list.AddClass(css.Card)
 	switch mode {
 	case FileModeOpenMultiple:
@@ -423,7 +422,8 @@ func (c *FileChooser) setFilter(i int) {
 		return
 	}
 	c.filter = i
-	c.show()
+	c.pass()
+	c.rows.Become(c.listing)
 }
 
 // passes reports whether a file name matches the active filter.
@@ -505,16 +505,20 @@ func (c *FileChooser) showListingStatus(err error, noRecents bool) {
 	}
 }
 
+// show lists the view anew, from its top.
 func (c *FileChooser) show() {
-	c.listing = c.listing[:0]
+	c.pass()
+	c.rows.Reset(c.listing)
+}
+
+// pass has the listing be what of the view passes the filter.
+func (c *FileChooser) pass() {
+	c.listing = nil
 	for _, e := range c.all {
 		if c.inRecents || e.Dir || c.passes(e.Name) {
 			c.listing = append(c.listing, e)
 		}
 	}
-	c.model.set(c.listing)
-	c.list.Reset()
-	c.InvalidateLayout()
 }
 
 // dirLabel titles the current view.
@@ -557,44 +561,18 @@ func (c *FileChooser) placeButton(text string, onClick func()) *Button {
 	return b
 }
 
-// chooserModel is the List model over the current listing; rows are
-// a kind symbol, a folder or a file, then the name, built once per
-// listing, directories marked with a trailing separator.
-type chooserModel struct {
-	face    render.Font
-	sizePx  float64
-	entries []FileEntry
-	rows    []Widget
-}
-
-func (m *chooserModel) set(entries []FileEntry) {
-	m.entries = entries
-	m.rows = m.rows[:0]
-}
-
-// Len implements ListModel.
-func (m *chooserModel) Len() int { return len(m.entries) }
-
-// Row implements ListModel.
-func (m *chooserModel) Row(i int) Widget {
-	if i < 0 || i >= len(m.entries) {
-		return nil
+// row is an entry's row: a kind symbol, a folder or a file, then the name, a
+// directory's marked with a trailing separator.
+func (c *FileChooser) row(e FileEntry) Widget {
+	th := Current()
+	name, kind := e.Name, SymbolFile
+	if e.Dir {
+		name, kind = name+string(filepath.Separator), SymbolFolder
 	}
-	for len(m.rows) < i+1 {
-		m.rows = append(m.rows, nil)
-	}
-	if m.rows[i] == nil {
-		th := Current()
-		name, kind := m.entries[i].Name, SymbolFile
-		if m.entries[i].Dir {
-			name, kind = name+string(filepath.Separator), SymbolFolder
-		}
-		row := NewBox(Row, th.Px(chooserRowGap), 0)
-		inset := CardListRowInset()
-		row.padding = render.Insets{Left: inset, Right: inset}
-		row.AppendAligned(NewSymbol(kind, th.Px(chooserIconPx)), false, AlignCenter)
-		row.AppendAligned(NewLabel(TextFace{Font: m.face, Px: m.sizePx}, name, th.Text), true, AlignCenter)
-		m.rows[i] = row
-	}
-	return m.rows[i]
+	row := NewBox(Row, th.Px(chooserRowGap), 0)
+	inset := CardListRowInset()
+	row.padding = render.Insets{Left: inset, Right: inset}
+	row.AppendAligned(NewSymbol(kind, th.Px(chooserIconPx)), false, AlignCenter)
+	row.AppendAligned(NewLabel(TextFace{Font: c.face, Px: c.sizePx}, name, th.Text), true, AlignCenter)
+	return row
 }

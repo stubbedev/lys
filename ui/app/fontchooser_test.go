@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -71,23 +72,20 @@ func TestSysfontFamilies(t *testing.T) {
 	_ = tf
 }
 
-// TestFontRowModelLaziness pins the virtualization contract: rows are
-// built only on request, so a huge family list never parses more
-// faces than the rows asked for.
-func TestFontRowModelLaziness(t *testing.T) {
+// A huge family list opens without parsing the faces it lists.
+func TestTheFontChooserParsesNoFaceItDoesNotPreview(t *testing.T) {
 	fams := make([]string, 2000)
 	for i := range fams {
 		fams[i] = "family-not-installed-" + string(rune('a'+i%26)) + string(rune('0'+i%10))
 	}
-	m := &fontRowModel{face: testFace(t), fams: fams}
-	if m.Len() != 2000 {
-		t.Fatalf("Len = %d, want 2000", m.Len())
+	parsed := 0
+	a := &Application{anim: anim.NewClock(time.Now), tooltipFace: testFace(t)}
+	best := func(string, float64) (*render.Typeface, error) { parsed++; return nil, errors.New("not installed") }
+	if _, err := a.dialogRoot(fontChooserDialog(testFace(t), fams, best, FontChooserConfig{}), func(string) {}); err != nil {
+		t.Fatal(err)
 	}
-	// Rows for absent families still build (the label falls back to the
-	// chooser face) - the laziness is the point: nothing was parsed
-	// until Row ran.
-	if m.Row(0) == nil {
-		t.Error("Row(0) returned nil")
+	if parsed > 1 {
+		t.Errorf("%d faces are parsed, want the preview's alone", parsed)
 	}
 }
 
@@ -228,7 +226,7 @@ func TestTheFontChoosersRowsLineUpWithItsSearchAndItsWidthHoldsStill(t *testing.
 		t.Fatalf("search found %v, list found %v", search != nil, list != nil)
 	}
 	slot := list.Children()[0].(widget.Boundser).Bounds()
-	row := (&fontRowModel{face: face, fams: []string{"alpha"}}).Row(0)
+	row := fontRow(face, "alpha")
 	row.Arrange(slot)
 	name := row.(interface{ Children() []widget.Widget }).Children()[0].(*widget.Label)
 	if textX := search.Bounds().X + 12; name.Bounds().X != textX {
@@ -307,5 +305,45 @@ func TestTheFontChoosersPreviewShowsTheSelectedFamilyWhole(t *testing.T) {
 	}
 	if !slices.Equal(ink(preview), ink(want)) {
 		t.Errorf("the preview at %v paints other glyphs than %s's sample wrapped whole", preview.Bounds(), mono.Family())
+	}
+}
+
+// A search in the font chooser that leaves the same families costs their list
+// nothing, and one that leaves fewer keeps the family chosen.
+func TestAFontSearchKeepsWhatStays(t *testing.T) {
+	face := testFace(t)
+	a := &Application{anim: anim.NewClock(time.Now), tooltipFace: face}
+	previews := 0
+	best := func(string, float64) (*render.Typeface, error) { previews++; return nil, errors.New("not installed") }
+	chosen := ""
+	cfg := fontChooserDialog(face, []string{"alphasans", "betasans", "gamma"}, best,
+		FontChooserConfig{Family: "betasans", OnFont: func(family string, _ float64) { chosen = family }})
+	frame, err := a.dialogRoot(cfg, func(string) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lay := func() {
+		widget.SizeWithin(frame.root, widget.Size{W: 380, H: 420})
+		frame.root.Arrange(render.Rect{W: 380, H: 420})
+		widget.CollectDamage(frame.root)
+	}
+	lay()
+	content := cfg.Content.(*widget.Box).Children()
+	search := content[0].(*widget.Box).Children()[0].(*widget.Entry)
+	list := content[1].(*widget.List)
+	search.SetText("a")
+	lay()
+	previews = 0
+	rows := list.Children()
+	search.SetText("sans")
+	lay()
+	if got := list.Children(); len(got) != 2 || got[0] != rows[0] || got[1] != rows[1] {
+		t.Errorf("a search that leaves %d of %d rows builds them anew", len(got), len(rows))
+	}
+	if list.Selected() != 1 || previews != 0 {
+		t.Errorf("row %d is selected and the preview loaded %d faces", list.Selected(), previews)
+	}
+	if cfg.OnResponse(ResponseOK); chosen != sysfont.FamilyDisplay("betasans") {
+		t.Errorf("%q is chosen", chosen)
 	}
 }

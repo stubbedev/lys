@@ -418,21 +418,12 @@ func fontFilter(families []string, query string, monoOnly bool, isMono func(stri
 	return out
 }
 
-// fontRowModel serves the chooser's family list: rows lazily render in
-// their own family's face (the virtualized list only builds the rows
-// it shows, so only the visible faces ever parse).
-type fontRowModel struct {
-	face render.Font
-	fams []string
-}
-
-func (m *fontRowModel) Len() int { return len(m.fams) }
-
-func (m *fontRowModel) Row(i int) widget.Widget {
+// fontRow is a family's row in the chooser's list, painted with face.
+func fontRow(face render.Font, family string) widget.Widget {
 	row := widget.NewBox(widget.Row, 0, 0)
 	inset := widget.CardListRowInset()
 	row.SetPadding(render.Insets{Left: inset, Right: inset})
-	return row.Append(widget.NewLabel(widget.TextFace{Font: m.face, Px: 13}, sysfont.FamilyDisplay(m.fams[i]), 0), true)
+	return row.Append(widget.NewLabel(widget.TextFace{Font: face, Px: 13}, sysfont.FamilyDisplay(family), 0), true)
 }
 
 // FontChooserConfig declares a font chooser dialog.
@@ -497,10 +488,11 @@ func fontChooserDialog(face render.Font, families []string, best func(family str
 		return v
 	}
 
-	model := &fontRowModel{face: face, fams: fontFilter(families, "", cfg.MonospaceOnly, isMono)}
-	list := widget.NewList(model, 26)
+	rows, list := widget.NewKeyedList(widget.KeyedBy(func(fam string) string { return fam }),
+		func(fam string) widget.Widget { return fontRow(face, fam) }, 26)
+	rows.Become(fontFilter(families, "", cfg.MonospaceOnly, isMono))
 	list.AddClass(css.Card)
-	if idx := slices.Index(model.fams, sysfont.FamilyKey(strings.TrimSpace(cfg.Family))); idx >= 0 {
+	if idx := slices.Index(rows.All(), sysfont.FamilyKey(strings.TrimSpace(cfg.Family))); idx >= 0 {
 		list.Select(idx)
 	}
 
@@ -530,10 +522,7 @@ func fontChooserDialog(face render.Font, families []string, best func(family str
 		return size.Value()
 	}
 	refreshPreview := func() {
-		fam := ""
-		if i := list.Selected(); i >= 0 && i < len(model.fams) {
-			fam = model.fams[i]
-		}
+		fam, _ := rows.Selected()
 		if tf, err := best(fam, 13); err == nil {
 			preview.SetFace(FontFallback(tf))
 			preview.SetInlineStyle(cssFontFamily(tf.Family()))
@@ -542,9 +531,17 @@ func fontChooserDialog(face render.Font, families []string, best func(family str
 	}
 
 	refilter := func() {
-		model.fams = fontFilter(families, search.Text(), mono.Checked(), isMono)
-		list.Reset()
-		refreshPreview()
+		now := fontFilter(families, search.Text(), mono.Checked(), isMono)
+		if slices.Equal(now, rows.All()) {
+			return
+		}
+		was, _ := rows.Selected()
+		rows.Become(now)
+		list.SetAxisOffset(widget.Column, 0)
+		list.Reveal(list.Selected())
+		if fam, _ := rows.Selected(); fam != was {
+			refreshPreview()
+		}
 	}
 	search.OnChanged = func(string) { refilter() }
 	mono.OnChanged = func(bool) { refilter() }
@@ -590,8 +587,8 @@ func fontChooserDialog(face render.Font, families []string, best func(family str
 				return
 			}
 			fam := ""
-			if i := list.Selected(); i >= 0 && i < len(model.fams) {
-				fam = sysfont.FamilyDisplay(model.fams[i])
+			if chosen, any := rows.Selected(); any {
+				fam = sysfont.FamilyDisplay(chosen)
 			}
 			cfg.OnFont(fam, chosenSize())
 		},

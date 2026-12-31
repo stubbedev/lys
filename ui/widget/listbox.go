@@ -77,9 +77,12 @@ func (l *ListBox) count() int { return len(l.rows) }
 
 func (l *ListBox) selectionSync() {
 	for i, r := range l.rows {
-		r.SetState(StateSelected, l.isSelected(i))
+		if on := l.isSelected(i); r.HasState(StateSelected) != on {
+			r.SetState(StateSelected, on)
+			r.Invalidate()
+		}
 	}
-	l.Invalidate()
+	MarkA11yChanged()
 }
 
 func (l *ListBox) selectionNotify() {
@@ -116,9 +119,8 @@ func (l *ListBox) Append(w Widget) *ListBoxRow { return l.Insert(len(l.rows), w)
 // Insert adds w as a new row at position i (clamped to the ends) and
 // returns the row.
 func (l *ListBox) Insert(i int, w Widget) *ListBoxRow {
-	r := &ListBoxRow{box: l, child: w, selectable: true, activatable: true}
-	r.AddClass(css.Activatable)
-	r.cursorName = xcursor.ShapePointer
+	r := NewListBoxRow(w)
+	r.box = l
 	i = min(max(i, 0), len(l.rows))
 	l.rows = append(l.rows, nil)
 	copy(l.rows[i+1:], l.rows[i:])
@@ -128,10 +130,78 @@ func (l *ListBox) Insert(i int, w Widget) *ListBoxRow {
 	l.hidden[i] = false
 	l.inserted(i, 1)
 	setParents(l, r)
-	setParents(r, w)
 	l.recompute()
 	restyleChange(l, childAt(i))
 	return r
+}
+
+// NewListBoxRow is a row showing w, for a ListBox filled by key.
+func NewListBoxRow(w Widget) *ListBoxRow {
+	r := &ListBoxRow{child: w, selectable: true, activatable: true}
+	r.AddClass(css.Activatable)
+	r.cursorName = xcursor.ShapePointer
+	setParents(r, w)
+	return r
+}
+
+// follow has the list hold n rows, what was row i being row to[i] now, or
+// gone where that is -1. row makes the others, and those stale reports by
+// the index they had; what neither moves nor changes is not laid out again.
+func (l *ListBox) follow(to []int, stale func(was int) bool, n int, row func(i int) *ListBoxRow) {
+	was, rows := l.rows, make([]*ListBoxRow, n)
+	var gone []*ListBoxRow
+	for i, r := range was {
+		if to[i] < 0 || stale(i) {
+			gone = append(gone, r)
+		} else {
+			rows[to[i]] = r
+		}
+	}
+	first := min(firstMoved(to), n)
+	come := false
+	for i := range rows {
+		if rows[i] == nil {
+			rows[i] = row(i)
+			rows[i].box = l
+			setParents(l, rows[i])
+			rows[i].Invalidate()
+			first, come = min(first, i), true
+		}
+	}
+	if len(gone) == 0 && !come && first == n {
+		return
+	}
+	l.rows, l.hidden = rows, make([]bool, n)
+	for _, r := range gone {
+		l.InvalidateRect(r.ink.Grow(r.bounds))
+		l.detach(r)
+	}
+	if l.ph != nil && (len(was) == 0 || n == 0) {
+		l.Invalidate()
+	}
+	l.followed(func(i int) int {
+		if i < 0 {
+			return i
+		}
+		return to[i]
+	})
+	l.reorder()
+	if l.headerFn != nil {
+		l.rerunHeaders()
+	}
+	l.dropLayout()
+	l.owePaint(damageState)
+	restyleChange(l, childrenBetween(first, max(first, n-1)))
+}
+
+// detach lets go of a row that left the list.
+func (l *ListBox) detach(r *ListBoxRow) {
+	if r.header != nil {
+		clearParents(r.header)
+	}
+	notifyRemoved(r.child)
+	clearParents(r, r.child)
+	r.box = nil
 }
 
 func (r *ListBoxRow) elementName() (Widget, string) { return r, "row" }
@@ -146,12 +216,7 @@ func (l *ListBox) RemoveAt(i int) {
 	l.rows = append(l.rows[:i], l.rows[i+1:]...)
 	l.hidden = append(l.hidden[:i], l.hidden[i+1:]...)
 	l.removed(i, 1)
-	if r.header != nil {
-		clearParents(r.header)
-	}
-	notifyRemoved(r.child)
-	clearParents(r, r.child)
-	r.box = nil
+	l.detach(r)
 	l.recompute()
 	restyleChange(l, childAt(i))
 }
@@ -242,14 +307,14 @@ func (l *ListBox) SetPlaceholder(w Widget) {
 // hidden, and the list is recomputed. A nil keep clears the filter.
 func (l *ListBox) SetFilterFunc(keep func(*ListBoxRow) bool) {
 	l.filterFn = keep
-	l.recompute()
+	l.rearrangeRows()
 }
 
 // SetSortFunc installs a sort comparator and recomputes the row
 // order. A nil cmp clears the sort, restoring insertion order.
 func (l *ListBox) SetSortFunc(cmp func(a, b *ListBoxRow) int) {
 	l.sortFn = cmp
-	l.recompute()
+	l.rearrangeRows()
 }
 
 // SetHeaderFunc installs a header builder: fn is called per row to
@@ -260,16 +325,30 @@ func (l *ListBox) SetHeaderFunc(fn func(*ListBoxRow) Widget) {
 	l.rerunHeaders()
 }
 
-// InvalidateFilter re-runs the filter and relayouts.
-func (l *ListBox) InvalidateFilter() { l.recompute() }
+// InvalidateFilter re-runs the filter, and relayouts where that hides or
+// shows a row.
+func (l *ListBox) InvalidateFilter() { l.rearrangeRows() }
 
-// InvalidateSort re-runs the sort and relayouts.
-func (l *ListBox) InvalidateSort() { l.recompute() }
+// InvalidateSort re-runs the sort, and relayouts where that moves a row.
+func (l *ListBox) InvalidateSort() { l.rearrangeRows() }
+
+func (l *ListBox) rearrangeRows() {
+	if l.reorder() {
+		l.InvalidateLayout()
+	}
+}
 
 // InvalidateHeaders reruns every row's header builder and relayouts.
 func (l *ListBox) InvalidateHeaders() { l.rerunHeaders() }
 
 func (l *ListBox) recompute() {
+	l.reorder()
+	l.InvalidateLayout()
+}
+
+// reorder runs the filter and the sort, and reports whether other rows show
+// than did, or in another order.
+func (l *ListBox) reorder() bool {
 	order := make([]int, 0, len(l.rows))
 	for i, r := range l.rows {
 		keep := l.filterFn == nil || l.filterFn(r)
@@ -281,9 +360,10 @@ func (l *ListBox) recompute() {
 	if l.sortFn != nil {
 		slices.SortStableFunc(order, func(a, b int) int { return l.sortFn(l.rows[a], l.rows[b]) })
 	}
+	changed := !slices.Equal(order, l.order)
 	l.order = order
 	l.dropHiddenSelection()
-	l.InvalidateLayout()
+	return changed
 }
 
 func (l *ListBox) dropHiddenSelection() {
