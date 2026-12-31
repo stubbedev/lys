@@ -133,8 +133,11 @@ func TestNamedItemsRefuseANamelessOrRepeatedItem(t *testing.T) {
 	if want := map[string]any{"a": map[string]any{}, "b": map[string]any{"x": 1}}; !reflect.DeepEqual(stored, want) {
 		t.Fatalf("stored %v, want %v", stored, want)
 	}
-	if got := s.shown(); got[0]["name"] != "a" || got[1]["name"] != "b" {
-		t.Errorf("read back %v, want the names in order", got)
+	if got := s.shown(); got[0]["name"] != "b" || got[1]["name"] != "a" {
+		t.Errorf("read back %v, want them as they were written", got)
+	}
+	if got := namedItemsSlot(slotOf[map[string]any](memoryPlace(&stored, nil))).shown(); got[0]["name"] != "a" || got[1]["name"] != "b" {
+		t.Errorf("read anew %v, want the names in order", got)
 	}
 	if err := s.set(nil); err != nil || stored != nil {
 		t.Errorf("no items left %v (%v), want the key dropped", stored, err)

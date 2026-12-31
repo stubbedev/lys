@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/toolname"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/vt"
@@ -22,7 +23,7 @@ import (
 
 const (
 	// typeName is the tool that types, and the program that its rules name.
-	typeName = "type"
+	typeName = toolname.Type
 	// glance is how often a program on a terminal is looked at, and pause for
 	// how many looks it writes nothing when it is taken to wait for something.
 	glance = 100 * time.Millisecond

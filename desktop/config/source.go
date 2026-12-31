@@ -164,6 +164,13 @@ func stagedValue(root *table, path string) (any, bool) {
 // they are.
 func Plain(v any) any { return toPlain(v) }
 
+// Decoded is what v, in the plain form of Encode, stores as a T.
+func Decoded[T any](v any) (T, error) {
+	var out T
+	err := decodeInto(reflect.ValueOf(&out).Elem(), v)
+	return out, err
+}
+
 // Encode is the plain form a typed value stores as: what GetByPath
 // reads for a field holding v, and what SetByPath takes back.
 func Encode(v any) any { return toPlain(widenFloats(encode(v))) }

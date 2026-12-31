@@ -20,7 +20,8 @@ import (
 // cardField is one field of a card: the item key, its label key, and
 // the editor over the field's slot; or, for a control over several
 // keys of the item, item over the item's field slots. fill gives the
-// control the row's spare width instead of the label.
+// control the row's spare width instead of the label. One without a label
+// has the whole row.
 type cardField struct {
 	key, label string
 	editor     func(k *kit, s valuePlace) control
@@ -235,6 +236,8 @@ type card struct {
 	clashMsg *widget.Label
 	clashFix *widget.Button
 	reset    resetButton
+	// opens says the card is opened as it is built: it was just added.
+	opens bool
 	// disclose opens a collapsed list's card, nil on a card always open.
 	disclose *disclosure
 }
@@ -287,6 +290,7 @@ type picked struct {
 func (c *cardList) appendItem(item map[string]any) {
 	c.local = append(c.local, item)
 	c.rebuild()
+	c.cards[len(c.cards)-1].opens = true
 	c.commit()
 }
 

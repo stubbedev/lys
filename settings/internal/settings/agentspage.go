@@ -29,6 +29,7 @@ type agentsControl interface {
 	TrustWorkspace(ctx context.Context, req agentsapi.TrustWorkspace) (agentsapi.Workspace, error)
 	Allowances(ctx context.Context, id agentsapi.WorkspaceID) ([]agentsapi.Allowance, error)
 	WithdrawAllowance(ctx context.Context, req agentsapi.WithdrawAllowance) (agentsapi.None, error)
+	ServerTools(ctx context.Context, server string) ([]agentsapi.ServerTool, error)
 	Changes(ctx context.Context) (ticks <-chan struct{}, stop func() error, err error)
 	Close() error
 }
@@ -126,6 +127,13 @@ func agentsPage(*config.Config) pageSpec {
 							return newSearchKey(k, slotOf[string](s))
 						},
 					},
+				},
+			},
+			{
+				title: "settings-section-agents-extensions", rows: []rowSpec{
+					field(config.AgentMCPServersPath, agentServersRow),
+					field(config.AgentHooksPath, cardRowFor(agentHookCards)),
+					field(config.AgentLanguageServersPath, agentLanguagesRow),
 				},
 			},
 		},

@@ -76,6 +76,8 @@ type Deps struct {
 	// agents begin with.
 	Library Library
 	Hooks   Hooks
+	// ServerTools are the tools of an MCP server of the user.
+	ServerTools func(ctx context.Context, server string) ([]agentsapi.ServerTool, error)
 	// Brought tells what a project brings for the user to trust it.
 	Brought Brought
 	// Instructions are what a new session in a workspace is told at its
@@ -221,6 +223,11 @@ func (s *Service) environOf(id agentsapi.WorkspaceID) []string {
 // Workspaces implements agentsapi.Workspaces.
 func (s *Service) Workspaces(ctx context.Context, _ agentsapi.None) ([]agentsapi.Workspace, error) {
 	return s.deps.Store.Workspaces(ctx)
+}
+
+// ServerTools implements agentsapi.Servers.
+func (s *Service) ServerTools(ctx context.Context, server string) ([]agentsapi.ServerTool, error) {
+	return s.deps.ServerTools(ctx, server)
 }
 
 // Allowances implements agentsapi.Workspaces.

@@ -14,7 +14,6 @@ import (
 	"github.com/stubbedev/lys/agents/internal/process"
 	"github.com/stubbedev/lys/agents/internal/signin"
 	"github.com/stubbedev/lys/agents/internal/steer"
-	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/lib/jsonrpc"
 	"github.com/stubbedev/lys/mcp"
 )
@@ -84,7 +83,7 @@ type offered struct {
 type client struct {
 	server server
 	digest string
-	host   tool.Host
+	host   asker
 	link
 
 	mu      sync.Mutex
@@ -153,7 +152,7 @@ func (c *client) Notified(method string, _ json.RawMessage) {
 type dialer struct {
 	start process.Starter
 	over  http.RoundTripper
-	host  tool.Host
+	host  asker
 	// signer signs in with the servers that want it.
 	signer *signin.Signer
 }

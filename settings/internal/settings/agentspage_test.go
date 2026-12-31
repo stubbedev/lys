@@ -19,6 +19,7 @@ import (
 type fakeAgents struct {
 	projects  []agentsapi.Workspace
 	allowed   map[agentsapi.WorkspaceID][]agentsapi.Allowance
+	tools     map[string][]agentsapi.ServerTool
 	readErr   error
 	changeErr error
 }
@@ -45,6 +46,10 @@ func (f *fakeAgents) WithdrawAllowance(_ context.Context, req agentsapi.Withdraw
 		f.allowed[req.Workspace] = slices.DeleteFunc(f.allowed[req.Workspace], func(a agentsapi.Allowance) bool { return a.ID == req.Allowance })
 	}
 	return agentsapi.None{}, f.changeErr
+}
+
+func (f *fakeAgents) ServerTools(_ context.Context, server string) ([]agentsapi.ServerTool, error) {
+	return slices.Clone(f.tools[server]), f.readErr
 }
 
 func (f *fakeAgents) Changes(context.Context) (<-chan struct{}, func() error, error) {

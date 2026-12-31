@@ -18,18 +18,12 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/internal/process"
-	"github.com/stubbedev/lys/agents/internal/programs"
 	"github.com/stubbedev/lys/agents/internal/steer"
+	"github.com/stubbedev/lys/agents/programs"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 )
-
-// matched reports an event whose hooks may be for some tools, or some kinds
-// of agent, alone.
-func matched(e config.AgentHookEvent) bool {
-	return e == config.AgentHookPreToolUse || e == config.AgentHookPostToolUse || e == config.AgentHookSubagentStop
-}
 
 // guards reports an event that a hook is asked before: one that gives no
 // answer refuses what it is about, which would pass unseen otherwise.

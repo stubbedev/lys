@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/checkpoint"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/toolname"
 	"github.com/stubbedev/lys/lib/filemagic"
 	"github.com/stubbedev/lys/mcp"
 )
@@ -40,7 +41,7 @@ type readArgs struct {
 
 func (f files) read() tool.Tool {
 	return tool.Define(tool.Spec{
-		Name: "read", Description: "Read a file with its lines numbered, look at a picture, or list a directory. " +
+		Name: toolname.Read, Description: "Read a file with its lines numbered, look at a picture, or list a directory. " +
 			"The numbers are not part of the file. Read a file before you edit it.",
 		Parallel: true, Repeatable: true, Public: mcp.Public{Arguments: []string{"file_path", "offset", "limit"}},
 	}, func(_ context.Context, args readArgs) (tool.Plan, error) {

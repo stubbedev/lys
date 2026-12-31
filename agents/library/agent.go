@@ -12,6 +12,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/toolname"
 )
 
 const agents = "agents"
@@ -69,7 +70,7 @@ func Builtin() []Agent {
 			Description: "Any task that can be told in one message, with every tool", Model: ModelLarge,
 		},
 		{
-			Name: "explore", Only: []string{"read", "search", "fetch", "lsp", "skill"},
+			Name: "explore", Only: []string{toolname.Read, toolname.Search, toolname.Fetch, toolname.LSP, toolname.Skill},
 			Prompt:      "Find out what you are asked, as fast as you can, and change nothing. Answer with what you found and where, as path:line, and say what you did not find.",
 			Description: "Finding things out in files and on the web, on a fast model that changes nothing", Model: ModelSmall,
 		},
@@ -132,7 +133,8 @@ const isolationWorktree = "worktree"
 // others are the names that agents of another make have for tools like those
 // here.
 var others = map[string]string{
-	"grep": "search", "glob": "search", "ls": "search", "bash": "shell", "multiedit": "edit", "webfetch": "fetch", "todowrite": "todos", "task": "agent",
+	"grep": toolname.Search, "glob": toolname.Search, "ls": toolname.Search, "bash": toolname.Shell, "multiedit": toolname.Edit,
+	"webfetch": toolname.Fetch, "todowrite": toolname.Todos, "task": toolname.Agent,
 }
 
 // partOfMCP begins the names of single tools of MCP servers.

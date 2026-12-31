@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -119,12 +121,22 @@ func wmNamedCards(path, nameKey string, body func(k *kit) namedCardBody) rowSpec
 }
 
 // namedItemsSlot shows a mapping of names to objects as a list of
-// objects, each holding its name under name, in the order of the names;
-// a list written back is the mapping again.
+// objects, each holding its name under name; a list written back is the
+// mapping again. They stay in the order they were written in, new ones
+// after them in the order of the names, so that no card changes places
+// with another while it is renamed.
 func namedItemsSlot(s slot[map[string]any]) slot[[]map[string]any] {
+	var order []string
+	place := func(name string) int {
+		if i := slices.Index(order, name); i >= 0 {
+			return i
+		}
+		return len(order)
+	}
 	items := mapped(s, func(m map[string]any) ([]map[string]any, error) {
+		names := slices.SortedFunc(maps.Keys(m), func(a, b string) int { return cmp.Or(cmp.Compare(place(a), place(b)), cmp.Compare(a, b)) })
 		out := make([]map[string]any, 0, len(m))
-		for _, name := range slices.Sorted(maps.Keys(m)) {
+		for _, name := range names {
 			item, err := readAs[map[string]any](m[name])
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", name, err)
@@ -136,7 +148,17 @@ func namedItemsSlot(s slot[map[string]any]) slot[[]map[string]any] {
 			out = append(out, item)
 		}
 		return out, nil
-	}, namedItems)
+	}, func(items []map[string]any) (map[string]any, error) {
+		m, err := namedItems(items)
+		if err != nil {
+			return nil, err
+		}
+		order = make([]string, len(items))
+		for i, it := range items {
+			order[i] = valueText(it[itemNameKey])
+		}
+		return m, nil
+	})
 	write := items.write
 	items.write = func(list []map[string]any) error {
 		if len(list) == 0 {
@@ -155,7 +177,7 @@ func namedItems(items []map[string]any) (map[string]any, error) {
 		item := maps.Clone(it)
 		name := valueText(item[itemNameKey])
 		if name == "" {
-			return nil, fmt.Errorf("settings: %v has no name", it)
+			return nil, errors.New("settings: an item has no name")
 		}
 		if _, dup := out[name]; dup {
 			return nil, fmt.Errorf("settings: %q names two items", name)

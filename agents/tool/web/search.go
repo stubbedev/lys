@@ -17,6 +17,7 @@ import (
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
+	"github.com/stubbedev/lys/agents/toolname"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
@@ -24,7 +25,7 @@ import (
 )
 
 const (
-	ruleSearch = "web_search"
+	ruleSearch = toolname.WebSearch
 
 	usualResults = 10
 	maxResults   = 20

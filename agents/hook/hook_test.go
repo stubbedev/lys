@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/agents/programs"
 	"github.com/stubbedev/lys/agents/tool/tooltest"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/config/configtest"
@@ -159,12 +160,12 @@ func TestHooksThatCannotBeReadAreAnError(t *testing.T) {
 		`[{event: Never, command: [a]}]`:  "read your hooks: read agents.hooks",
 		`[{event: Stop}]`:                 "missing field",
 		`[{event: Stop, command: a b}]`:   "read your hooks: read agents.hooks",
-		`[{event: Stop, command: []}]`:    "read agents.hooks[0]: it has no command",
+		`[{event: Stop, command: []}]`:    "agents.hooks[0]: it has no command",
 		`[{event: Stop, command: [./a]}]`: "from the root",
-		`[{event: Stop, command: [a], timeout-seconds: 601}]`:                  "timeout",
-		`[{event: Stop, command: [a], matcher: x}]`:                            "matched",
-		`[{event: PreToolUse, command: [a], matcher: "("}]`:                    "missing closing )",
-		"[" + strings.Repeat("{event: Stop, command: [a]},", maxHooks+1) + "]": "more than",
+		`[{event: Stop, command: [a], timeout-seconds: 601}]`:                       "timeout",
+		`[{event: Stop, command: [a], matcher: x}]`:                                 "matched",
+		`[{event: PreToolUse, command: [a], matcher: "("}]`:                         "missing closing )",
+		"[" + strings.Repeat("{event: Stop, command: [a]},", programs.Most+1) + "]": "more than",
 	} {
 		u := open(t)
 		u.hooks(list)

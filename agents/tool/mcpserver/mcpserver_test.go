@@ -598,7 +598,7 @@ agents:
 
 func TestServersThatCannotBeAreAnError(t *testing.T) {
 	for servers, want := range map[string]string{
-		`{a: {command: [a], url: "http://a"}}`:  "read agents.mcp-servers.a: it has a command and a url",
+		`{a: {command: [a], url: "http://a"}}`:  "agents.mcp-servers.a: it has a command and a url",
 		`{a: {command: a b}}`:                   "read agents.mcp-servers of the configuration",
 		`{a: {command: [a], args: [b]}}`:        "read agents.mcp-servers of the configuration",
 		`{a: {url: "http://a", transport: ws}}`: "read agents.mcp-servers of the configuration",

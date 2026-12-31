@@ -13,6 +13,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/toolname"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/xdg"
 )
@@ -20,8 +21,8 @@ import (
 // The rules that the tools claim, which other tools that touch files claim
 // too.
 const (
-	RuleRead  = "read"
-	RuleWrite = "write"
+	RuleRead  = toolname.Read
+	RuleWrite = toolname.Write
 )
 
 // Files is the files that the tools of all sessions change, which take turns

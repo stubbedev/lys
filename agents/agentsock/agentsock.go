@@ -27,7 +27,7 @@ import (
 
 // Protocol is the version both ends must speak. Any change to what travels
 // raises it.
-const Protocol = 7
+const Protocol = 8
 
 const (
 	// maxLine bounds a line either way: a prompt with its attachments, or all
@@ -162,6 +162,7 @@ var (
 	clearGoal         = call[agentsapi.SessionID, agentsapi.None]{"clear-goal", agentsapi.Service.ClearGoal}
 	commands          = call[agentsapi.WorkspaceID, []agentsapi.Command]{"commands", agentsapi.Service.Commands}
 	prompts           = call[agentsapi.SessionID, []agentsapi.Command]{"prompts", agentsapi.Service.Prompts}
+	serverTools       = call[string, []agentsapi.ServerTool]{"server-tools", agentsapi.Service.ServerTools}
 	readCommand       = call[agentsapi.ReadCommand, agentsapi.Command]{"read-command", agentsapi.Service.ReadCommand}
 	runCommand        = call[agentsapi.RunCommand, agentsapi.Accepted]{"run-command", agentsapi.Service.RunCommand}
 	lookBack          = call[agentsapi.LookBack, agentsapi.Past]{"look-back", agentsapi.Service.LookBack}
@@ -176,7 +177,7 @@ var (
 func methods() map[string]server {
 	all := []server{
 		openWorkspace, workspaces, trustWorkspace, createSession, sessions, searchSessions, findSession, changeSession, deleteSession, restoreSession,
-		snapshot, messages, file, activity, models, prompt, cancel, clearQueue, compact, setGoal, clearGoal, commands, prompts, readCommand, runCommand, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm, answerSecret, allowances, withdrawAllowance,
+		snapshot, messages, file, activity, models, prompt, cancel, clearQueue, compact, setGoal, clearGoal, commands, prompts, serverTools, readCommand, runCommand, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm, answerSecret, allowances, withdrawAllowance,
 		brings, deletedSessions, branches, lookAtCopy, bringOver, takeBack, dropCopy, attend,
 	}
 	byName := make(map[string]server, len(all))

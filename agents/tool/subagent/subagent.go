@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/toolname"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/mcp"
@@ -93,7 +94,7 @@ func offered(kinds []library.Agent) string {
 
 func (s subagents) start(kinds []library.Agent) tool.Tool {
 	return tool.Define(tool.Spec{
-		Name: "agent", Description: "Have another agent do a part of the work, and get its answer. It keeps what it reads out of this conversation: use it for wide searches and for parts that stand alone, " +
+		Name: toolname.Agent, Description: "Have another agent do a part of the work, and get its answer. It keeps what it reads out of this conversation: use it for wide searches and for parts that stand alone, " +
 			"several at once when they do not depend on each other. Do small things yourself. It may do no more than you may, and the user is asked as they would be for you. The kinds are:" + offered(kinds),
 		Parallel: true, Public: mcp.Public{Arguments: []string{"title", "kind"}},
 	}, func(_ context.Context, a startArgs) (tool.Plan, error) {
@@ -165,7 +166,7 @@ func output(one tool.Agent) (tool.Output, error) {
 
 func (s subagents) lead() tool.Tool {
 	return tool.Define(tool.Spec{
-		Name: "agents", Description: "List the agents you started, wait for one, tell one something or cancel one. An agent goes by its id.",
+		Name: toolname.Agents, Description: "List the agents you started, wait for one, tell one something or cancel one. An agent goes by its id.",
 		Parallel: true, Public: mcp.Public{Arguments: []string{"action", "id"}},
 	}, func(_ context.Context, a leadArgs) (tool.Plan, error) {
 		id := agentsapi.SessionID(a.ID)

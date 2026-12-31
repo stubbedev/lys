@@ -13,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/checkpoint"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/toolname"
 	"github.com/stubbedev/lys/lib/atomicfile"
 	"github.com/stubbedev/lys/lib/diff"
 	"github.com/stubbedev/lys/mcp"
@@ -30,7 +31,7 @@ type writeArgs struct {
 
 func (f files) write() tool.Tool {
 	return tool.Define(tool.Spec{
-		Name: RuleWrite, Description: "Write a whole file, new or in place of what it held. " +
+		Name: toolname.Write, Description: "Write a whole file, new or in place of what it held. " +
 			"Directories on the way are made. A file there already must have been read first; to change a part of one, edit it.",
 		Public: mcp.Public{Arguments: []string{"file_path"}},
 	}, func(_ context.Context, args writeArgs) (tool.Plan, error) {
@@ -206,7 +207,7 @@ const (
 
 func (f files) edit() tool.Tool {
 	return tool.Define(tool.Spec{
-		Name: "edit", Description: "Replace text in a file. Give enough lines around the text that it is there only once. " +
+		Name: toolname.Edit, Description: "Replace text in a file. Give enough lines around the text that it is there only once. " +
 			"Edits that match are made though others do not; the result says which.",
 		Public: mcp.Public{Arguments: []string{"file_path"}},
 	}, func(_ context.Context, args editArgs) (tool.Plan, error) {

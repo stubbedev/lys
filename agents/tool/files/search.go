@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/toolname"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/gitignore"
 	"github.com/stubbedev/lys/mcp"
@@ -42,7 +43,7 @@ type searchArgs struct {
 
 func (f files) search() tool.Tool {
 	return tool.Define(tool.Spec{
-		Name: "search", Description: "Search the contents of files by a regular expression, or find files by name. " +
+		Name: toolname.Search, Description: "Search the contents of files by a regular expression, or find files by name. " +
 			"Files that git ignores and binary files are left out.",
 		Parallel: true, Repeatable: true, Public: mcp.Public{Arguments: []string{"pattern", "path", "files"}},
 	}, func(_ context.Context, args searchArgs) (tool.Plan, error) {

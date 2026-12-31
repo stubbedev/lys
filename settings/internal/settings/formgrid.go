@@ -1,6 +1,9 @@
 package settings
 
-import "github.com/stubbedev/lys/ui/widget"
+import (
+	"github.com/stubbedev/lys/settings/internal/locale"
+	"github.com/stubbedev/lys/ui/widget"
+)
 
 // formGrid lines a form's fields up: their labels share one column,
 // and the fields (dropdowns, spins, entries) at the end of their row
@@ -30,6 +33,15 @@ func (k *kit) formGrid() formGrid {
 // the title of the row the form is in.
 func (g formGrid) label(text string, classes ...string) widget.Widget {
 	return g.labels.Add(g.k.label(text, append([]string{itemTitle}, classes...)...))
+}
+
+// field is the row of a card's field over its control: beside its label, or
+// the control alone across the row for one without.
+func (g formGrid) field(f cardField, ctl control, labelClasses ...string) *reflow {
+	if f.label == "" {
+		return newReflow(0).add(alignedOf(ctl.widget()), true, widget.AlignFill)
+	}
+	return g.row(g.label(locale.T().Get(f.label), labelClasses...), ctl.widget(), f.fill)
 }
 
 // itemTitle is the class lys-ui's Item styles its title by.

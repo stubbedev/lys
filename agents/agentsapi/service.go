@@ -573,6 +573,19 @@ type Commands interface {
 	RunCommand(ctx context.Context, req RunCommand) (Accepted, error)
 }
 
+// ServerTool is a tool of an MCP server.
+type ServerTool struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
+// Servers knows the MCP servers of the user.
+type Servers interface {
+	// ServerTools starts the user's server of that name, on or off, and lists
+	// all that it offers, what the user left out too.
+	ServerTools(ctx context.Context, server string) ([]ServerTool, error)
+}
+
 // Rewinds takes sessions back to an earlier prompt.
 type Rewinds interface {
 	LookBack(ctx context.Context, req LookBack) (Past, error)
@@ -620,6 +633,7 @@ type Service interface {
 	Turns
 	Goals
 	Commands
+	Servers
 	Rewinds
 	Asks
 	Attention

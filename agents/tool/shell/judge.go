@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
+	"github.com/stubbedev/lys/agents/toolname"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/i18n"
 )
@@ -18,7 +19,7 @@ import (
 const (
 	// ruleShell is a command that is not told from its text. The rules of
 	// programs begin with it.
-	ruleShell = "shell"
+	ruleShell = toolname.Shell
 
 	nowhere = "/dev/null"
 )

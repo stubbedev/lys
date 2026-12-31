@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/toolname"
 	"github.com/stubbedev/lys/desktop/i18n"
 )
 
@@ -47,7 +48,7 @@ func (a jobsAction) text(job agentsapi.JobID) string {
 
 func (s *shell) jobsTool() tool.Tool {
 	return tool.Define(tool.Spec{
-		Name: "jobs", Description: "Look after the commands that run in the background. You are told when one ends, so do not ask for it over and over.",
+		Name: toolname.Jobs, Description: "Look after the commands that run in the background. You are told when one ends, so do not ask for it over and over.",
 		Parallel: true,
 	}, func(_ context.Context, args jobsArgs) (tool.Plan, error) {
 		wait := cmp.Or(time.Duration(args.Timeout)*time.Second, defaultWait)

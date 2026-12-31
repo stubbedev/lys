@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/internal/process"
-	"github.com/stubbedev/lys/agents/internal/programs"
 	"github.com/stubbedev/lys/agents/internal/signin"
 	"github.com/stubbedev/lys/agents/internal/steer"
+	"github.com/stubbedev/lys/agents/programs"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/authchallenge"
 	"github.com/stubbedev/lys/lib/envref"
@@ -25,8 +25,6 @@ import (
 const (
 	// projectFile, at the top of a project, names its servers.
 	projectFile = ".mcp.json"
-	// maxServers is how many servers a project, or the user, may name.
-	maxServers = 64
 )
 
 type transport string
@@ -92,54 +90,33 @@ func load(own Own, root string, project bool) ([]server, error) {
 	}
 	users, err := own()
 	if err == nil {
-		err = few(len(users))
+		err = programs.CheckMCPServers(users)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read your MCP servers: %w", err)
 	}
 	for name, c := range users {
-		e, err := entryOf(c)
-		if err := errors.Join(programs.CheckName(name), err); err != nil {
-			return nil, fmt.Errorf("read %s.%s: %w", config.AgentMCPServersPath, name, err)
-		}
-		named[name] = server{name: name, entry: e}
+		named[name] = server{name: name, entry: entryOf(c)}
 	}
-	byRule := map[string]string{}
-	for _, name := range slices.Sorted(maps.Keys(named)) {
-		rule := rulePart(name)
-		if other, ok := byRule[rule]; ok {
-			return nil, fmt.Errorf("the MCP servers %q and %q are the same to a rule; rename one", other, name)
-		}
-		byRule[rule] = name
+	if err := programs.ApartInRules(slices.Sorted(maps.Keys(named))); err != nil {
+		return nil, err
 	}
 	return slices.SortedFunc(maps.Values(named), func(a, b server) int { return cmp.Compare(a.name, b.name) }), nil
 }
 
 // entryOf is c as the file of a project would have it.
-func entryOf(c config.AgentMCPServer) (entry, error) {
+func entryOf(c config.AgentMCPServer) entry {
 	e := entry{
-		Env: c.Env, URL: c.URL, Headers: c.Headers, OAuth: oauth{ID: c.OAuth.ClientID, Secret: c.OAuth.ClientSecret, Issuer: c.OAuth.Issuer, Port: c.OAuth.CallbackPort},
+		Type: overPipes, Env: c.Env, URL: c.URL, Headers: c.Headers, OAuth: oauth{ID: c.OAuth.ClientID, Secret: c.OAuth.ClientSecret, Issuer: c.OAuth.Issuer, Port: c.OAuth.CallbackPort},
 		Timeout: int(c.TimeoutSeconds), Disabled: !c.Enabled, Only: c.OnlyTools, Without: c.WithoutTools,
 	}
 	if len(c.Command) > 0 {
 		e.Command, e.Args = c.Command[0], c.Command[1:]
 	}
-	switch {
-	case e.Command != "" && c.URL != "":
-		return e, errors.New("it has a command and a url; a server has one of them")
-	case c.URL != "":
+	if c.URL != "" {
 		e.Type = transport(c.Transport)
-	default:
-		e.Type = overPipes
 	}
-	return e, nil
-}
-
-func few(servers int) error {
-	if servers > maxServers {
-		return fmt.Errorf("it names %d servers, more than %d", servers, maxServers)
-	}
-	return nil
+	return e
 }
 
 func read(into map[string]server, path string) error {
@@ -154,7 +131,7 @@ func read(into map[string]server, path string) error {
 		err = json.Unmarshal(data, &held)
 	}
 	if err == nil {
-		err = few(len(held.Servers))
+		err = programs.Few("servers", len(held.Servers))
 	}
 	if err != nil {
 		return fmt.Errorf("read the MCP servers in %s: %w", path, err)
@@ -167,9 +144,6 @@ func read(into map[string]server, path string) error {
 	}
 	return nil
 }
-
-// rulePart is name in a rule, where _ is what parts the server from its tool.
-func rulePart(name string) string { return strings.ReplaceAll(strings.ToLower(name), "_", "-") }
 
 func (s server) transport() transport {
 	if s.Type == "" && s.Command == "" && s.URL != "" {

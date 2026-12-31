@@ -87,8 +87,8 @@ func dial(ctx context.Context, start process.Starter, command process.Command, k
 	if err := c.conn.Notify(ctx, methodInitialized, struct{}{}); err != nil {
 		return nil, errors.Join(c.failed(err), server.Close())
 	}
-	if k.settings != nil {
-		if err := c.conn.Notify(ctx, methodSettings, map[string]any{"settings": k.settings}); err != nil {
+	if k.Settings != nil {
+		if err := c.conn.Notify(ctx, methodSettings, map[string]any{"settings": k.Settings}); err != nil {
 			return nil, errors.Join(c.failed(err), server.Close())
 		}
 	}
@@ -98,7 +98,7 @@ func dial(ctx context.Context, start process.Starter, command process.Command, k
 func (c *client) greeting() map[string]any {
 	uri := uriOf(c.root)
 	return map[string]any{
-		"processId": os.Getpid(), "rootUri": uri, "workspaceFolders": []any{c.folder()}, "initializationOptions": c.kind.options,
+		"processId": os.Getpid(), "rootUri": uri, "workspaceFolders": []any{c.folder()}, "initializationOptions": c.kind.Options,
 		"capabilities": map[string]any{
 			"general": map[string]any{"positionEncodings": []string{"utf-16"}},
 			"workspace": map[string]any{
@@ -116,15 +116,15 @@ func (c *client) greeting() map[string]any {
 }
 
 func (c *client) folder() map[string]any {
-	return map[string]any{"uri": uriOf(c.root), "name": c.kind.name}
+	return map[string]any{"uri": uriOf(c.root), "name": c.kind.Name}
 }
 
 // failed is err with the end of what the server had to say, when it ended.
 func (c *client) failed(err error) error {
 	if said := c.server.Said(); said != "" && c.conn.Err() != nil {
-		return fmt.Errorf("%s: %w; it wrote: %s", c.kind.name, err, said)
+		return fmt.Errorf("%s: %w; it wrote: %s", c.kind.Name, err, said)
 	}
-	return fmt.Errorf("%s: %w", c.kind.name, err)
+	return fmt.Errorf("%s: %w", c.kind.Name, err)
 }
 
 func (c *client) ended() bool { return c.conn.Err() != nil }
@@ -153,7 +153,7 @@ func (c *client) Request(_ context.Context, method string, params json.RawMessag
 		}
 		settings := make([]any, len(asked.Items))
 		for i, item := range asked.Items {
-			settings[i] = section(c.kind.settings, item.Section)
+			settings[i] = section(c.kind.Settings, item.Section)
 		}
 		return settings, nil
 	case method == methodFolders:
@@ -197,7 +197,7 @@ func (c *client) Notified(method string, params json.RawMessage) {
 	c.mu.Unlock()
 	if tell {
 		if text := c.problems(path, added(before, p.Diagnostics)); text != "" {
-			c.note(fmt.Sprintf("%s finds what was not there before:\n%s", c.kind.name, text))
+			c.note(fmt.Sprintf("%s finds what was not there before:\n%s", c.kind.Name, text))
 		}
 	}
 }
@@ -273,7 +273,7 @@ func (c *client) tell(ctx context.Context, path string) (string, error) {
 		return text, nil
 	}
 	if doc == nil {
-		language, _ := c.kind.language(path)
+		language, _ := c.kind.Language(path)
 		if err := c.forget(ctx); err != nil {
 			return "", err
 		}

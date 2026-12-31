@@ -219,7 +219,7 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 	fill := func() {
 		for _, f := range c.spec.fields {
 			ctl := f.build(c.k, func(key string) valuePlace { return c.fieldSlot(i, key) })
-			row := grid.row(formLabel(f.label), ctl.widget(), f.fill)
+			row := grid.field(f, ctl, look.label)
 			row.AddClass(look.row)
 			body.Append(row, false)
 			cd.controls = append(cd.controls, ctl)
@@ -235,6 +235,7 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 	cd.root, disclose = c.k.foldedCard(header, body, look.card, fill)
 	cd.disclose = disclose
 	header.AppendAligned(remove, false, widget.AlignCenter)
+	disclose.setOpen(cd.opens)
 	return cd.root
 }
 

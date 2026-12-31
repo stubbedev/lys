@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/client/locale"
+	"github.com/stubbedev/lys/agents/toolname"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 )
@@ -28,23 +29,23 @@ var anyDeed = deed{icon: symbolic.Plug, did: "agents-did-other"}
 
 // deeds are the tools of the service by their names.
 var deeds = map[string]deed{
-	"shell":      {symbolic.SquareTerminal, "agents-did-run"},
-	"jobs":       {icon: symbolic.SquareTerminal},
-	"type":       {icon: symbolic.Keyboard},
-	"read":       {symbolic.FileText, "agents-did-read"},
-	"search":     {symbolic.Search, "agents-did-search"},
-	"edit":       {symbolic.Pencil, "agents-did-edit"},
-	"write":      {symbolic.Pencil, "agents-did-edit"},
-	"lsp":        {icon: symbolic.Code},
-	"fetch":      {symbolic.Globe, "agents-did-fetch"},
-	"web_search": {symbolic.Globe, "agents-did-fetch"},
-	"agent":      {icon: symbolic.Bot},
-	"agents":     {icon: symbolic.Bot},
-	"peers":      {icon: symbolic.MessageCircle},
-	"question":   {icon: symbolic.MessageCircle},
-	"todos":      {icon: symbolic.ListChecks},
-	"memory":     {icon: symbolic.Bookmark},
-	"skill":      {icon: symbolic.FileText},
+	toolname.Shell:     {symbolic.SquareTerminal, "agents-did-run"},
+	toolname.Jobs:      {icon: symbolic.SquareTerminal},
+	toolname.Type:      {icon: symbolic.Keyboard},
+	toolname.Read:      {symbolic.FileText, "agents-did-read"},
+	toolname.Search:    {symbolic.Search, "agents-did-search"},
+	toolname.Edit:      {symbolic.Pencil, "agents-did-edit"},
+	toolname.Write:     {symbolic.Pencil, "agents-did-edit"},
+	toolname.LSP:       {icon: symbolic.Code},
+	toolname.Fetch:     {symbolic.Globe, "agents-did-fetch"},
+	toolname.WebSearch: {symbolic.Globe, "agents-did-fetch"},
+	toolname.Agent:     {icon: symbolic.Bot},
+	toolname.Agents:    {icon: symbolic.Bot},
+	toolname.Peers:     {icon: symbolic.MessageCircle},
+	toolname.Question:  {icon: symbolic.MessageCircle},
+	toolname.Todos:     {icon: symbolic.ListChecks},
+	toolname.Memory:    {icon: symbolic.Bookmark},
+	toolname.Skill:     {icon: symbolic.FileText},
 }
 
 func deedOf(tool string) deed {

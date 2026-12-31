@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/toolname"
 	"github.com/stubbedev/lys/desktop/i18n"
 )
 
@@ -40,7 +41,7 @@ type choiceArg struct {
 
 func questions(host tool.Host) tool.Tool {
 	return tool.Define(tool.Spec{
-		Name: "question", Description: "Ask the user, and wait for the answer. Ask only what changes what you would do and what you cannot find out yourself. " +
+		Name: toolname.Question, Description: "Ask the user, and wait for the answer. Ask only what changes what you would do and what you cannot find out yourself. " +
 			"The user can always answer in words of their own.",
 		AsksUser: true,
 	}, func(_ context.Context, args questionArgs) (tool.Plan, error) {
@@ -100,7 +101,7 @@ type todoArg struct {
 
 func todos(host tool.Host) tool.Tool {
 	return tool.Define(tool.Spec{
-		Name: "todos", Description: "Keep the list of steps the user sees while you do something that takes several. Mark each as you begin and complete it. Small tasks need none.",
+		Name: toolname.Todos, Description: "Keep the list of steps the user sees while you do something that takes several. Mark each as you begin and complete it. Small tasks need none.",
 	}, func(_ context.Context, args todosArgs) (tool.Plan, error) {
 		if len(args.Todos) > maxTodos {
 			return tool.Plan{}, fmt.Errorf("%d steps are more than %d", len(args.Todos), maxTodos)

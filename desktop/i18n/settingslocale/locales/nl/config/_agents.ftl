@@ -54,3 +54,36 @@ settings-agents-hooks = Hooks
     .description = Programma’s die op bepaalde momenten van een sessie draaien en kunnen weigeren wat er gaat gebeuren
 settings-agents-language-servers = Taalservers
     .description = Naast de bekende, of in plaats daarvan
+
+## Agent Extensions
+
+settings-agents-hook-event = Wanneer
+settings-agents-hook-command = Opdracht
+settings-agents-hook-matcher = Alleen voor
+settings-agents-hook-name = Naam
+settings-agents-hook-timeout-seconds = Mag duren
+enum-agent-hook-event-PreToolUse = Voor een hulpmiddel
+enum-agent-hook-event-PostToolUse = Na een hulpmiddel
+enum-agent-hook-event-UserPromptSubmit = Voor een vraag
+enum-agent-hook-event-SessionStart = Aan het begin van een sessie
+enum-agent-hook-event-Stop = Na het laatste antwoord
+enum-agent-hook-event-SubagentStop = Als een helpende agent klaar is
+enum-agent-hook-event-PreCompact = Voor het samenvatten
+enum-agent-hook-event-PostCompact = Na het samenvatten
+settings-agents-mcp-server-enabled = De agents hebben hem
+settings-agents-mcp-server-command = Opdracht
+settings-agents-mcp-server-env = Variabelen
+settings-agents-mcp-server-url = Adres
+settings-agents-mcp-server-transport = Protocol
+settings-agents-mcp-server-headers = Headers
+settings-agents-mcp-server-only-tools = Hulpmiddelen
+settings-agents-mcp-server-timeout-seconds = Mag duren om te starten
+enum-agent-m-c-p-transport-http = HTTP
+enum-agent-m-c-p-transport-sse = SSE (ouder)
+settings-agents-mcp-oauth-client-id = Client-ID
+settings-agents-mcp-oauth-client-secret = Clientgeheim
+settings-agents-mcp-oauth-issuer = Uitgever
+settings-agents-mcp-oauth-callback-port = Poort, 0 voor elke
+settings-agents-language-server-command = Opdracht
+settings-agents-language-server-languages = Talen
+settings-agents-language-server-roots = Bestanden van een project

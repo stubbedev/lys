@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/agents/library"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
+	"github.com/stubbedev/lys/agents/toolname"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -22,7 +23,7 @@ import (
 )
 
 const (
-	ruleSkill = "skill"
+	ruleSkill = toolname.Skill
 	// maxOffered is how long the list of the skills may be that a session
 	// begins with.
 	maxOffered = 16_000
@@ -94,7 +95,7 @@ func names(all []library.Skill, most int) string {
 
 func (s skills) tool(all []library.Skill) tool.Tool {
 	return tool.Define(tool.Spec{
-		Name: "skill", Description: "Open a skill: how the user or the project wants a kind of task done. Open the one that fits before you begin such a task, and follow it. " +
+		Name: toolname.Skill, Description: "Open a skill: how the user or the project wants a kind of task done. Open the one that fits before you begin such a task, and follow it. " +
 			"It allows nothing by itself: what it has you run is approved as usual. The skills are:\n" + offered(all),
 		Parallel: true, Repeatable: true, Public: mcp.Public{Arguments: []string{"name", "file"}},
 	}, s.plan)

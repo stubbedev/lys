@@ -13,6 +13,17 @@ used once you [trust it](/agents/permissions#trust-a-project).
 | [Hooks](#hooks) | `agents.hooks` | `.agents/hooks.json` |
 | [Language servers](#language-servers) | `agents.language-servers` | |
 
+Your MCP servers, hooks and language servers are also under **Extensions** on the **Agents**
+page of Settings:
+
+<Shot name="settings-agents-extensions" alt="The extensions on the Agents page of Settings: an MCP server with its command, the variable its token comes from and the tools it may not use" themed />
+
+| In Settings | What it does |
+| --- | --- |
+| **Choose Tools** | Starts the server and lists its tools, to pick those the agents have |
+| **Add Variable**, **Add Header** | Takes the value from a variable of your session |
+| **When** | Picks the moment of a hook, and the tools it is for |
+
 Skills, commands and agents are also read from `~/.agents`, `~/.claude` and the project's
 `.claude`. Of two skills with one name, yours counts. Commands are told apart as
 `user:fix` and `project:fix`.

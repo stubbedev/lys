@@ -1,7 +1,6 @@
 package hook
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -11,8 +10,8 @@ import (
 	"time"
 
 	"github.com/stubbedev/lys/agents/internal/process"
-	"github.com/stubbedev/lys/agents/internal/programs"
 	"github.com/stubbedev/lys/agents/internal/steer"
+	"github.com/stubbedev/lys/agents/programs"
 	"github.com/stubbedev/lys/desktop/config"
 )
 
@@ -20,11 +19,7 @@ const (
 	// projectFile names the hooks of a project.
 	projectFile = ".agents/hooks.json"
 
-	// maxHooks is how many hooks a project, or the user, may name.
-	maxHooks = 64
-
 	defaultPatience = 30
-	maxPatience     = 600
 )
 
 // entry is a hook as the file of a project has it.
@@ -101,38 +96,19 @@ func parse(data []byte) ([]hook, error) {
 			out = append(out, h)
 		}
 	}
-	if err := few(len(out)); err != nil {
+	if err := programs.Few("hooks", len(out)); err != nil {
 		return nil, err
 	}
 	slices.SortStableFunc(out, func(a, b hook) int { return strings.Compare(string(a.event), string(b.event)) })
 	return out, nil
 }
 
-func few(hooks int) error {
-	if hooks > maxHooks {
-		return fmt.Errorf("it names %d hooks, more than %d", hooks, maxHooks)
-	}
-	return nil
-}
-
-func (c entry) hook(event config.AgentHookEvent) (hook, error) {
-	h := hook{entry: c, event: event}
-	if err := programs.CheckCommand(c.Command); err != nil {
-		return h, err
-	}
-	switch {
-	case c.Timeout < 0 || c.Timeout > maxPatience:
-		return h, fmt.Errorf("its timeout is not between 1 and %d seconds", maxPatience)
-	case c.Matcher != "" && !matched(event):
-		return h, errors.New("nothing of this event is matched")
-	}
+func (c entry) hook(event config.AgentHookEvent) (h hook, err error) {
+	h = hook{entry: c, event: event}
 	if h.Timeout == 0 {
 		h.Timeout = defaultPatience
 	}
-	var err error
-	if c.Matcher != "" {
-		h.only, err = regexp.Compile("^(?:" + c.Matcher + ")$")
-	}
+	h.only, err = programs.Matcher(event, c.Command, c.Matcher, c.Timeout)
 	return h, err
 }
 
@@ -140,7 +116,7 @@ func (c entry) hook(event config.AgentHookEvent) (hook, error) {
 func users(own Own, place Place) ([]hook, error) {
 	named, err := own()
 	if err == nil {
-		err = few(len(named))
+		err = programs.CheckHooks(named)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read your hooks: %w", err)
@@ -148,9 +124,6 @@ func users(own Own, place Place) ([]hook, error) {
 	out := make([]hook, len(named))
 	for i, n := range named {
 		h, err := entry{Name: n.Name, Matcher: n.Matcher, Command: n.Command, Timeout: int(n.TimeoutSeconds)}.hook(n.Event)
-		if err == nil {
-			err = programs.CheckOwn(n.Command)
-		}
 		if err == nil {
 			h.project, err = h.ofProject(place)
 		}

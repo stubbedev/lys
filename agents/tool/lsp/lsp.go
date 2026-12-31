@@ -22,6 +22,7 @@ import (
 	"github.com/stubbedev/lys/agents/internal/steer"
 	"github.com/stubbedev/lys/agents/tool"
 	"github.com/stubbedev/lys/agents/tool/files"
+	"github.com/stubbedev/lys/agents/toolname"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -29,7 +30,7 @@ import (
 )
 
 const (
-	ruleLSP = "lsp"
+	ruleLSP = toolname.LSP
 	// maxServers is how many servers a session has at most.
 	maxServers = 8
 	// maxPlaces is how many places an answer names.
@@ -150,15 +151,15 @@ func (s *servers) plan(ctx context.Context, a args) (tool.Plan, error) {
 func (s *servers) shown(path string) string { return files.Shown(s.place.Root, path) }
 
 func (s *servers) want(ctx context.Context, path string) (wanted, error) {
-	kinds, err := load(s.own)
+	known, err := load(s.own)
 	if err != nil {
 		return wanted{}, err
 	}
-	k, err := kindOf(kinds, path)
+	k, err := kindOf(known, path)
 	if err != nil {
 		return wanted{}, err
 	}
-	w := wanted{key: key{k.name, k.rootOf(s.place.Root, path)}, kind: k}
+	w := wanted{key: key{k.Name, k.rootOf(s.place.Root, path)}, kind: k}
 	if w.program, err = k.program(s.place.Root, s.place.Environ); err != nil {
 		return wanted{}, err
 	}
@@ -189,7 +190,7 @@ func (s *servers) server(ctx context.Context, w wanted, anew bool) (*client, err
 		return nil, fmt.Errorf("%d language servers run already, the most a session may have", maxServers)
 	}
 	c, err := dial(ctx, s.start, process.Command{
-		Path: w.program, Args: w.kind.command[1:], Dir: w.root, Env: append(slices.Clone(s.place.Environ), w.kind.env...),
+		Path: w.program, Args: w.kind.Command[1:], Dir: w.root, Env: append(slices.Clone(s.place.Environ), w.kind.Env...),
 	}, w.kind, s.place.Host.Note, s.shown)
 	if err != nil {
 		return nil, err
@@ -215,19 +216,19 @@ func (s *servers) wrote(path string) {
 		if !files.Within(at.root, path) && !files.Within(filepath.Dir(path), at.root) {
 			continue
 		}
-		if slices.ContainsFunc(c.kind.steers, func(name string) bool { return path == filepath.Join(filepath.Dir(path), filepath.Base(name)) }) {
+		if slices.ContainsFunc(c.kind.Steers, func(name string) bool { return path == filepath.Join(filepath.Dir(path), filepath.Base(name)) }) {
 			delete(s.running, at)
 			s.end(c)
 			continue
 		}
-		if _, ok := c.kind.language(path); !ok || !files.Within(at.root, path) || s.closed {
+		if _, ok := c.kind.Language(path); !ok || !files.Within(at.root, path) || s.closed {
 			continue
 		}
 		s.beside.Go(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), telling)
 			defer cancel()
 			if err := c.changed(ctx, path); err != nil && !c.ended() {
-				s.place.Host.Note(fmt.Sprintf("%s was not told of the change of %s: %v", c.kind.name, s.shown(path), err))
+				s.place.Host.Note(fmt.Sprintf("%s was not told of the change of %s: %v", c.kind.Name, s.shown(path), err))
 			}
 		})
 	}
@@ -273,7 +274,7 @@ func (s *servers) action(a args, path string) (func(ctx context.Context, c *clie
 	case actionRename:
 		return nil, errors.Join(needs("symbol", a.Symbol), needs("new_name", a.Name))
 	case actionRestart:
-		return func(_ context.Context, c *client) (string, error) { return c.kind.name + " runs anew.", nil }, nil
+		return func(_ context.Context, c *client) (string, error) { return c.kind.Name + " runs anew.", nil }, nil
 	}
 	return nil, fmt.Errorf("there is no action %q", a.Action)
 }
@@ -286,9 +287,9 @@ func (s *servers) problems(ctx context.Context, c *client, path string) (string,
 	text := c.problems(path, found)
 	switch {
 	case !done:
-		return strings.TrimSpace(text + fmt.Sprintf("\n[%s has not finished in %v; ask again later.]", c.kind.name, checking)), nil
+		return strings.TrimSpace(text + fmt.Sprintf("\n[%s has not finished in %v; ask again later.]", c.kind.Name, checking)), nil
 	case text == "":
-		return fmt.Sprintf("%s finds no problems in %s.", c.kind.name, s.shown(path)), nil
+		return fmt.Sprintf("%s finds no problems in %s.", c.kind.Name, s.shown(path)), nil
 	}
 	return text, nil
 }
@@ -445,7 +446,7 @@ func (s *servers) places(ctx context.Context, c *client, method string, a args, 
 		}
 		out = append(out, s.placed(texts, at, l.Range.Start))
 	}
-	return listed(out, fmt.Sprintf("%s finds no such place for %s.", c.kind.name, a.Symbol)), nil
+	return listed(out, fmt.Sprintf("%s finds no such place for %s.", c.kind.Name, a.Symbol)), nil
 }
 
 // placed is a place with its line, which is shown of files in the workspace

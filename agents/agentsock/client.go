@@ -277,6 +277,11 @@ func (c *Client) Prompts(ctx context.Context, id agentsapi.SessionID) ([]agentsa
 	return ask(ctx, c, prompts, id)
 }
 
+// ServerTools implements agentsapi.Service.
+func (c *Client) ServerTools(ctx context.Context, req string) ([]agentsapi.ServerTool, error) {
+	return ask(ctx, c, serverTools, req)
+}
+
 // ReadCommand implements agentsapi.Service.
 func (c *Client) ReadCommand(ctx context.Context, req agentsapi.ReadCommand) (agentsapi.Command, error) {
 	return ask(ctx, c, readCommand, req)

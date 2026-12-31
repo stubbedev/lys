@@ -712,11 +712,14 @@
       "time"
     ],
     "testImports": [
+      "agents/toolname",
+      "desktop/config/configtest",
       "lib/sockdir",
       "lib/testhome"
     ],
     "testExternal": [
       "os",
+      "slices",
       "testing"
     ]
   },
@@ -724,6 +727,7 @@
     "imports": [
       "agents/agentsapi",
       "agents/internal/client/locale",
+      "agents/toolname",
       "desktop/i18n",
       "desktop/resources/symbolic",
       "lib/gitignore",
@@ -759,8 +763,8 @@
       "agents/agentsapi",
       "agents/internal/locale",
       "agents/internal/process",
-      "agents/internal/programs",
       "agents/internal/steer",
+      "agents/programs",
       "agents/tool",
       "desktop/config",
       "desktop/i18n"
@@ -997,26 +1001,6 @@
       "testing"
     ]
   },
-  "agents/internal/programs": {
-    "external": [
-      "bytes",
-      "encoding/json",
-      "errors",
-      "fmt",
-      "io",
-      "io/fs",
-      "os",
-      "path/filepath",
-      "regexp",
-      "strings"
-    ],
-    "testImports": [
-      "lib/testhome"
-    ],
-    "testExternal": [
-      "testing"
-    ]
-  },
   "agents/internal/secret": {
     "external": [
       "cmp",
@@ -1201,6 +1185,7 @@
   "agents/library": {
     "imports": [
       "agents/agentsapi",
+      "agents/toolname",
       "lib/frontmatter",
       "lib/xdg"
     ],
@@ -1410,6 +1395,31 @@
       "testing"
     ]
   },
+  "agents/programs": {
+    "imports": [
+      "desktop/config"
+    ],
+    "external": [
+      "bytes",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "io/fs",
+      "maps",
+      "os",
+      "path/filepath",
+      "regexp",
+      "slices",
+      "strings"
+    ],
+    "testImports": [
+      "lib/testhome"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "agents/prompt": {
     "imports": [
       "lib/gitignore"
@@ -1565,6 +1575,7 @@
       "agents/agentsapi",
       "agents/internal/locale",
       "agents/tool",
+      "agents/toolname",
       "desktop/i18n"
     ],
     "external": [
@@ -1589,6 +1600,7 @@
       "agents/checkpoint",
       "agents/internal/locale",
       "agents/tool",
+      "agents/toolname",
       "ctl/op",
       "desktop/i18n",
       "lib/atomicfile",
@@ -1633,10 +1645,11 @@
       "agents/agentsapi",
       "agents/internal/locale",
       "agents/internal/process",
-      "agents/internal/programs",
       "agents/internal/steer",
+      "agents/programs",
       "agents/tool",
       "agents/tool/files",
+      "agents/toolname",
       "desktop/config",
       "desktop/i18n",
       "lib/jsonrpc",
@@ -1680,12 +1693,13 @@
       "agents/agentsapi",
       "agents/internal/locale",
       "agents/internal/process",
-      "agents/internal/programs",
       "agents/internal/secret",
       "agents/internal/signin",
       "agents/internal/steer",
       "agents/model",
+      "agents/programs",
       "agents/tool",
+      "agents/toolname",
       "ctl/op",
       "desktop/config",
       "desktop/i18n",
@@ -1745,6 +1759,7 @@
       "agents/internal/secret",
       "agents/store",
       "agents/tool",
+      "agents/toolname",
       "ctl/op",
       "desktop/i18n",
       "lib/gitignore",
@@ -1779,6 +1794,7 @@
       "agents/agentsapi",
       "agents/internal/locale",
       "agents/tool",
+      "agents/toolname",
       "ctl/op",
       "desktop/i18n",
       "mcp"
@@ -1806,6 +1822,7 @@
       "agents/library",
       "agents/tool",
       "agents/tool/files",
+      "agents/toolname",
       "ctl/op",
       "desktop/config",
       "desktop/i18n",
@@ -1859,6 +1876,7 @@
       "agents/library",
       "agents/tool",
       "agents/tool/files",
+      "agents/toolname",
       "ctl/op",
       "desktop/i18n",
       "lib/xdg",
@@ -1887,6 +1905,7 @@
       "agents/internal/locale",
       "agents/library",
       "agents/tool",
+      "agents/toolname",
       "ctl/op",
       "desktop/i18n",
       "mcp"
@@ -1930,6 +1949,7 @@
       "agents/internal/locale",
       "agents/tool",
       "agents/tool/files",
+      "agents/toolname",
       "ctl/op",
       "desktop/config",
       "desktop/i18n",
@@ -1980,6 +2000,7 @@
       "testing/synctest"
     ]
   },
+  "agents/toolname": {},
   "agents/trust": {
     "imports": [
       "agents/agentsapi",
@@ -22388,8 +22409,11 @@
       "accounts/provider",
       "agents/agentsapi",
       "agents/agentsock",
+      "agents/library",
       "agents/model",
       "agents/model/catalogue",
+      "agents/programs",
+      "agents/toolname",
       "calendar/calendarapi",
       "contacts/contactsapi",
       "desktop/boundcommand",
@@ -22448,6 +22472,7 @@
       "desktop/tzdb",
       "desktop/useraccount",
       "lib/atomicfile",
+      "lib/authchallenge",
       "lib/backoff",
       "lib/compositor",
       "lib/dbusx",

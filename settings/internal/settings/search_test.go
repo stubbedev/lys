@@ -256,12 +256,9 @@ func TestEveryLauncherSearchKeyHasALabelledRow(t *testing.T) {
 }
 
 var unlistedShellKeys = map[string]string{
-	"launcher.search.aliases":       "set from a launcher row's actions panel, where the row is chosen rather than named",
-	"launcher.search.favourites":    "set and ordered from a launcher row's actions panel, where the row is chosen rather than named",
-	config.AgentHooksPath:           "a hook is a program written for it, named in the config file",
-	config.AgentMCPServersPath:      "the MCP servers of the agents are named in the config file",
-	config.AgentLanguageServersPath: "language servers beside the known ones are named in the config file",
-	"launcher.search.ai.backends":   "external chat backends are edited in the config file",
+	"launcher.search.aliases":     "set from a launcher row's actions panel, where the row is chosen rather than named",
+	"launcher.search.favourites":  "set and ordered from a launcher row's actions panel, where the row is chosen rather than named",
+	"launcher.search.ai.backends": "external chat backends are edited in the config file",
 }
 
 func shellRowPaths() map[string]bool {

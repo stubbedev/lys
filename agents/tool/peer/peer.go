@@ -11,13 +11,14 @@ import (
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/toolname"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/mcp"
 )
 
 const (
-	name = "peers"
+	name = toolname.Peers
 	// maxText is how many bytes one message may have.
 	maxText = 16 << 10
 )

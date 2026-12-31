@@ -300,7 +300,7 @@ func fieldRows(k *kit, box *widget.Box, fields []cardField, grid formGrid, field
 	rows := make([]*reflow, 0, len(fields))
 	for _, f := range fields {
 		ctl := f.build(k, field)
-		row := grid.row(grid.label(locale.T().Get(f.label)), ctl.widget(), f.fill)
+		row := grid.field(f, ctl)
 		row.AddClass(cardFormClasses.row)
 		box.Append(row, false)
 		controls = append(controls, ctl)

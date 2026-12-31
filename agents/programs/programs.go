@@ -1,5 +1,6 @@
-// Package programs reads the files in which the user, or a project, names
-// programs that the agents start.
+// Package programs is what the user, or a project, may name for the agents to
+// start: hooks, MCP servers and language servers. Settings asks it before it
+// writes one.
 package programs
 
 import (
@@ -15,10 +16,22 @@ import (
 	"strings"
 )
 
-// maxFile is how large such a file may be.
-const maxFile = 1 << 20
+const (
+	// maxFile is how large a file that names them may be.
+	maxFile = 1 << 20
+	// Most is how many of a kind a project, or the user, may name.
+	Most = 64
+)
 
-// Read is what the file at path holds, nil when there is none.
+// Few refuses more of a kind, what in the plural, than there may be.
+func Few(what string, named int) error {
+	if named > Most {
+		return fmt.Errorf("it names %d %s, more than %d", named, what, Most)
+	}
+	return nil
+}
+
+// Read is what such a file at path holds, nil when there is none.
 func Read(path string) ([]byte, error) {
 	file, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {

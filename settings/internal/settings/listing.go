@@ -37,6 +37,7 @@ type lister func() []choice
 type host struct {
 	root     string
 	env      xdg.Env
+	environ  func() []string
 	locales  glibclocale.Source
 	files    hostFiles
 	lookPath func(program string) (string, error)
@@ -44,7 +45,7 @@ type host struct {
 }
 
 func osHost() host {
-	return host{root: "/", env: xdg.OS, locales: glibclocale.System(xdg.OS), files: osFiles{}, lookPath: exec.LookPath, uid: intconv.Must[uint32](os.Getuid())}
+	return host{root: "/", env: xdg.OS, environ: os.Environ, locales: glibclocale.System(xdg.OS), files: osFiles{}, lookPath: exec.LookPath, uid: intconv.Must[uint32](os.Getuid())}
 }
 
 // entryLocales are the locales desktop entries' names are read for,

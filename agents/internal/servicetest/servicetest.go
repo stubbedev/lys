@@ -537,6 +537,10 @@ func (*Service) Prompts(context.Context, agentsapi.SessionID) ([]agentsapi.Comma
 	return nil, nil
 }
 
+func (*Service) ServerTools(context.Context, string) ([]agentsapi.ServerTool, error) {
+	return nil, nil
+}
+
 func (s *Service) RunCommand(_ context.Context, req agentsapi.RunCommand) (agentsapi.Accepted, error) {
 	s.Mu.Lock()
 	defer s.Mu.Unlock()

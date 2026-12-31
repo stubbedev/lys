@@ -31,6 +31,30 @@ func manualAgents(t *testing.T, k *kit) {
 	k.host.env = atHome
 }
 
+// manualExtensions has servers and a hook, whose secrets are in variables.
+func manualExtensions(t *testing.T, k *kit) {
+	manualAgents(t, k)
+	k.host.environ = func() []string { return []string{"TICKETS_TOKEN=", "WIKI_TOKEN="} }
+	for path, v := range map[string]any{
+		config.AgentMCPServersPath: map[string]any{
+			"tickets": map[string]any{
+				"command": []any{"tickets-mcp", "--read-only"}, "env": map[string]any{"TOKEN": "${TICKETS_TOKEN}"}, "without-tools": []any{"close_ticket"},
+			},
+			"wiki": map[string]any{"url": "https://wiki.example/mcp"},
+		},
+		config.AgentHooksPath: []any{map[string]any{"event": string(config.AgentHookPostToolUse), "matcher": "edit|write", "command": []any{"gofmt", "-w", "."}}},
+	} {
+		if err := k.store.set(path, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func openExtensions(win *window) {
+	partsIn[*cardList](win.page)[0].cards[0].disclose.setOpen(true)
+	win.openSetting(config.AgentMCPServersPath)
+}
+
 // manualAccounts has two accounts of which all is well.
 func manualAccounts(_ *testing.T, k *kit) {
 	home := accountsapi.Account{
@@ -95,15 +119,17 @@ func TestTheManualShowsTheWindow(t *testing.T) {
 	for _, page := range []struct {
 		name, id string
 		set      func(*testing.T, *kit)
+		use      func(*window)
 	}{
-		{"settings-agents", agentsPageID, manualAgents},
-		{"settings-accounts", onlineAccountsID, manualAccounts},
-		{"settings-users", usersID, manualUsers},
-		{"settings-mcp", mcpPageID, manualMCP},
-		{"settings-battery", powerPageID, manualBattery},
-		{"settings-bitwarden", "bitwarden", manualVault},
+		{"settings-agents-extensions", agentsPageID, manualExtensions, openExtensions},
+		{"settings-agents", agentsPageID, manualAgents, nil},
+		{"settings-accounts", onlineAccountsID, manualAccounts, nil},
+		{"settings-users", usersID, manualUsers, nil},
+		{"settings-mcp", mcpPageID, manualMCP, nil},
+		{"settings-battery", powerPageID, manualBattery, nil},
+		{"settings-bitwarden", "bitwarden", manualVault, nil},
 	} {
-		t.Run(page.id, func(t *testing.T) {
+		t.Run(page.name, func(t *testing.T) {
 			windowtest.ForTheManual(t, func(t *testing.T, name func(string) string, style func(*config.StylingConfig)) {
 				k := testKit(t, "")
 				k.face = treetest.ShippedFaces(t)(false, false)
@@ -119,6 +145,10 @@ func TestTheManualShowsTheWindow(t *testing.T) {
 				d, win := frameWindowOf(t, k, treetest.DrawRaster, size, page.id)
 				win.openPage(page.id)
 				settle(t, d)
+				if page.use != nil {
+					page.use(win)
+					settle(t, d)
+				}
 				windowtest.Goldens(nil).Keep(t, windowtest.Shown(t, d.Frames, render.Rect{W: windowWidth, H: windowHeight}), name(page.name))
 			})
 		})

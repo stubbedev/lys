@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/agents/internal/secret"
 	"github.com/stubbedev/lys/agents/store"
 	"github.com/stubbedev/lys/agents/tool"
+	"github.com/stubbedev/lys/agents/toolname"
 	"github.com/stubbedev/lys/ctl/op"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/textsearch"
@@ -87,7 +88,7 @@ func Kit(held Store, now func() time.Time, newID func() string) tool.Kit {
 
 func (m memory) tool() tool.Tool {
 	return tool.Define(tool.Spec{
-		Name: "memory", Description: "Notes that later sessions see: what the user prefers, how they corrected you, and what of a project is not found in its files. " +
+		Name: toolname.Memory, Description: "Notes that later sessions see: what the user prefers, how they corrected you, and what of a project is not found in its files. " +
 			"Save such a thing when you learn it, never a secret, nor what the code or its history says. A note may be old: check what it says before you rely on it.",
 		Public: mcp.Public{Arguments: []string{"action"}},
 	}, m.plan)
