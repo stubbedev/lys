@@ -19,8 +19,10 @@ import (
 )
 
 // drawsPictures has the terminal say that it is one that draws them.
-func (c *client) drawsPictures() {
-	c.send(tea.EnvMsg{"TERM=xterm-kitty"}, tea.ColorProfileMsg{Profile: colorprofile.TrueColor}, uv.KittyGraphicsEvent{Options: kitty.Options{ID: common.KittyQueryID}, Payload: []byte("OK")}, uv.CellSizeEvent{Width: 10, Height: 20})
+func (c *client) drawsPictures() { c.drawsPicturesAs("xterm-kitty") }
+
+func (c *client) drawsPicturesAs(term string) {
+	c.send(tea.EnvMsg{"TERM=" + term}, tea.ColorProfileMsg{Profile: colorprofile.TrueColor}, uv.KittyGraphicsEvent{Options: kitty.Options{ID: common.KittyQueryID}, Payload: []byte("OK")}, uv.CellSizeEvent{Width: 10, Height: 20})
 }
 
 // drawn is where the pictures on the screen begin, from the top down.
@@ -92,6 +94,26 @@ func TestAPictureInTheConversationTogglesTheLightbox(t *testing.T) {
 					return
 				}
 				c.toggles(drawn[0])
+			})
+		})
+	}
+}
+
+func TestTheTerminalsThatDrawPictures(t *testing.T) {
+	for term, drawn := range map[string]int{"xterm-kitty": 1, "xterm-ghostty": 1, "xterm-256color": 0} {
+		t.Run(term, func(t *testing.T) {
+			run(t, func(s *servicetest.Service) {
+				projects(s)
+				s.Happens(talked, servicetest.Prompted(1, agentsapi.Text{Text: "Look."}, picture("a.png")))
+			}, at(100, 40).open(talked), func(c *client) {
+				c.drawsPicturesAs(term)
+				got := c.drawn()
+				if len(got) != drawn {
+					t.Fatalf("%d pictures are drawn in\n%s", len(got), c.text())
+				}
+				if drawn > 0 {
+					c.toggles(got[0])
+				}
 			})
 		})
 	}
