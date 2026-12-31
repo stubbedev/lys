@@ -126,7 +126,7 @@ func TestAnOverrideIsSavedAndDropped(t *testing.T) {
 
 func TestASecretIsMaskedWhereverItIsShown(t *testing.T) {
 	const key, secret = "modules.weather.visual-crossing-key", "hunter2"
-	for value, shown := range map[string]string{secret: maskedSecret, "$WEATHER_KEY": "$WEATHER_KEY"} {
+	for value, shown := range map[string]string{secret: MaskedSecret, "$WEATHER_KEY": "$WEATHER_KEY"} {
 		svc := Load(t.TempDir(), DiscardDiagnostics)
 		if err := svc.SetByPath(key, value); err != nil {
 			t.Fatal(err)
@@ -158,14 +158,14 @@ func TestAMaskNeverTakesThePlaceOfItsSecret(t *testing.T) {
 	if err := svc.SetByPath(key, secret); err != nil {
 		t.Fatal(err)
 	}
-	for path, value := range map[string]any{key: maskedSecret, "modules.weather": map[string]any{"visual-crossing-key": maskedSecret, "format": "{temp}"}} {
+	for path, value := range map[string]any{key: MaskedSecret, "modules.weather": map[string]any{"visual-crossing-key": MaskedSecret, "format": "{temp}"}} {
 		err := svc.SetByPath(path, value)
 		held, getErr := svc.GetByPath(key)
 		if !errors.Is(err, errMaskedSecret) || getErr != nil || held != secret {
 			t.Errorf("%s set to %v: got %v and left %v, %v", path, value, err, held, getErr)
 		}
 	}
-	if err := svc.SetByPath("modules.weather.format", maskedSecret); err != nil {
+	if err := svc.SetByPath("modules.weather.format", MaskedSecret); err != nil {
 		t.Errorf("a setting that is no secret: %v", err)
 	}
 }

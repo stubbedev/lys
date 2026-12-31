@@ -38,6 +38,7 @@ var everyWhat = []What{
 	AskClosed{Ask: "a"},
 	JobChanged{Job: Job{ID: "job-1", Command: "sleep"}},
 	WorkspaceChanged{Workspace: Workspace{ID: "w", Root: "/lys", Trusted: true}},
+	ProvidersChanged{},
 }
 
 func TestEveryEventComesBackAsItWasSent(t *testing.T) {

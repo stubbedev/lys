@@ -636,6 +636,7 @@ type Service interface {
 	Servers
 	Rewinds
 	Inspections
+	Providers
 	Asks
 	Attention
 	Events

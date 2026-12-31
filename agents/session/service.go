@@ -101,7 +101,7 @@ type Deps struct {
 	Logf  func(format string, args ...any)
 }
 
-// Service implements agentsapi.Service.
+// Service implements agentsapi.Service but for agentsapi.Providers.
 type Service struct {
 	deps Deps
 	// ctx ends with the service, and turns are those that run.
@@ -127,7 +127,10 @@ type Service struct {
 	tidying sync.Mutex
 }
 
-var _ agentsapi.Service = (*Service)(nil)
+var _ agentsapi.Service = struct {
+	*Service
+	agentsapi.Providers
+}{}
 
 // Open begins the service over what is stored, and closes what a former one
 // left open.

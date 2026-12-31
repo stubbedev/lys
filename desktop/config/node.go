@@ -107,7 +107,8 @@ func (n node) replaceSecrets(v any, replace func(at node, secret any) any) any {
 	return replace(n, v)
 }
 
-const maskedSecret = "(hidden)"
+// MaskedSecret stands for a secret of the config where nobody asked for one.
+const MaskedSecret = "(hidden)"
 
 // masked is v, the value at n, to show where nobody asked for a secret: one
 // written into the config is hidden, and the name of an environment variable
@@ -119,11 +120,11 @@ func (n node) masked(v any) any {
 				return secret
 			}
 		}
-		return maskedSecret
+		return MaskedSecret
 	})
 }
 
-var errMaskedSecret = errors.New(maskedSecret + " stands for the secret that is set")
+var errMaskedSecret = errors.New(MaskedSecret + " stands for the secret that is set")
 
 // refuseMask keeps v, to be set at n, from putting the mask it was read with in
 // the place of a secret.
@@ -131,7 +132,7 @@ func (n node) refuseMask(v any) error {
 	var err error
 	n.replaceSecrets(v, func(at node, secret any) any {
 		switch {
-		case err != nil || secret != maskedSecret:
+		case err != nil || secret != MaskedSecret:
 		case at.path == n.path:
 			err = fmt.Errorf("%w; leave it out to keep that one", errMaskedSecret)
 		default:

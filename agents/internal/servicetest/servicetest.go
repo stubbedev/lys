@@ -70,6 +70,8 @@ type Service struct {
 	Typed   []agentsapi.AnswerSecret
 	// Inspected is what Inspections tells and was asked for.
 	Inspected Inspected
+	// Providing is what Providers tells and was asked for.
+	Providing Providing
 	// Cleared runs before what waited is given back, nil for nothing.
 	Cleared func()
 }

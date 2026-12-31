@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/agents/internal/announce"
 	"github.com/stubbedev/lys/agents/internal/locale"
 	"github.com/stubbedev/lys/agents/internal/process"
+	"github.com/stubbedev/lys/agents/internal/providers"
 	"github.com/stubbedev/lys/agents/internal/signin"
 	"github.com/stubbedev/lys/agents/internal/steer"
 	"github.com/stubbedev/lys/agents/library"
@@ -157,7 +158,10 @@ func Run(ctx context.Context, env xdg.Env, environ func() []string, logf Logf) (
 			logf("agents: notifications: %v", err)
 		}
 	})
-	agentsock.NewServer(service, logf).Serve(ctx, ln)
+	agentsock.NewServer(struct {
+		*session.Service
+		agentsapi.Providers
+	}{service, providers.Service{}}, logf).Serve(ctx, ln)
 	return nil
 }
 

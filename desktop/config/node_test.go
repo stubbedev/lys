@@ -42,7 +42,7 @@ func TestTheHeadersOfAnAIProviderAreMaskedWhereverTheyAreShown(t *testing.T) {
 		AIProvidersPath:         append(shown, "https://gateway.example/v1"),
 		provider:                append(shown, "https://gateway.example/v1"),
 		headers:                 shown,
-		bearer:                  {maskedSecret},
+		bearer:                  {MaskedSecret},
 		headers + ".X-From-Env": {"${GATEWAY_KEY}"},
 	} {
 		setting, err := svc.Setting(path)
@@ -93,7 +93,7 @@ func TestADiagnosticShowsNoSecret(t *testing.T) {
 			t.Errorf("got %+v, want %s refused with %s", diags, tc.field, tc.wrong)
 			continue
 		}
-		if shown := diags[0].Plain(); strings.Contains(shown, "hunter2") || strings.Contains(shown, "271828") || !strings.Contains(shown, maskedSecret) {
+		if shown := diags[0].Plain(); strings.Contains(shown, "hunter2") || strings.Contains(shown, "271828") || !strings.Contains(shown, MaskedSecret) {
 			t.Errorf("%s: a secret is shown, or none is said to be there: %s", tc.field, shown)
 		}
 	}
@@ -164,7 +164,7 @@ func TestAMaskIsNoHeader(t *testing.T) {
 	if err := svc.SetByPath(AIProvidersPath, withHeader("hunter2")); err != nil {
 		t.Fatal(err)
 	}
-	err := svc.SetByPath(AIProvidersPath, withHeader(maskedSecret))
+	err := svc.SetByPath(AIProvidersPath, withHeader(MaskedSecret))
 	if !errors.Is(err, errMaskedSecret) || !strings.Contains(err.Error(), AIProvidersPath+".gw.headers.Authorization") {
 		t.Errorf("got %v, want the header that holds the mask", err)
 	}
@@ -172,7 +172,7 @@ func TestAMaskIsNoHeader(t *testing.T) {
 		t.Errorf("the refused change left %q", got)
 	}
 	providers := withHeader("hunter3")
-	providers[maskedSecret] = map[string]any{"type": "ollama"}
+	providers[MaskedSecret] = map[string]any{"type": "ollama"}
 	if err := svc.SetByPath(AIProvidersPath, providers); err != nil {
 		t.Errorf("a provider named as the mask is: %v", err)
 	}
@@ -183,15 +183,15 @@ func TestOnlyTheNameOfAVariableStaysReadable(t *testing.T) {
 	for value, want := range map[any]any{
 		"":                "",
 		"${KEY}":          "${KEY}",
-		"${KEY:-hunter2}": maskedSecret,
+		"${KEY:-hunter2}": MaskedSecret,
 		"$KEY":            "$KEY",
 		"$_key2":          "$_key2",
-		"$":               maskedSecret,
-		"$2b$10$abc":      maskedSecret,
-		"$KEY suffix":     maskedSecret,
-		"$KEY\n":          maskedSecret,
-		"Bearer $KEY":     maskedSecret,
-		int64(5):          maskedSecret,
+		"$":               MaskedSecret,
+		"$2b$10$abc":      MaskedSecret,
+		"$KEY suffix":     MaskedSecret,
+		"$KEY\n":          MaskedSecret,
+		"Bearer $KEY":     MaskedSecret,
+		int64(5):          MaskedSecret,
 		nil:               nil,
 	} {
 		if got := secret.masked(value); got != want {

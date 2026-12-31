@@ -181,6 +181,7 @@ func methods() map[string]server {
 		brings, deletedSessions, branches, lookAtCopy, bringOver, takeBack, dropCopy, attend,
 	}
 	all = append(all, inspections()...)
+	all = append(all, providerCalls()...)
 	byName := make(map[string]server, len(all))
 	for _, m := range all {
 		byName[m.method()] = m
