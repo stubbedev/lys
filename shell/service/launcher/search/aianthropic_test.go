@@ -82,7 +82,7 @@ func anthropicChat(t *testing.T, model string, tools *fakeAITools, replies ...st
 	defer srv.Close()
 	ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{
 		Name: "it", Type: config.ProviderAnthropic, BaseURL: srv.URL, DefaultModel: model, Models: []config.LauncherAIModel{{ID: model, ContextLimit: 200000}},
-	}}}, AIDeps{Secrets: &fakeAIKeyring{keys: map[string][]byte{"it": []byte("k")}}, Now: aiNow, Tools: tools})
+	}}}, AIDeps{Access: (&fakeAIKeyring{keys: map[string][]byte{"it": []byte("k")}}).source, Now: aiNow, Tools: tools})
 	chat := chatOf(ai.Ask("how loud is it?").(Push).Level)
 	turnShown(chat)
 	if len(requests) != len(replies) {
@@ -201,7 +201,7 @@ func TestAChatLearnsHowMuchClaudeTakes(t *testing.T) {
 			defer srv.Close()
 			ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{
 				Name: "it", Type: config.ProviderAnthropic, BaseURL: srv.URL, DefaultModel: "claude/test", Models: []config.LauncherAIModel{{ID: "claude/test", ContextLimit: c.configured}},
-			}}}, AIDeps{Secrets: &fakeAIKeyring{keys: map[string][]byte{"it": []byte("k")}}, Now: aiNow})
+			}}}, AIDeps{Access: (&fakeAIKeyring{keys: map[string][]byte{"it": []byte("k")}}).source, Now: aiNow})
 			chat := chatOf(ai.Ask("hello").(Push).Level)
 			chat.run(t.Context())
 			chat.ask(t.Context(), "again")

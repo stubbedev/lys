@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/stubbedev/lys/agents/model"
+	"github.com/stubbedev/lys/agents/model/access"
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/contacts/contactsapi"
 	"github.com/stubbedev/lys/contacts/personcard"
@@ -170,7 +172,7 @@ func startLauncher(ui shellUI, live func() ModuleContext, sh launcherShell) laun
 		extras.notes = newLauncherNotes(sh.session, application)
 		extras.contacts = contactsapi.NewApp(sh.session)
 		deps.People = func() *launcher.People { return launcherPeople(live(), extras.contacts) }
-		extras.aiSecrets = client.NewKeychain(sh.session)
+		extras.aiAccess = access.New(access.Effects{Keyring: client.NewKeychain(sh.session), Over: http.DefaultTransport, Now: ui.clock.Now, Env: xdg.Env(ctx.Getenv)}).Source
 		if ctx.Bitwarden != nil {
 			extras.bitwardenVault = launcherVault{host: ctx.Bitwarden, conn: sh.session}
 		}
@@ -350,7 +352,7 @@ func panelDeps(current func() *config.Config, live func() ModuleContext, extras 
 			d.Selection = primarySelection{invoke: ctx.App.Invoke, offer: dataControlPrimary(ctx.App)}.read
 		}
 		tools := newLauncherAITools(extras.aiRegistry, extras.aiRules, extras.home)
-		d.AI = search.AIDeps{Secrets: extras.aiSecrets, Chats: extras.aiChats, Tools: tools, Judge: tools}
+		d.AI = search.AIDeps{Access: extras.aiAccess, Chats: extras.aiChats, Tools: tools, Judge: tools}
 		if ctx.App != nil && ctx.MIME != nil {
 			put := func(content transfer.Content) (func(), error) { return putOnClipboard(ctx.App, ctx.Clipboard, content) }
 			d.Captures = search.CaptureDeps{
@@ -411,7 +413,7 @@ type panelExtras struct {
 	aiRegistry     func() *mcp.Registry
 	aiRules        func() mcp.Settings
 	aiChats        search.AIChatStore
-	aiSecrets      client.Keyring
+	aiAccess       func(config.LauncherAIProvider) model.CredentialSource
 }
 
 // close lets go of the connections, the notes and the index the panel kept.

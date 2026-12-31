@@ -42,8 +42,8 @@ type aiProvider interface {
 // modelProvider is a model as a chat asks it.
 type modelProvider struct{ client model.Client }
 
-func newModelProvider(cfg config.LauncherAIProvider, silence time.Duration, key func(context.Context) (string, error)) (modelProvider, error) {
-	client, err := model.New(cfg, cfg.DefaultModel, model.Options{Key: key, Silence: silence})
+func newModelProvider(cfg config.LauncherAIProvider, silence time.Duration, access model.CredentialSource) (modelProvider, error) {
+	client, err := model.New(cfg, cfg.DefaultModel, model.Options{Credential: access, Silence: silence})
 	return modelProvider{client: client}, err
 }
 

@@ -14,12 +14,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/agents/model"
+	"github.com/stubbedev/lys/agents/model/catalogue"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/mcp"
-	"github.com/stubbedev/lys/secrets/client"
 	"github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/conversation"
 )
@@ -43,11 +43,6 @@ var (
 	errAIPictureUnreadable   = errors.New("a picture of the chat cannot be read")
 	errAIBackendUnsupported  = errors.New("the chat backend cannot resume sessions")
 )
-
-// AIKeyAttributes are the Secret Service attributes an API key is stored under for provider.
-func AIKeyAttributes(provider string) map[string]string {
-	return map[string]string{"xdg:schema": config.AIProviderKeySchema, "provider": provider}
-}
 
 // AIChatToolCall is a tool call stored in an AI chat's transcript.
 type AIChatToolCall struct {
@@ -93,7 +88,8 @@ type AIChat struct {
 
 // AIDeps is what the AI sources read and act through.
 type AIDeps struct {
-	Secrets     client.Keyring
+	// Access is what the requests to a provider are authorized with.
+	Access      func(config.LauncherAIProvider) model.CredentialSource
 	Chats       AIChatStore
 	Tools       AITools
 	Selection   PrimarySelection
@@ -110,7 +106,7 @@ type AIDeps struct {
 	Judge           AIToolJudge
 	BackendFactory  func(cfg config.LauncherAIBackend, timeout time.Duration) (ChatBackend, error)
 	Now             func() time.Time
-	providerFactory func(cfg config.LauncherAIProvider, key func(context.Context) (string, error), timeout time.Duration) (aiProvider, error)
+	providerFactory func(cfg config.LauncherAIProvider, access model.CredentialSource, timeout time.Duration) (aiProvider, error)
 }
 
 type aiProviderEntry struct {
@@ -148,20 +144,6 @@ type AI struct {
 	seq         atomic.Uint64
 }
 
-func aiKeyLookup(secrets client.Keyring, provider string) func(context.Context) (string, error) {
-	return func(ctx context.Context) (string, error) {
-		if secrets == nil {
-			return "", fmt.Errorf("%w: no session bus to read it from the Secret Service", model.ErrKeyMissing)
-		}
-		value, err := client.Password(ctx, secrets, AIKeyAttributes(provider))
-		if err != nil {
-			return "", fmt.Errorf("%w: %w", model.ErrKeyMissing, err)
-		}
-		defer clear(value)
-		return strings.TrimSpace(string(value)), nil
-	}
-}
-
 // NewAI offers AI chats and answers from cfg and d.
 func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 	now := d.Now
@@ -174,8 +156,8 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 	}
 	factory := d.providerFactory
 	if factory == nil {
-		factory = func(c config.LauncherAIProvider, key func(context.Context) (string, error), t time.Duration) (aiProvider, error) {
-			return newModelProvider(c, t, key)
+		factory = func(c config.LauncherAIProvider, access model.CredentialSource, t time.Duration) (aiProvider, error) {
+			return newModelProvider(c, t, access)
 		}
 	}
 	backendFactory := d.BackendFactory
@@ -200,9 +182,10 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 		if hasSelected && selectedProvider == name && selectedModel != "" {
 			modelID = selectedModel
 		}
-		var key func(context.Context) (string, error)
-		if kind.NeedsKey() {
-			key = aiKeyLookup(d.Secrets, name)
+		if modelID == "" {
+			if usual := catalogue.Usual(pc); len(usual) > 0 {
+				modelID = usual[0].ID
+			}
 		}
 		pt := timeout
 		if pc.TimeoutSeconds > 0 {
@@ -212,7 +195,11 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 		known := model.Known(pc, modelID)
 		effective := pc
 		effective.Name, effective.Type, effective.DefaultModel = name, kind, modelID
-		p, err := factory(effective, key, pt)
+		var access model.CredentialSource
+		if d.Access != nil {
+			access = d.Access(effective)
+		}
+		p, err := factory(effective, access, pt)
 		if err != nil {
 			log.Printf("launcher: AI provider %q: %v", name, err)
 			continue

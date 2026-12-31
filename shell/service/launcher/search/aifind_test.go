@@ -85,7 +85,7 @@ func TestTheFirstRequestOfAChatIsSmall(t *testing.T) {
 			_, _ = io.WriteString(w, reply)
 		}))
 		ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "it", Type: kind, BaseURL: srv.URL, DefaultModel: "m"}}}, AIDeps{
-			Secrets: &fakeAIKeyring{keys: map[string][]byte{"it": []byte("k")}}, Now: aiNow, Tools: desktopTools(mcp.DefaultSettings()),
+			Access: (&fakeAIKeyring{keys: map[string][]byte{"it": []byte("k")}}).source, Now: aiNow, Tools: desktopTools(mcp.DefaultSettings()),
 		})
 		turnShown(chatOf(ai.Ask("hello").(Push).Level))
 		srv.Close()
@@ -250,7 +250,7 @@ func TestARequestOffersNoMoreToolsThanTheProviderTakes(t *testing.T) {
 	}))
 	defer srv.Close()
 	ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "it", Type: config.ProviderOpenAICompat, BaseURL: srv.URL, DefaultModel: "m"}}}, AIDeps{
-		Secrets: &fakeAIKeyring{keys: map[string][]byte{"it": []byte("k")}}, Now: aiNow, Tools: tools,
+		Access: (&fakeAIKeyring{keys: map[string][]byte{"it": []byte("k")}}).source, Now: aiNow, Tools: tools,
 	})
 	turnShown(chatOf(ai.Ask("everything").(Push).Level))
 	if want := []int{2, config.ProviderOpenAICompat.MaxTools()}; !slices.Equal(offered, want) {

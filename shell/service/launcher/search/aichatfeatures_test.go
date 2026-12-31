@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
@@ -636,7 +637,7 @@ func fakeProviders(t *testing.T, store AIChatStore, tools AITools, names []strin
 	for _, name := range names {
 		cfg.Providers = append(cfg.Providers, config.LauncherAIProvider{Name: name, Type: config.ProviderOllama, DefaultModel: "m"})
 	}
-	return testAI(t, cfg, nil, AIDeps{Chats: store, Tools: tools, providerFactory: func(c config.LauncherAIProvider, _ func(context.Context) (string, error), _ time.Duration) (aiProvider, error) {
+	return testAI(t, cfg, nil, AIDeps{Chats: store, Tools: tools, providerFactory: func(c config.LauncherAIProvider, _ model.CredentialSource, _ time.Duration) (aiProvider, error) {
 		return providers[c.Name], nil
 	}})
 }

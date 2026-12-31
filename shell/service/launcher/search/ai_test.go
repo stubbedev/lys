@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/agents/model"
 	"github.com/stubbedev/lys/agents/model/catalogue"
 	"github.com/stubbedev/lys/agents/model/modeltest"
 	"github.com/stubbedev/lys/desktop/config"
@@ -79,7 +80,7 @@ func testAI(t *testing.T, cfg config.LauncherAIConfig, provider aiProvider, d AI
 		d.Now = aiNow
 	}
 	if d.providerFactory == nil {
-		d.providerFactory = func(config.LauncherAIProvider, func(context.Context) (string, error), time.Duration) (aiProvider, error) {
+		d.providerFactory = func(config.LauncherAIProvider, model.CredentialSource, time.Duration) (aiProvider, error) {
 			return provider, nil
 		}
 	}
@@ -97,15 +98,23 @@ type fakeAIKeyring struct {
 	err     error
 }
 
-func (k *fakeAIKeyring) Lookup(_ context.Context, attrs map[string]string) ([]byte, bool, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	k.lookups++
-	if k.err != nil {
-		return nil, false, k.err
+// source is the key of p as a request asks for it.
+func (k *fakeAIKeyring) source(p config.LauncherAIProvider) model.CredentialSource {
+	if p.KeyUse() == config.KeyNone {
+		return nil
 	}
-	value, ok := k.keys[attrs["provider"]]
-	return slices.Clone(value), ok, nil
+	return func(context.Context, string) (model.Credential, error) {
+		k.mu.Lock()
+		defer k.mu.Unlock()
+		k.lookups++
+		if k.err != nil {
+			return model.Credential{}, k.err
+		}
+		if len(k.keys[p.Name]) == 0 {
+			return model.Credential{}, model.ErrKeyMissing
+		}
+		return model.Credential{Key: string(k.keys[p.Name])}, nil
+	}
 }
 
 func (k *fakeAIKeyring) count() int {
@@ -349,7 +358,7 @@ func TestAIProviderHTTPFakes(t *testing.T) {
 		}))
 		defer srv.Close()
 		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "claude", Type: config.ProviderAnthropic, BaseURL: srv.URL, DefaultModel: "claude-test", Models: []config.LauncherAIModel{{ID: "claude-test", ContextLimit: 200000}}}}, TimeoutSeconds: 5}
-		ai := NewAI(cfg, AIDeps{Secrets: keys, Chats: NewAIChatStore("", aiNow), Now: aiNow})
+		ai := NewAI(cfg, AIDeps{Access: keys.source, Chats: NewAIChatStore("", aiNow), Now: aiNow})
 		if ai == nil || keys.count() != 0 || requests != 0 {
 			t.Fatalf("creating AI read %d keys and sent %d requests", keys.count(), requests)
 		}
@@ -381,7 +390,7 @@ func TestAIProviderHTTPFakes(t *testing.T) {
 		}))
 		defer srv.Close()
 		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "gpt", Type: config.ProviderOpenAI, BaseURL: srv.URL + catalogue.V1, DefaultModel: "gpt-test"}}}
-		ai := NewAI(cfg, AIDeps{Secrets: keys, Chats: NewAIChatStore("", aiNow), Now: aiNow})
+		ai := NewAI(cfg, AIDeps{Access: keys.source, Chats: NewAIChatStore("", aiNow), Now: aiNow})
 		push := ai.Ask("hello").(Push)
 		updates := turnShown(chatOf(push.Level))
 		if len(updates) < 2 || !strings.Contains(updates[len(updates)-1], "Hello") {
@@ -426,13 +435,13 @@ func TestAIProviderHTTPFakes(t *testing.T) {
 		}))
 		defer srv.Close()
 		cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "claude", Type: config.ProviderAnthropic, BaseURL: srv.URL, DefaultModel: "m", Models: []config.LauncherAIModel{{ID: "m", ContextLimit: 200000}}}}}
-		ai := NewAI(cfg, AIDeps{Secrets: &fakeAIKeyring{}, Chats: NewAIChatStore("", aiNow), Now: aiNow})
+		ai := NewAI(cfg, AIDeps{Access: (&fakeAIKeyring{}).source, Chats: NewAIChatStore("", aiNow), Now: aiNow})
 		push := ai.Ask("hello").(Push)
 		updates := turnShown(chatOf(push.Level))
 		if requests != 0 || len(updates) == 0 || !strings.Contains(updates[len(updates)-1], shelllocale.T("launcher-ai-request-failed")) {
 			t.Errorf("missing key: %d requests, preview %q", requests, updates)
 		}
-		ai = NewAI(cfg, AIDeps{Secrets: &fakeAIKeyring{keys: map[string][]byte{"claude": []byte("k")}}, Chats: NewAIChatStore("", aiNow), Now: aiNow})
+		ai = NewAI(cfg, AIDeps{Access: (&fakeAIKeyring{keys: map[string][]byte{"claude": []byte("k")}}).source, Chats: NewAIChatStore("", aiNow), Now: aiNow})
 		push = ai.Ask("hello").(Push)
 		updates = turnShown(chatOf(push.Level))
 		if requests != 1 || len(updates) == 0 || !strings.Contains(updates[len(updates)-1], shelllocale.T("launcher-ai-request-failed")) {
@@ -585,7 +594,7 @@ func TestAIAndItsCommandsAreOnlySourcesWhenAProviderIsConfigured(t *testing.T) {
 	provider := &fakeAIProvider{}
 	deps := Deps{Getenv: noEnv, Now: aiNow, AI: AIDeps{
 		Now: aiNow,
-		providerFactory: func(config.LauncherAIProvider, func(context.Context) (string, error), time.Duration) (aiProvider, error) {
+		providerFactory: func(config.LauncherAIProvider, model.CredentialSource, time.Duration) (aiProvider, error) {
 			return provider, nil
 		},
 	}}
@@ -846,7 +855,7 @@ func TestAINewChatIsSuggestedBeforeTyping(t *testing.T) {
 	cfg.AI.Providers = []config.LauncherAIProvider{{Name: "fake", Type: config.ProviderOllama, DefaultModel: "model-1"}}
 	deps := Deps{Getenv: noEnv, Now: aiNow, AI: AIDeps{
 		Now: aiNow,
-		providerFactory: func(config.LauncherAIProvider, func(context.Context) (string, error), time.Duration) (aiProvider, error) {
+		providerFactory: func(config.LauncherAIProvider, model.CredentialSource, time.Duration) (aiProvider, error) {
 			return &fakeAIProvider{}, nil
 		},
 	}}

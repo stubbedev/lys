@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/stubbedev/lys/agents/model"
+	"github.com/stubbedev/lys/agents/model/access"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/logtest"
@@ -205,7 +206,7 @@ func TestEachProviderIsSentPicturesItsOwnWay(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := base64.StdEncoding.EncodeToString([]byte(pngHead + "one"))
-	key := func(context.Context) (string, error) { return "k", nil }
+	key := access.Typed("k")
 	for _, c := range []struct {
 		kind config.LauncherProviderType
 		want string
