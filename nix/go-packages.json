@@ -497,6 +497,8 @@
       "time"
     ],
     "testImports": [
+      "agents/internal/servicetest",
+      "desktop/config",
       "lib/mediatype",
       "lib/sockdir",
       "lib/testhome"
@@ -669,6 +671,7 @@
       "agents/internal/announce",
       "agents/internal/locale",
       "agents/internal/process",
+      "agents/internal/providers",
       "agents/internal/signin",
       "agents/internal/steer",
       "agents/library",
@@ -1001,6 +1004,14 @@
       "testing"
     ]
   },
+  "agents/internal/providers": {
+    "imports": [
+      "agents/agentsapi"
+    ],
+    "external": [
+      "context"
+    ]
+  },
   "agents/internal/secret": {
     "external": [
       "cmp",
@@ -1089,6 +1100,19 @@
       "slices",
       "strings",
       "sync",
+      "testing"
+    ]
+  },
+  "agents/internal/standing": {
+    "imports": [
+      "agents/agentsapi"
+    ],
+    "external": [
+      "maps",
+      "sync",
+      "time"
+    ],
+    "testExternal": [
       "testing"
     ]
   },
@@ -1459,6 +1483,7 @@
       "agents/store",
       "agents/tool",
       "agents/tool/files",
+      "agents/tool/shell",
       "agents/worktree",
       "desktop/config",
       "desktop/i18n",
@@ -1488,7 +1513,6 @@
       "agents/model/modeltest",
       "agents/tool/mcpserver",
       "agents/tool/peer",
-      "agents/tool/shell",
       "agents/tool/subagent",
       "agents/trust",
       "ctl/op",
@@ -1525,8 +1549,10 @@
       "encoding/json",
       "errors",
       "fmt",
+      "maps",
       "path/filepath",
       "slices",
+      "strings",
       "time"
     ],
     "testImports": [
@@ -1536,10 +1562,8 @@
       "lib/testhome"
     ],
     "testExternal": [
-      "maps",
       "reflect",
       "strconv",
-      "strings",
       "testing"
     ]
   },
@@ -1554,11 +1578,13 @@
     ],
     "external": [
       "bytes",
+      "cmp",
       "context",
       "encoding/json",
       "errors",
       "fmt",
       "io",
+      "maps",
       "reflect",
       "slices",
       "strings"
@@ -1645,6 +1671,7 @@
       "agents/agentsapi",
       "agents/internal/locale",
       "agents/internal/process",
+      "agents/internal/standing",
       "agents/internal/steer",
       "agents/programs",
       "agents/tool",
@@ -1684,6 +1711,7 @@
     "testExternal": [
       "net",
       "reflect",
+      "sync/atomic",
       "testing",
       "testing/synctest"
     ]
@@ -1695,6 +1723,7 @@
       "agents/internal/process",
       "agents/internal/secret",
       "agents/internal/signin",
+      "agents/internal/standing",
       "agents/internal/steer",
       "agents/model",
       "agents/programs",
@@ -1749,6 +1778,7 @@
       "crypto/rand",
       "net",
       "net/http/httptest",
+      "reflect",
       "testing",
       "testing/synctest"
     ]
