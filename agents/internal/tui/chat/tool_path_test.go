@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/stubbedev/lys/agents/internal/tui/home"
 	"github.com/stubbedev/lys/agents/internal/tui/message"
 )
 
@@ -40,19 +41,31 @@ func TestToolHeaderShowsWorkspaceRelativePath(t *testing.T) {
 func TestToolHeaderWithoutWorkspaceStaysAbsolute(t *testing.T) {
 	t.Parallel()
 
-	sty := groupStyles()
-	file := filepath.Join(t.TempDir(), "internal", "main.go")
-	input, err := json.Marshal(map[string]string{"file_path": file})
-	require.NoError(t, err)
+	userHome := home.Dir()
+	require.NotEmpty(t, userHome)
+	for name, tc := range map[string]struct {
+		file      string
+		shortened bool
+	}{
+		"inside the home directory":  {filepath.Join(userHome, "work", "internal", "main.go"), true},
+		"outside the home directory": {filepath.Join(filepath.Dir(userHome), "outside-of-"+filepath.Base(userHome), "internal", "main.go"), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 
-	item := NewToolMessageItem(sty, "msg", message.ToolCall{
-		ID: "t1", Name: "view", Input: string(input), Finished: true,
-	}, &message.ToolResult{Content: "package main"}, false)
+			input, err := json.Marshal(map[string]string{"file_path": tc.file})
+			require.NoError(t, err)
 
-	// Wide enough that no CI runner's temp path is truncated: the point
-	// is what the header says, not how it clips.
-	header, _, _ := strings.Cut(ansi.Strip(item.RawRender(400)), "\n")
-	assert.Contains(t, header, file)
+			item := NewToolMessageItem(groupStyles(), "msg", message.ToolCall{
+				ID: "t1", Name: "view", Input: string(input), Finished: true,
+			}, &message.ToolResult{Content: "package main"}, false)
+
+			shown := home.Short(tc.file)
+			require.Equal(t, tc.shortened, shown != tc.file)
+			header, _, _ := strings.Cut(ansi.Strip(item.RawRender(len(tc.file)+80)), "\n")
+			assert.Contains(t, header, " "+shown+" ")
+		})
+	}
 }
 
 // TestToolCallSummaryUsesWorkspacePath pins that the collapsed group's
