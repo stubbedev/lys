@@ -235,3 +235,41 @@ func TestBarItemsShareOneHoverAndPressedTint(t *testing.T) {
 		t.Errorf("the tray item whose menu is open fills %#08x, want the open module buttons' %#08x", uint32(entryFills[2]), uint32(pressed))
 	}
 }
+
+// A theme change restyles the open bar in place: a tray icon tinted by
+// name shows the new palette at once, with no tick of the tray, and an
+// icon in its own colors keeps them.
+func TestARestyledBarTintsItsTrayIconsInTheNewPalette(t *testing.T) {
+	const red = render.Color(0xff123456)
+	for _, tc := range []struct {
+		name      string
+		overrides []config.TrayItemOverride
+		want      render.Color
+	}{
+		{"an override's color", []config.TrayItemOverride{{Name: "slack", Color: new(config.TokenStatusError.Color())}}, red},
+		{"no override", nil, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config.Defaults()
+			cfg.Systray.Overrides = tc.overrides
+			ctx := styledContext(t, cfg)
+			bar, e := tintBar(t, ctx)
+			widget.CollectDamage(bar)
+			ctx.Style.palette.Red = red
+			barview.Restyle(bar, cfg)
+			if got := e.icon.(*widget.Icon).Tint(); got != tc.want {
+				t.Errorf("the restyled icon is tinted %#08x, want %#08x", uint32(got), uint32(tc.want))
+			}
+			settleBar(bar, widget.Size{W: tintBarW, H: tintBarH})
+			rects, _ := widget.CollectDamage(bar)
+			if repaints := len(rects) > 0; repaints != (tc.want != 0) {
+				t.Errorf("the restyled bar repaints %v, want the tinted icon alone", rects)
+			}
+			for _, r := range rects {
+				if in := r.Intersect(e.button.Bounds()); in != r {
+					t.Errorf("the restyled bar repaints %v, outside the tray item's %v", r, e.button.Bounds())
+				}
+			}
+		})
+	}
+}

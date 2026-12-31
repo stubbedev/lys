@@ -12,9 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/service/network/secrets"
 	"github.com/stubbedev/lys/desktop/service/pulse"
 	"github.com/stubbedev/lys/desktop/shell/widgets"
-	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/waittest"
-	"github.com/stubbedev/lys/shell/service/sni"
 )
 
 // nestedRead is a read whose changes hide behind a pointer, a slice and
@@ -127,17 +125,4 @@ func TestAVolumeTheServiceRefusedGoesBackOnATick(t *testing.T) {
 		src.ticks <- struct{}{}
 		waitHeadless(t, v.ctx.loop, tc.name+" back at its level", func() bool { return tc.slider().Value() == tc.level })
 	}
-}
-
-// The theme's palette changes under the modules it keeps: the next tick
-// tints an override's icon in it, though the items are the same.
-func TestTheTrayTintsItsIconsInANewPalette(t *testing.T) {
-	cfg := config.Defaults()
-	cfg.Systray.Overrides = []config.TrayItemOverride{{Name: "app", Color: new(config.TokenStatusError.Color())}}
-	it := sni.Item{Bus: ":1.1", Path: "/a", ID: "app", IconName: "steam"}
-	m, _, _ := newTrayForTest(t, cfg, &it)
-	want := render.Color(0xff123456)
-	doOnLoopOf(m.ctx, func() { m.ctx.Style.palette.Red = want })
-	m.reads.tick()
-	waitHeadless(t, m.ctx.loop, "the new red", func() bool { return m.entries[it.Key()].tint == want })
 }

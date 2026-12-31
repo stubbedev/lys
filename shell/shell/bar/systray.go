@@ -356,8 +356,6 @@ type trayEntry struct {
 	// nil without one.
 	overlay trayGlyph
 	look    trayLook
-	// tint is the color icon was last given.
-	tint render.Color
 	// title is the item's title the button was last titled with.
 	title string
 	// leftAt is where the last left press on the button landed, in root
@@ -404,6 +402,16 @@ func (e *trayEntry) retireIcon() {
 	e.icon, e.overlay = nil, nil
 }
 
+// trayButtons is the row of the tray's buttons. A restyle of the bar in
+// place tints their icons in its palette.
+type trayButtons struct {
+	*widget.Box
+	retint func()
+}
+
+// RestyleFor has the icons follow the palette the bar was restyled in.
+func (b *trayButtons) RestyleFor(*config.Config) { b.retint() }
+
 // systrayModule is the tray: one button per SNI item, following the
 // store, with DBusMenu menus in a popover.
 type systrayModule struct {
@@ -413,7 +421,7 @@ type systrayModule struct {
 	host  app.Host
 
 	entries map[string]*trayEntry
-	root    *widget.Box
+	root    *trayButtons
 	// chrome is the module wrapper, hidden while the tray is empty; shown
 	// mirrors its visibility for
 	// a chrome that arrives later.
@@ -487,9 +495,9 @@ func newSystray(ctx ModuleContext) (Module, error) {
 		store:   ctx.SNI,
 		tray:    ctx.Tray,
 		entries: make(map[string]*trayEntry),
-		root:    widget.NewBox(widget.Row, barview.ModuleSpacing(ctx.Config), 0),
 		scale:   render.DeviceScale{Num: 1, Denom: 1},
 	}
+	m.root = &trayButtons{Box: widget.NewBox(widget.Row, barview.ModuleSpacing(ctx.Config), 0), retint: m.retint}
 	m.root.AddClass("systray")
 	if ctx.App != nil {
 		m.outputs = func() []*app.Output { return ctx.App.Session().Outputs() }
@@ -498,7 +506,6 @@ func newSystray(ctx ModuleContext) (Module, error) {
 	m.want()
 	ticks, stop := ctx.SNI.Subscribe()
 	m.reads = newOffLoopRead(ctx, "systray", m.read, m.apply)
-	m.reads.shown.moved = m.recolored
 	m.reads.first()
 	m.reads.on(ticks, stop)
 	ctx.Go(func() {
@@ -716,8 +723,13 @@ func (m *systrayModule) updateIcon(e *trayEntry, look trayLook) {
 		m.buildLook(e, look)
 	}
 	e.look = look
-	e.tint = m.overrideTint(e)
-	e.icon.SetTint(e.tint)
+	e.icon.SetTint(m.overrideTint(e))
+}
+
+func (m *systrayModule) retint() {
+	for _, e := range m.order {
+		e.icon.SetTint(m.overrideTint(e))
+	}
 }
 
 // overrideTint is the override's color for the entry's icon, 0 for none.
@@ -728,11 +740,6 @@ func (m *systrayModule) overrideTint(e *trayEntry) render.Color {
 	}
 	tint, _ := colors.Resolve(*o.Color, m.ctx.Style.palette)
 	return tint
-}
-
-// recolored reports an icon tinted before the theme's palette changed.
-func (m *systrayModule) recolored() bool {
-	return slices.ContainsFunc(m.order, func(e *trayEntry) bool { return e.tint != m.overrideTint(e) })
 }
 
 // buildLook fills the entry's slot: the icon centered, and the overlay
