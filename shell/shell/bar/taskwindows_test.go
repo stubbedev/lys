@@ -209,3 +209,57 @@ func TestShowWhenEmptyKeepsTheModuleIcon(t *testing.T) {
 		t.Fatalf("visible %v, entries %d", m.root.Visible(), len(entries))
 	}
 }
+
+// Neither the dock nor the minimized windows do a thing for a change of the
+// windows that they do not show, and each entry stays through one that they do.
+func TestAChangeOfTheWindowsCostsTheEntriesItChanges(t *testing.T) {
+	shown := &fakeWindow{title: "one", appID: "foot", outputs: []string{"DP-1"}, minimized: true}
+	other := &fakeWindow{title: "two", appID: "mpv", outputs: []string{"DP-1"}, minimized: true}
+	elsewhere := &fakeWindow{title: "three", appID: "mpv", outputs: []string{"HDMI-A-1"}}
+	all := []*fakeWindow{shown, other, elsewhere}
+	module, _ := minimizedModule(t, config.Defaults(), &fakeToplevels{list: all})
+	rig := newDockRig(t, config.DefaultsDock(), all...)
+	for _, c := range []struct {
+		name string
+		box  *arrangedBox
+		set  func()
+	}{
+		{"the minimized windows", module.root, module.hub.windows.src.(*fakeToplevels).changed},
+		{"the dock", rig.d.panel, rig.src.changed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			lay := func() {
+				widget.SizeWithin(c.box, widget.Size{W: 400, H: 60})
+				c.box.Arrange(render.Rect{X: 100, Y: 4, W: 400, H: 60})
+				widget.CollectDamage(c.box)
+			}
+			lay()
+			for name, change := range map[string]func(){
+				"the same windows":           func() {},
+				"a focus":                    func() { shown.activated = !shown.activated },
+				"a title on another output":  func() { elsewhere.title += "!" },
+				"a window on another output": func() { elsewhere.minimized = !elsewhere.minimized },
+			} {
+				entries, arranged := slices.Clone(c.box.Children()), widget.ArrangeCount(c.box)
+				change()
+				c.set()
+				if _, damaged := widget.CollectDamage(c.box); damaged || widget.ArrangeCount(c.box) != arranged {
+					t.Errorf("%s repaints %v and lays out %d widgets", name, damaged, widget.ArrangeCount(c.box)-arranged)
+				}
+				if !slices.Equal(c.box.Children(), entries) {
+					t.Errorf("%s made other entries", name)
+				}
+			}
+		})
+	}
+	first := rig.d.panel.Children()[0]
+	joined := &fakeWindow{title: "four", appID: "foot", outputs: []string{"DP-1"}}
+	rig.src.set(append(all, joined)...)
+	if got, want := len(joined.rects), 1; got != want || joined.rects[0].rect != rig.d.entries["foot"].Bounds() {
+		t.Errorf("a window that joins an app has the rectangles %+v, want its entry's", joined.rects)
+	}
+	rig.src.set(shown, &fakeWindow{title: "five", appID: "imv", outputs: []string{"DP-1"}})
+	if now := rig.d.panel.Children(); len(now) != 2 || now[0] != first {
+		t.Errorf("a window that goes took the entry of another with it: %d entries", len(now))
+	}
+}

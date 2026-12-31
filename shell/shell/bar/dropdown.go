@@ -383,7 +383,7 @@ func (r *dropdownRegistry) remount(ctx ModuleContext) {
 func (r *dropdownRegistry) reconfigure(ctx ModuleContext) {
 	look := lookOf(r.style)
 	r.mu.Lock()
-	stale := barsAffected(r.cfg, ctx.Config) || look != r.look
+	stale := look != r.look
 	r.cfg, r.font, r.look = ctx.Config, ctx.Font, look
 	ctx.Style, ctx.Dropdowns, ctx.gen = r.style, r, r.ctx.gen
 	r.ctx = ctx

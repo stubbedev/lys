@@ -754,7 +754,7 @@ func TestReloadReleasesAHoveredStack(t *testing.T) {
 	s.hover(s.card(id).Summary)
 	next := config.Defaults()
 	next.Notification = cfg
-	s.p.SetConfig(next)
+	s.p.SetConfig(next, config.ChangesOf(""))
 	s.clock.Advance(40 * time.Millisecond)
 	if got := len(s.svc.Popups()); got != 0 {
 		t.Fatalf("a popup hovered across a reload never timed out: popups = %d", got)
@@ -1046,7 +1046,7 @@ func TestCardContent(t *testing.T) {
 	cfg.PopupUrgencyBar = config.UrgencyBarThresholdNone
 	next := config.Defaults()
 	next.Notification = cfg
-	p.SetConfig(next)
+	p.SetConfig(next, config.ChangesOf(""))
 	if c := cardOf(t, p, full); c.Root.HasClass("shadow") != cfg.PopupShadow || c.Root.HasClass("urgency-bar") {
 		t.Errorf("after a reload: %v", c.Root.Classes())
 	}
@@ -1240,7 +1240,7 @@ func TestSetConfigRebuildsTheStacksWithTheNewLimits(t *testing.T) {
 	cfg.PopupMaxVisible = 1
 	next := config.Defaults()
 	next.Notification = cfg
-	p.SetConfig(next)
+	p.SetConfig(next, config.ChangesOf(""))
 	if got := p.Visible(); got != 1 {
 		t.Errorf("after a reload with popup-max-visible = 1: visible = %d", got)
 	}
@@ -1248,7 +1248,7 @@ func TestSetConfigRebuildsTheStacksWithTheNewLimits(t *testing.T) {
 	cfg.PopupStack = config.PopupStackOff
 	next = config.Defaults()
 	next.Notification = cfg
-	p.SetConfig(next)
+	p.SetConfig(next, config.ChangesOf(""))
 	if got := p.stackOrder(); len(got) != 3 {
 		t.Errorf("after a reload with popup-stack off: stacks %v, want one per card", got)
 	}

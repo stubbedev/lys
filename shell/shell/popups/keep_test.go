@@ -1,6 +1,13 @@
 package popups
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -92,7 +99,7 @@ func TestAReloadDropsTheKeptTree(t *testing.T) {
 	p.sync()
 	next := config.Defaults()
 	next.Animations.Enabled = false
-	p.SetConfig(next)
+	p.SetConfig(next, config.ChangesOf(""))
 	p.svc.Receive(notifications.Request{AppName: "app", Summary: "Two"})
 	p.sync()
 	if len(opened()) != 2 || opened()[1].Root == opened()[0].Root {
@@ -120,5 +127,84 @@ func TestADetachedOutputClosesTheOldSurfaceBeforeTheTreeMovesOn(t *testing.T) {
 	}
 	if len(opened()) != 1 {
 		t.Errorf("opened %d", len(opened()))
+	}
+}
+
+// A reload that changes nothing the popups are built from leaves them on the
+// screen as they are, with the new config for what they do from then on.
+func TestAReloadOfWhatThePopupsDoNotShowLeavesThem(t *testing.T) {
+	p, opened, _ := mappedPopups(t)
+	id := p.svc.Receive(notifications.Request{AppName: "app", Summary: "One"})
+	p.sync()
+	shown := cardOf(t, p, id)
+	for path, rebuilt := range map[string]bool{
+		"modules.clock.format": false, "dock.edge": false, "modules.recorder.microphone": false,
+		"modules.notifications.popup-gap": true,
+	} {
+		next := config.Defaults()
+		p.SetConfig(next, config.ChangesOf(path))
+		now := cardOf(t, p, id)
+		if (now != shown) != rebuilt || p.cfg != next {
+			t.Errorf("a change of %s made the card again: %v, want %v, and it is of the new config: %v", path, now != shown, rebuilt, p.cfg == next)
+		}
+		shown = now
+	}
+	if got := len(opened()); got != 2 {
+		t.Errorf("%d surfaces opened, want one more for what they show", got)
+	}
+}
+
+// The sections of the config that the popups and their cards read are what
+// they are rebuilt for, and nothing they are rebuilt for is no section.
+func TestThePopupsAreRebuiltForEverySectionTheyRead(t *testing.T) {
+	sections := map[string]string{}
+	var collect func(of reflect.Type, above string)
+	collect = func(of reflect.Type, above string) {
+		for field := range of.Fields() {
+			key, options, _ := strings.Cut(field.Tag.Get("cfg"), ",")
+			if key == "modules" || options == "inline" {
+				collect(field.Type, strings.TrimPrefix(above+"."+key, "."))
+				continue
+			}
+			sections[field.Name] = strings.Trim(above+"."+key, ".")
+		}
+	}
+	collect(reflect.TypeFor[config.Config](), "")
+	var read []string
+	for _, dir := range []string{".", "../../../desktop/shell/notifyview"} {
+		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			if strings.HasSuffix(file, "_test.go") {
+				continue
+			}
+			parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.SkipObjectResolution)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ast.Inspect(parsed, func(n ast.Node) bool {
+				sel, ok := n.(*ast.SelectorExpr)
+				if !ok || sections[sel.Sel.Name] == "" {
+					return true
+				}
+				of := ""
+				switch x := sel.X.(type) {
+				case *ast.Ident:
+					of = x.Name
+				case *ast.SelectorExpr:
+					of = x.Sel.Name
+				}
+				if section := sections[sel.Sel.Name]; (of == "cfg" || of == "Config") && !slices.Contains(read, section) {
+					read = append(read, section)
+				}
+				return true
+			})
+		}
+	}
+	slices.Sort(read)
+	if want := slices.Sorted(slices.Values(settings)); !slices.Equal(read, want) {
+		t.Errorf("the popups read %v and are rebuilt for %v", read, want)
 	}
 }

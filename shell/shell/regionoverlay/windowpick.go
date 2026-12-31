@@ -183,9 +183,29 @@ func (o *WindowPick) click(p image.Point) {
 	}
 }
 
-func (o *WindowPick) redraw() {
+// point takes the pointer to the global point p, on a surface or off them
+// all, and repaints the window that it left and the one that it reached.
+func (o *WindowPick) point(p image.Point, on bool) {
+	was, lit := o.Hovered()
+	o.pointer, o.onSurface = p, on
+	now, lights := o.Hovered()
+	if was == now {
+		return
+	}
+	if lit {
+		o.repaint(was)
+	}
+	if lights {
+		o.repaint(now)
+	}
+}
+
+// repaint owes the surface of w's output what w's look covers.
+func (o *WindowPick) repaint(w sharepickeripc.Window) {
 	for _, a := range o.areas {
-		a.Invalidate()
+		if a.mon.Connector == w.Output {
+			a.InvalidateRect(a.local(rectOf(w).Inset(-accentReach)))
+		}
 	}
 }
 
@@ -244,16 +264,14 @@ func (a *windowArea) CursorName() string {
 // HoverMove implements widget.HoverMover: the window under the pointer
 // lights up.
 func (a *windowArea) HoverMove(p widget.Point) {
-	a.o.pointer, a.o.onSurface = a.global(p), true
-	a.o.redraw()
+	a.o.point(a.global(p), true)
 }
 
 // SetHovered implements widget.HoverSetter: leaving every surface
 // lights none.
 func (a *windowArea) SetHovered(on bool) {
 	if !on {
-		a.o.onSurface = false
-		a.o.redraw()
+		a.o.point(a.o.pointer, false)
 	}
 }
 

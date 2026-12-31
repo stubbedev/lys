@@ -119,7 +119,11 @@ func TestAReleaseEndsAPrebuildAndAReloadStartsAnother(t *testing.T) {
 	}
 	moved := clockOnly()
 	moved.Bar.Location = config.LocationBottom
-	q.run(func() { r.setConfig(moved) })
+	q.run(func() {
+		reloadBars(r, moved)
+		r.attachHost("DP-1", fakeHost{}, widget.Size{W: 1600, H: 1000})
+	})
+	q.run(r.barPresented)
 	q.drain()
 	if len(r.instances) != 2 {
 		t.Errorf("after a reload %d dropdowns built, want 2", len(r.instances))

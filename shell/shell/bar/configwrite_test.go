@@ -9,60 +9,6 @@ import (
 	"github.com/stubbedev/lys/shell/internal/apptest"
 )
 
-func TestBarsAffected(t *testing.T) {
-	base := config.Defaults()
-	same := config.Defaults()
-	if barsAffected(base, same) {
-		t.Error("identical configs rebuild the bars")
-	}
-	capture := config.Defaults()
-	capture.Recorder.Microphone = !base.Recorder.Microphone
-	capture.Recorder.MicrophoneDevice = "mic0"
-	capture.Recorder.WebcamX, capture.Recorder.WebcamY = 33, 66
-	capture.Recorder.WebcamEnabled = !base.Recorder.WebcamEnabled
-	if barsAffected(base, capture) {
-		t.Error("recorder capture settings rebuild the bars")
-	}
-	tone := config.Defaults()
-	tone.Launcher.Emoji.SkinTone = config.SkinToneDark
-	if barsAffected(base, tone) {
-		t.Error("the emoji skin tone picked in the launcher rebuilds the bars")
-	}
-	strength := config.Defaults()
-	strength.Nightlight.Temperature = 3200
-	if barsAffected(base, strength) {
-		t.Error("the night light strength the brightness dropdown writes rebuilds the bars")
-	}
-	sized := config.Defaults()
-	width := config.Px(480)
-	sized.Dropdowns.Audio.Width = &width
-	if barsAffected(base, sized) {
-		t.Error("a dropdown size, which a drag of the dropdown writes, rebuilds the bars")
-	}
-	gamma := config.Defaults()
-	gamma.Nightlight.Gamma = 80
-	if !barsAffected(base, gamma) {
-		t.Error("a night light gamma change does not rebuild the bars")
-	}
-	icon := config.Defaults()
-	icon.Recorder.IconIdle = "other"
-	if !barsAffected(base, icon) {
-		t.Error("a recorder icon change does not rebuild the bars")
-	}
-	loc := config.Defaults()
-	loc.Bar.Location = config.LocationBottom
-	if !barsAffected(base, loc) {
-		t.Error("a bar change does not rebuild the bars")
-	}
-	if !barsAffected(nil, base) {
-		t.Error("no previous config must rebuild")
-	}
-	// The scrubbed fields are scrubbed on copies, not the live configs.
-	if capture.Recorder.MicrophoneDevice != "mic0" {
-		t.Error("barsAffected mutated its argument")
-	}
-}
-
 func TestAConfigChangeWithoutAServiceSaysSo(t *testing.T) {
 	var got error
 	called := false

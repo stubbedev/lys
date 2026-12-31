@@ -34,7 +34,7 @@ func TestAReloadOfTheRecorderCaptureSettingsKeepsTheOpenDropdowns(t *testing.T) 
 
 	moved := config.Defaults()
 	moved.Bar.Location = config.LocationBottom
-	r.setConfig(moved)
+	reloadBars(r, moved)
 	if content.closed != 1 || !generation.retiredNow() {
 		t.Fatalf("a bar change released %d times, generation retired %v; want once, retired", content.closed, generation.retiredNow())
 	}
@@ -107,4 +107,12 @@ func TestARemountWithANewStyleBuildsTheDropdownsAgainAhead(t *testing.T) {
 	if allocs > 1 {
 		t.Errorf("a first open after a restyle allocates %v", allocs)
 	}
+}
+
+// reloadBars has r follow a reload that rebuilds the bars for cfg.
+func reloadBars(r *dropdownRegistry, cfg *config.Config) {
+	r.release()
+	ctx := r.ctx
+	ctx.Config = cfg
+	r.remount(ctx)
 }

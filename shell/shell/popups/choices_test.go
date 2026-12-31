@@ -105,7 +105,7 @@ func TestAReloadEndsAChoice(t *testing.T) {
 	s.button(id, 1).OnClick()
 	next := config.Defaults()
 	next.Notification = cfg
-	s.p.SetConfig(next)
+	s.p.SetConfig(next, config.ChangesOf(""))
 	host.closed()
 	s.clock.Advance(40 * time.Millisecond)
 	if got := len(s.svc.Popups()); got != 0 {

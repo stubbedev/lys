@@ -29,8 +29,6 @@ type calendarDay struct {
 	now  time.Time
 }
 
-func (d calendarDay) empty() bool { return len(d.events) == 0 && len(d.todos) == 0 }
-
 // same reports whether the rows of d are those of o, whatever is checked.
 func (d calendarDay) same(o calendarDay) bool {
 	y, m, day := d.now.Date()
@@ -43,41 +41,39 @@ func (d calendarDay) same(o calendarDay) bool {
 type calendarAgenda struct {
 	*widget.Box
 	*calendarRows
-	shown *calendarDay
+	nothing               *widget.Label
+	eventGroup, todoGroup *widget.Box
+	eventsListed          *listRows[agenda.Event, eventShown]
+	todosListed           *listRows[todoRowKey, todoShown]
 }
 
 func newCalendarAgenda(rows *calendarRows) *calendarAgenda {
-	a := &calendarAgenda{Box: widget.NewBox(widget.Column, 3*widget.Current().Spacing, 0), calendarRows: rows}
+	a := &calendarAgenda{
+		Box: widget.NewBox(widget.Column, 3*widget.Current().Spacing, 0), calendarRows: rows,
+		nothing:    rows.label(styling.Body, shelllocale.T("dropdown-calendar-nothing"), "cal-agenda-empty", css.DimLabel),
+		eventGroup: dropdownGroup(), todoGroup: dropdownGroup(),
+		eventsListed: rows.eventRows(), todosListed: rows.todoRows(),
+	}
 	a.AddClass("cal-agenda")
 	return a
 }
 
-// show lists the events of d and, apart from them, its todos. It leaves the rows
-// that are there alone where they are the same.
+// show lists the events of d and, apart from them, its todos.
 func (a *calendarAgenda) show(d calendarDay, lists agenda.Todos) {
-	if a.shown != nil && a.shown.same(d) {
-		return
-	}
-	a.shown = &d
-	a.Clear()
-	if d.empty() {
-		a.Append(a.label(styling.Body, shelllocale.T("dropdown-calendar-nothing"), "cal-agenda-empty", css.DimLabel), false)
-		return
-	}
 	clock := shellClock(a.ctx.Config)
-	events, todos := make([]widget.Widget, len(d.events)), make([]widget.Widget, len(d.todos))
-	for i, e := range d.events {
-		events[i] = a.eventRow(e, i == d.near, clock)
+	a.eventGroup.SetChildren(a.eventsListed.widgets(eventsShown(d.events, d.near))...)
+	a.todoGroup.SetChildren(a.todosListed.widgets(todosShown(d.todos, lists, func(t calendarapi.Task) todoTime { return dayTime(t, d.now, clock) }))...)
+	var groups []widget.Widget
+	if len(d.events) > 0 {
+		groups = append(groups, a.eventGroup)
 	}
-	for i, t := range d.todos {
-		todos[i] = a.todoRow(t, lists.Color(t.List), dayTime(t, d.now, clock))
+	if len(d.todos) > 0 {
+		groups = append(groups, a.todoGroup)
 	}
-	for _, rows := range [][]widget.Widget{events, todos} {
-		if len(rows) == 0 {
-			continue
-		}
-		a.Append(dropdownGroup(rows...), false)
+	if len(groups) == 0 {
+		groups = append(groups, a.nothing)
 	}
+	a.SetChildren(groups...)
 }
 
 // nearCall is the place in events of the one whose call is to be joined at now, -1
@@ -97,10 +93,4 @@ func dayTime(t calendarapi.Task, now time.Time, clock clockTimes) todoTime {
 		return todoTime{clockText(at.In(now.Location()), clock, shelllocale.ClockNames()), css.DimLabel}
 	}
 	return todoTime{}
-}
-
-// forget lets the todos that were checked off go.
-func (a *calendarAgenda) forget() {
-	a.calendarRows.forget()
-	a.shown = nil
 }

@@ -943,17 +943,25 @@ func (s *shellStart) mount() {
 	s.down.add(onWallpaper.followOutputs(sess, func(connector string) (config.WallpaperWidgetsConfig, bool) {
 		return dayWidgetsFor(current.Load(), connector)
 	}, func(*app.Output) {}))
-	// restyle re-derives the palette, styles, and font from cfg and
-	// rebuilds the bars from them (the Rust modules re-render from their
-	// property watches, and the CSS watcher recompiles the bundle).
-	restyle := func(cfg *config.Config) {
+	// rebuildBars re-derives the palette, styles, and font from cfg and
+	// rebuilds the bars from them.
+	rebuildBars := func(cfg *config.Config) {
 		if err := rt.derive(cfg); err != nil {
 			log.Printf("%v; keeping the previous font", err)
 		}
 		rt.mount(application, cfg)
 		bars.reload(func(connector string) (config.BarLayout, bool) { return barview.LayoutFor(cfg, connector) })
+	}
+	rebuildDocks := func(cfg *config.Config) {
 		docks.reload(func(connector string) (config.DockConfig, bool) { return dockFor(cfg, connector) })
+	}
+	rebuildDayWidgets := func(cfg *config.Config) {
 		onWallpaper.reload(func(connector string) (config.WallpaperWidgetsConfig, bool) { return dayWidgetsFor(cfg, connector) })
+	}
+	restyle := func(cfg *config.Config) {
+		rebuildBars(cfg)
+		rebuildDocks(cfg)
+		rebuildDayWidgets(cfg)
 	}
 	// A service that starts after the shell (or restarts) brings its
 	// modules back: its client starts if it could not before, and the
@@ -968,29 +976,39 @@ func (s *shellStart) mount() {
 	}
 	if svc != nil {
 		// A reload recompiles the stylesheet for the new snapshot,
-		// rebuilds the bars, and hands the OSD and popups their new
-		// sections. Snapshots published faster than the loop applies
-		// them apply once, as the latest.
-		reloads := newReloadQueue(cfg, application.Invoke, func(old, next *config.Config) {
+		// rebuilds the surfaces built from what changed, and hands the
+		// OSD and popups their new sections. Snapshots published faster
+		// than the loop applies them apply once, as the latest.
+		reloads := newReloadQueue(cfg, svc, application.Invoke, func(next *config.Config, changed config.Changes) {
 			current.Store(next)
 			select {
 			case s.napReloads <- struct{}{}:
 			default:
 			}
 			theme.SetConfig(next)
-			if barsAffected(old, next) {
-				restyle(next)
+			if barSettings().touchedBy(changed) {
+				rt.ctx.Dropdowns.release()
+				rebuildBars(next)
 			} else {
 				// The open bars stay; dropdowns opened from now on
 				// read the new snapshot, and a change of high contrast
 				// or transparency restyles the bars in place.
 				rt.ctx.Config = next
+				restyled := accessibilitySettings.touchedBy(changed)
+				if restyled {
+					rt.rederive(next)
+				}
 				rt.ctx.Dropdowns.setConfig(next)
 				rt.ctx.Nightlight.reconfigure(next.Nightlight)
-				if accessibilityChanged(old, next) {
-					rt.rederive(next)
+				if restyled {
 					bars.restyle(next)
 				}
+			}
+			if dockSettings.touchedBy(changed) {
+				rebuildDocks(next)
+			}
+			if dayWidgetsSettings.touchedBy(changed) {
+				rebuildDayWidgets(next)
 			}
 			osdSrv.SetConfig(next)
 			s.backlights.SetExternal(next.Brightness.EnableExternal)
@@ -1008,7 +1026,7 @@ func (s *shellStart) mount() {
 				s.wall.SetConfig(next)
 			}
 			if popupHost != nil {
-				popupHost.SetConfig(next)
+				popupHost.SetConfig(next, changed)
 			}
 			if baseCtx.Recorder != nil {
 				baseCtx.Recorder.ConfigureReplay(next.Recorder.Replay.Enable)
@@ -1020,7 +1038,7 @@ func (s *shellStart) mount() {
 		s.down.add(svc.Subscribe(cfg, func(next *config.Config) {
 			apptheme.ReportMissingIcons(next, config.StderrDiagnostics)
 			theme.Precompile(next)
-			reloads.push(next)
+			reloads.push()
 		}))
 		// A secrets reload re-resolves the weather API keys
 		// (spawn_secrets_reload_watcher).
@@ -1242,6 +1260,15 @@ func (r *barRuntime) mount(application *app.Application, cfg *config.Config) {
 	r.ctx.Dropdowns.buildAhead()
 }
 
+// on is the module context of a surface on output, a generation of its own:
+// what it runs ends with the surface, whatever else is rebuilt.
+func (r *barRuntime) on(output *app.Output) ModuleContext {
+	ctx := r.ctx
+	ctx.Connector = output.Name
+	ctx.gen = ctx.gen.next()
+	return ctx
+}
+
 // barHost opens the bars of the shell's mount generation; `lys-shell
 // panel show` and a reload open bars through it.
 type barHost struct {
@@ -1255,10 +1282,8 @@ type barHost struct {
 // generation, so closing or rebuilding it (panel hide, a reload) ends
 // its modules.
 func (h *barHost) context(output *app.Output) ModuleContext {
-	ctx := h.rt.ctx
-	ctx.Connector = output.Name
+	ctx := h.rt.on(output)
 	ctx.Attachers = &[]interface{ Attach(app.Host) }{}
-	ctx.gen = ctx.gen.next()
 	return ctx
 }
 

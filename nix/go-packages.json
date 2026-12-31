@@ -27741,6 +27741,9 @@
     "testExternal": [
       "archive/zip",
       "encoding/binary",
+      "go/ast",
+      "go/parser",
+      "go/token",
       "image/color",
       "image/draw",
       "image/png",
@@ -27784,6 +27787,7 @@
       "strings"
     ],
     "testImports": [
+      "desktop/shell/treetest",
       "lib/testbuild",
       "lib/testhome",
       "shell/internal/apptest",
@@ -28391,8 +28395,12 @@
     "testExternal": [
       "bytes",
       "fmt",
+      "go/ast",
+      "go/parser",
+      "go/token",
       "os",
       "path/filepath",
+      "reflect",
       "strings",
       "sync",
       "testing"

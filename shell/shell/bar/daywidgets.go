@@ -70,19 +70,30 @@ func (d today) same(o today) bool {
 // dropdowns have it.
 type dayWidgets struct {
 	*widget.Box
-	ctx   ModuleContext
-	read  func() today
-	kinds []config.WallpaperWidget
-	rows  *calendarRows
+	ctx  ModuleContext
+	read func() today
+	rows *calendarRows
+	// cards show the day, each its part of it.
+	cards []func(today) widget.Widget
 	// day is what is on show.
 	day today
 }
 
 func newDayWidgets(ctx ModuleContext, kinds []config.WallpaperWidget, read func() today) *dayWidgets {
 	font, px := dropdownFont(ctx)
-	w := &dayWidgets{Box: widget.NewBox(widget.Column, 2*widget.Current().Spacing, 0), ctx: ctx, read: read, kinds: kinds, rows: newCalendarRows(ctx, font, px, nil)}
+	w := &dayWidgets{Box: widget.NewBox(widget.Column, 2*widget.Current().Spacing, 0), ctx: ctx, read: read, rows: newCalendarRows(ctx, font, px, nil)}
 	w.AddClass("day-widgets", "calendar-dropdown")
 	w.SetSizeRequest(int(dayWidgetsWidthRem*styling.RemBase*float64(ctx.Config.Styling.Scale)), 0)
+	for _, kind := range kinds {
+		switch kind {
+		case config.WallpaperAgenda:
+			w.cards = append(w.cards, w.agendaCard())
+		case config.WallpaperTodos:
+			w.cards = append(w.cards, w.todosCard())
+		case config.WallpaperNote:
+			w.cards = append(w.cards, w.noteCards())
+		}
+	}
 	return w
 }
 
@@ -91,22 +102,16 @@ func (w *dayWidgets) show(d today) {
 		w.rows.forget()
 	}
 	w.day = d
-	w.Clear()
-	for _, kind := range w.kinds {
-		switch kind {
-		case config.WallpaperAgenda:
-			w.Append(w.agendaCard(d), false)
-		case config.WallpaperTodos:
-			w.Append(w.todosCard(d), false)
-		case config.WallpaperNote:
-			w.Append(w.noteCard(d.note), false)
-		}
+	shown := make([]widget.Widget, len(w.cards))
+	for i, card := range w.cards {
+		shown[i] = card(d)
 	}
+	w.SetChildren(shown...)
 }
 
-func (w *dayWidgets) card(icon, title string, rows []widget.Widget, actions ...widget.Widget) widget.Widget {
+func (w *dayWidgets) card(icon, title string, rows widget.Widget, actions ...widget.Widget) widget.Widget {
 	content := dropdownContent()
-	content.Append(dropdownGroup(rows...), false)
+	content.Append(rows, false)
 	card := widget.NewBox(widget.Column, 0, 0)
 	card.AddClass("day-widget")
 	card.Append(dropdownHeader(w.rows.font, icon, title, actions...), false)
@@ -114,26 +119,48 @@ func (w *dayWidgets) card(icon, title string, rows []widget.Widget, actions ...w
 	return card
 }
 
-func (w *dayWidgets) empty(text string) []widget.Widget {
-	return []widget.Widget{w.rows.label(styling.Body, text, css.DimLabel)}
+func (w *dayWidgets) empty(text string) widget.Widget {
+	return w.rows.label(styling.Body, text, css.DimLabel)
 }
 
-func (w *dayWidgets) agendaCard(d today) widget.Widget {
-	rows := w.empty(shelllocale.T("dropdown-calendar-nothing"))
-	if len(d.events) > 0 {
-		rows = w.rows.eventRows(d.events, d.near, shellClock(w.rows.ctx.Config))
+func (w *dayWidgets) agendaCard() func(today) widget.Widget {
+	nothing, group, events := w.empty(shelllocale.T("dropdown-calendar-nothing")), dropdownGroup(), w.rows.shortEvents()
+	card := w.card(symbolic.Calendar, shelllocale.T("dropdown-calendar-title"), group)
+	return func(d today) widget.Widget {
+		rows := events.widgets(eventsShown(d.events, d.near))
+		if len(rows) == 0 {
+			rows = []widget.Widget{nothing}
+		}
+		group.SetChildren(rows...)
+		return card
 	}
-	return w.card(symbolic.Calendar, shelllocale.T("dropdown-calendar-title"), rows)
 }
 
-func (w *dayWidgets) todosCard(d today) widget.Widget {
-	todos := agenda.OnDay(w.rows.kept(d.open), d.now, d.now)
-	rows := w.empty(shelllocale.T("dropdown-todos-empty-title"))
-	if len(todos) > 0 {
-		lists, clock := agenda.Todos{Lists: d.lists}, shellClock(w.rows.ctx.Config)
-		rows = w.rows.todoRows(todos, lists, func(t calendarapi.Task) todoTime { return dayTime(t, d.now, clock) })
+func (w *dayWidgets) todosCard() func(today) widget.Widget {
+	nothing, group, todos := w.empty(shelllocale.T("dropdown-todos-empty-title")), dropdownGroup(), w.rows.shortTodos()
+	card := w.card(config.TodosIcon, shelllocale.T("dropdown-todos-title"), group)
+	clock := shellClock(w.ctx.Config)
+	return func(d today) widget.Widget {
+		tasks := agenda.OnDay(w.rows.kept(d.open), d.now, d.now)
+		rows := todos.widgets(todosShown(tasks, agenda.Todos{Lists: d.lists}, func(t calendarapi.Task) todoTime { return dayTime(t, d.now, clock) }))
+		if len(rows) == 0 {
+			rows = []widget.Widget{nothing}
+		}
+		group.SetChildren(rows...)
+		return card
 	}
-	return w.card(config.TodosIcon, shelllocale.T("dropdown-todos-title"), rows)
+}
+
+// noteCards are the cards of the note, another for each that says something else.
+func (w *dayWidgets) noteCards() func(today) widget.Widget {
+	var card widget.Widget
+	var of wallnote.Note
+	return func(d today) widget.Widget {
+		if card == nil || d.note != of {
+			card, of = w.noteCard(d.note), d.note
+		}
+		return card
+	}
 }
 
 // dayWatch keeps the widgets at what the day has while they can be seen: covered
@@ -264,6 +291,7 @@ func placeOf(cfg *config.Config, widgets config.WallpaperWidgetsConfig) dayWidge
 // dayWidgetsWindow is the open layer with the widgets of an output.
 type dayWidgetsWindow struct {
 	host   *dayWidgetsHost
+	ctx    ModuleContext
 	output *app.Output
 	layer  *app.LayerWindow
 	root   *widget.Box
@@ -285,8 +313,8 @@ type dayWidgetsWindow struct {
 }
 
 func (w *dayWidgetsWindow) build(cfg config.WallpaperWidgetsConfig) {
-	ctx := w.host.rt.ctx
-	ctx.Connector = w.output.Name
+	ctx := w.host.rt.on(w.output)
+	w.ctx, w.asking = ctx, false
 	w.watch = &dayWatch{widgets: newDayWidgets(ctx, cfg.Shown(), func() today { return todayOf(ctx) }), covered: w.covered}
 	w.root.Clear()
 	w.scroll = wallScroll(w.watch.widgets)
@@ -317,10 +345,11 @@ func wallScroll(widgets *dayWidgets) *widget.Scroll {
 	return s
 }
 
-// leave stops following the day and the windows.
+// leave stops following the day and the windows, and ends what the widgets run.
 func (w *dayWidgetsWindow) leave() {
 	w.unhear()
 	w.watch.stop()
+	w.ctx.gen.retire()
 }
 
 // look has the widgets followed or left as the windows now lie. That they are
@@ -334,7 +363,7 @@ func (w *dayWidgetsWindow) look() {
 }
 
 func (w *dayWidgetsWindow) covered() bool {
-	hub := w.host.rt.ctx.Tasks
+	hub := w.ctx.Tasks
 	if hub == nil || w.area == (wmipc.Rect{}) {
 		return false
 	}
@@ -357,7 +386,7 @@ func cornered(r wmipc.Rect, anchor app.Anchor, size widget.Size) wmipc.Rect {
 
 // locate asks lys-wm where the layer is.
 func (w *dayWidgetsWindow) locate() {
-	ctx := w.host.rt.ctx
+	ctx := w.ctx
 	if ctx.Compositor != compositor.LysWM || w.asking {
 		return
 	}

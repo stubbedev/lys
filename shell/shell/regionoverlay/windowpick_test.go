@@ -2,10 +2,13 @@ package regionoverlay
 
 import (
 	"image"
+	"slices"
 	"testing"
 
+	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/shell/service/sharepickeripc"
+	"github.com/stubbedev/lys/ui/widget"
 )
 
 var stacked = []sharepickeripc.Window{
@@ -66,5 +69,38 @@ func TestTheWindowUnderThePointerShowsThroughTheWash(t *testing.T) {
 	}
 	if got := px(pickArea(image.Pt(37, 27)), 14, 14); got != wash {
 		t.Errorf("with no window under the pointer the front one is %#x, want the wash", uint32(got))
+	}
+}
+
+// A motion within a window, or beside them all, repaints nothing, and one
+// that crosses an edge the window left and the one reached.
+func TestAMotionRepaintsOnlyTheWindowsItCrosses(t *testing.T) {
+	windows := []sharepickeripc.Window{
+		{ID: "left", Output: "DP-1", X: 20, Y: 20, Width: 80, Height: 60},
+		{ID: "right", Output: "DP-1", X: 900, Y: 600, Width: 60, Height: 40},
+	}
+	o := &WindowPick{windows: windows}
+	a := &windowArea{o: o, mon: Monitor{Connector: "DP-1", Width: 1200, Height: 800}}
+	o.areas = []*windowArea{a}
+	d := treetest.NewFrames(treetest.DrawRaster)
+	d.Start(t, a, 1200, 800, render.FractionalDenom, render.Color(0))
+	d.Settle(t, 4)
+	look := func(i int) render.Rect { return a.local(rectOf(windows[i]).Inset(-accentReach)) }
+	for _, c := range []struct {
+		name string
+		move func()
+		want []render.Rect
+	}{
+		{"beside the windows", func() { a.HoverMove(widget.Point{X: 150, Y: 200}) }, nil},
+		{"into the left one", func() { a.HoverMove(widget.Point{X: 40, Y: 40}) }, []render.Rect{look(0)}},
+		{"within it", func() { a.HoverMove(widget.Point{X: 60, Y: 50}) }, nil},
+		{"into the right one", func() { a.HoverMove(widget.Point{X: 920, Y: 620}) }, []render.Rect{look(0), look(1)}},
+		{"off the surface", func() { a.SetHovered(false) }, []render.Rect{look(1)}},
+	} {
+		c.move()
+		if got := d.Frame(t).Damage; !slices.Equal(got, c.want) {
+			t.Errorf("%s repaints %+v, want %+v", c.name, got, c.want)
+		}
+		d.CheckWhole(t)
 	}
 }

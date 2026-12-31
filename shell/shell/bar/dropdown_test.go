@@ -416,7 +416,7 @@ func TestDropdownInstancesAreCachedUntilReleased(t *testing.T) {
 	}
 	moved := config.Defaults()
 	moved.Bar.Location = config.LocationBottom
-	r.setConfig(moved)
+	reloadBars(r, moved)
 	if built[0].closed != 1 {
 		t.Errorf("released %d times on a config change, want once", built[0].closed)
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/stubbedev/lys/desktop/colorformat"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/identity"
+	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testbuild"
 	"github.com/stubbedev/lys/lib/xcursor"
@@ -357,5 +358,51 @@ func TestClickingARecentSwatchPicksItAgain(t *testing.T) {
 	p.noLoupe = true
 	if l.CursorName() != xcursor.ShapeCrosshair {
 		t.Errorf("without the loupe the cursor is %q", l.CursorName())
+	}
+}
+
+// around is the least rectangle around rects.
+func around(rects []render.Rect) render.Rect {
+	var all render.Rect
+	for _, r := range rects {
+		all = all.Union(r)
+	}
+	return all
+}
+
+// A motion repaints the loupe's card where it was and where it is, and the ring
+// of the swatches it crosses; a pointer that rests repaints nothing.
+func TestAMotionRepaintsOnlyTheLoupeAndTheRing(t *testing.T) {
+	const w, h = 800, 600
+	p := &Picker{history: []colorformat.RGB{{R: 1, G: 2, B: 3}, {R: 200, G: 100, B: 50}}, format: config.ColorFormatHex}
+	l := &surface{p: p, frame: loupe.NewFrame(render.NewStillImage(gradient())), logical: image.Pt(w, h), hoverSwatch: -1}
+	p.views = []*surface{l}
+	d := treetest.NewFrames(treetest.DrawRaster)
+	d.Start(t, l, w, h, render.FractionalDenom, render.Color(0xff000000))
+	d.Settle(t, 4)
+	card := func(x, y float64) render.Rect {
+		return readout{}.card(l.Bounds(), loupe.Cursor{X: x, Y: y})
+	}
+	swatches := stripRects(l.Bounds(), len(p.history))
+	over := func(i int) widget.Point { return widget.Point{X: swatches[i].X + 3, Y: swatches[i].Y + 3} }
+	for _, c := range []struct {
+		name string
+		do   func()
+		want []render.Rect
+	}{
+		{"the pointer comes", func() { l.HoverMove(widget.Point{X: 100, Y: 100}) }, []render.Rect{card(100, 100)}},
+		{"it rests", func() { l.HoverMove(widget.Point{X: 100, Y: 100}) }, nil},
+		{"it goes far", func() { l.HoverMove(widget.Point{X: 500, Y: 300}) }, []render.Rect{card(100, 100), card(500, 300)}},
+		{"another format", func() { p.key(nil, xkb.KeyTab, 0) }, []render.Rect{card(500, 300)}},
+		{"onto a swatch", func() { l.HoverMove(over(0)) }, []render.Rect{card(500, 300), swatches[0]}},
+		{"within it", func() { l.HoverMove(widget.Point{X: over(0).X + 1, Y: over(0).Y}) }, nil},
+		{"onto the next", func() { l.HoverMove(over(1)) }, []render.Rect{swatches[0], swatches[1]}},
+		{"off the output", func() { l.SetHovered(false) }, []render.Rect{swatches[1]}},
+	} {
+		c.do()
+		if got, want := around(d.Frame(t).Damage), around(c.want); got != want {
+			t.Errorf("%s repaints %+v, want %+v", c.name, got, want)
+		}
+		d.CheckWhole(t)
 	}
 }

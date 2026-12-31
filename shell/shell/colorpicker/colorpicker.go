@@ -44,10 +44,14 @@ const (
 	// historyMax is the most swatches kept.
 	historyMax = 8
 
-	panelPad  = 10
-	readoutH  = 28
-	swatchGap = 4
-	hexPx     = 13.0
+	panelPad = 10
+	readoutH = 28
+	// readoutTextX is where the readout's text starts, past its chip.
+	readoutTextX = 28
+	// cardBorder is how far the card reaches around the grid and the readout.
+	cardBorder = 4
+	swatchGap  = 4
+	hexPx      = 13.0
 	// stripSwatch and stripMargin size the recent swatches' strip at the
 	// bottom of each output.
 	stripSwatch = 28
@@ -193,7 +197,7 @@ func (p *Picker) key(_ *widget.Router, sym xkb.Keysym, _ app.Mods) {
 	case xkb.KeyTab:
 		p.format = p.format.Next()
 		for _, v := range p.views {
-			v.Invalidate()
+			v.redraw()
 		}
 	}
 }
@@ -335,7 +339,41 @@ type surface struct {
 	hasCursor bool
 	// hoverSwatch is the recent swatch under the pointer, -1 for none.
 	hoverSwatch int
+	// card is where the loupe's card was last asked for, empty while none
+	// shows.
+	card render.Rect
 }
+
+// redraw owes the surface the loupe's card as it was and as it is now.
+func (l *surface) redraw() {
+	card := render.Rect{}
+	if l.showsLoupe() {
+		card = l.readout().card(l.Bounds(), l.cursor)
+	}
+	for _, r := range []render.Rect{l.card, card} {
+		if !r.Empty() {
+			l.InvalidateRect(r)
+		}
+	}
+	l.card = card
+}
+
+// ring moves the ring to the swatch at, -1 for none.
+func (l *surface) ring(at int) {
+	if at == l.hoverSwatch {
+		return
+	}
+	rects := stripRects(l.Bounds(), len(l.p.history))
+	for _, i := range []int{l.hoverSwatch, at} {
+		if i >= 0 {
+			l.InvalidateRect(rects[i])
+		}
+	}
+	l.hoverSwatch = at
+}
+
+// showsLoupe reports whether the pointer has the loupe beside it.
+func (l *surface) showsLoupe() bool { return l.hasCursor && l.hoverSwatch < 0 && !l.p.noLoupe }
 
 // Measure asks for nothing: the surface takes the whole output.
 func (l *surface) Measure(widget.Axis, int) widget.Sizes { return widget.Sizes{} }
@@ -358,16 +396,21 @@ func (l *surface) CursorName() string {
 // HoverMove implements widget.HoverMover.
 func (l *surface) HoverMove(p widget.Point) {
 	b := l.Bounds()
-	l.cursor, l.hasCursor = loupe.Cursor{X: float64(p.X - b.X), Y: float64(p.Y - b.Y)}, true
-	l.hoverSwatch = swatchAt(stripRects(b, len(l.p.history)), p)
-	l.Invalidate()
+	at := loupe.Cursor{X: float64(p.X - b.X), Y: float64(p.Y - b.Y)}
+	if l.hasCursor && at == l.cursor {
+		return
+	}
+	l.cursor, l.hasCursor = at, true
+	l.ring(swatchAt(stripRects(b, len(l.p.history)), p))
+	l.redraw()
 }
 
 // SetHovered implements widget.HoverSetter: leaving hides the loupe.
 func (l *surface) SetHovered(on bool) {
 	if !on {
-		l.hasCursor, l.hoverSwatch = false, -1
-		l.Invalidate()
+		l.hasCursor = false
+		l.ring(-1)
+		l.redraw()
 	}
 }
 
@@ -387,9 +430,43 @@ func (l *surface) Paint(cv *render.Canvas) {
 	b := l.Bounds()
 	l.frame.Draw(cv, b)
 	drawStrip(cv, l.p.history, stripRects(b, len(l.p.history)), l.hoverSwatch)
-	if l.hasCursor && l.hoverSwatch < 0 && !l.p.noLoupe {
+	if l.showsLoupe() {
 		l.drawLoupe(cv, b)
 	}
+}
+
+// readout is what the loupe's card says of the frame pixel under the cursor:
+// its color, and that as text, nil without a font.
+type readout struct {
+	center image.Point
+	picked colorformat.RGB
+	shaped *render.ShapedText
+}
+
+func (l *surface) readout() readout {
+	center := l.frame.Under(l.logical, l.cursor)
+	r := readout{center: center, picked: pixel(l.frame.RGBA, center.X, center.Y)}
+	if l.p.font != nil {
+		r.shaped = l.p.font.Shape(r.picked.Format(l.p.format), hexPx)
+	}
+	return r
+}
+
+// width is the card's without its border: the grid's, or the text's where
+// that is wider.
+func (r readout) width() int {
+	if r.shaped == nil {
+		return loupe.Size
+	}
+	return max(loupe.Size, readoutTextX+int(r.shaped.Advance()+0.5)+panelPad)
+}
+
+// card is where the card stands beside the cursor in box, its border
+// included.
+func (r readout) card(box render.Rect, cursor loupe.Cursor) render.Rect {
+	size := image.Pt(r.width(), loupe.Size+readoutH)
+	at := loupe.Place(box, cursor, size)
+	return render.Rect{X: at.X - cardBorder, Y: at.Y - cardBorder, W: size.X + 2*cardBorder, H: size.Y + 2*cardBorder}
 }
 
 // drawLoupe paints the loupe card near the cursor (flipping to stay on
@@ -397,26 +474,17 @@ func (l *surface) Paint(cv *render.Canvas) {
 // color chip with its readout in the picker's format. box is the
 // surface's logical rect.
 func (l *surface) drawLoupe(cv *render.Canvas, box render.Rect) {
-	font, format := l.p.font, l.p.format
-	center := l.frame.Under(l.logical, l.cursor)
-	picked := pixel(l.frame.RGBA, center.X, center.Y)
-	var shaped *render.ShapedText
-	panelW := loupe.Size
-	if font != nil {
-		shaped = font.Shape(picked.Format(format), hexPx)
-		panelW = max(panelW, 28+int(shaped.Advance()+0.5)+panelPad)
-	}
-	panelH := loupe.Size + readoutH
-	corner := loupe.Place(box, l.cursor, image.Pt(panelW, panelH))
-	x0, y0 := corner.X, corner.Y
+	r := l.readout()
+	card := r.card(box, l.cursor)
+	x0, y0 := card.X+cardBorder, card.Y+cardBorder
 
-	cv.FillRect(render.Rect{X: x0 - 4, Y: y0 - 4, W: panelW + 8, H: panelH + 8}, cardBacking)
-	l.frame.DrawGrid(cv, center, image.Pt(x0+(panelW-loupe.Size)/2, y0))
+	cv.FillRect(card, cardBacking)
+	l.frame.DrawGrid(cv, r.center, image.Pt(x0+(r.width()-loupe.Size)/2, y0))
 
 	ry := y0 + loupe.Size
-	cv.FillRect(render.Rect{X: x0, Y: ry + 4, W: 20, H: 20}, render.RGB(picked.R, picked.G, picked.B))
-	if shaped != nil {
-		font.Draw(cv, shaped, x0+28, ry+19, hexColor)
+	cv.FillRect(render.Rect{X: x0, Y: ry + 4, W: 20, H: 20}, render.RGB(r.picked.R, r.picked.G, r.picked.B))
+	if r.shaped != nil {
+		l.p.font.Draw(cv, r.shaped, x0+readoutTextX, ry+19, hexColor)
 	}
 }
 

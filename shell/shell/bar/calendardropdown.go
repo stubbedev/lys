@@ -274,22 +274,29 @@ func (v *calendarView) day(d widget.Date) []agenda.Event {
 }
 
 func (v *calendarView) markMonth() {
-	v.cal.ClearMarks()
+	v.cal.SetMarks(v.markedDays()...)
+}
+
+// markedDays are the days of the month on show with something on them, and
+// those that an open todo is planned on.
+func (v *calendarView) markedDays() []widget.Date {
 	if !v.hasEvents() {
-		return
+		return nil
 	}
+	var days []widget.Date
 	first := v.cal.Shown()
 	month := v.ctx.Calendar.Month(first.Year, first.Month)
 	for d := 1; d <= 31; d++ {
 		if len(month.Day(d)) > 0 {
-			v.cal.MarkDay(widget.Date{Year: first.Year, Month: first.Month, Day: d})
+			days = append(days, widget.Date{Year: first.Year, Month: first.Month, Day: d})
 		}
 	}
 	for _, t := range v.ctx.Calendar.Todos().Open {
 		if at := t.Todo.Planned(); !at.IsZero() {
-			v.cal.MarkDay(widget.DateOf(at.In(v.ctx.Clock.Now().Location())))
+			days = append(days, widget.DateOf(at.In(v.ctx.Clock.Now().Location())))
 		}
 	}
+	return days
 }
 
 // picked is the day on show, today where none is.

@@ -12,40 +12,6 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
-// Snapshots published before the loop runs apply once, from the one the
-// bars started with to the latest; one published after that apply queues a
-// new one, from the one applied.
-func TestReloadQueueCoalescesABurst(t *testing.T) {
-	snaps := make([]*config.Config, 6)
-	for i := range snaps {
-		snaps[i] = config.Defaults()
-	}
-	var queued []func()
-	type change struct{ old, next *config.Config }
-	var applied []change
-	q := newReloadQueue(snaps[0], func(fn func()) { queued = append(queued, fn) }, func(old, next *config.Config) {
-		applied = append(applied, change{old, next})
-	})
-	for i := 1; i < len(snaps)-1; i++ {
-		q.push(snaps[i])
-	}
-	if len(queued) != 1 {
-		t.Fatalf("a burst of %d writes queued %d applies, want 1", len(snaps)-2, len(queued))
-	}
-	queued[0]()
-	if len(applied) != 1 || applied[0].old != snaps[0] || applied[0].next != snaps[len(snaps)-2] {
-		t.Fatalf("applied %d changes, want one from the first old to the latest", len(applied))
-	}
-	q.push(snaps[len(snaps)-1])
-	if len(queued) != 2 {
-		t.Fatalf("a write after the apply queued %d applies in all, want 2", len(queued))
-	}
-	queued[1]()
-	if len(applied) != 2 || applied[1].old != snaps[len(snaps)-2] || applied[1].next != snaps[len(snaps)-1] {
-		t.Fatalf("the later write did not apply on its own: %d applies", len(applied))
-	}
-}
-
 // fillBar refills a built bar in place: the same root takes the new
 // floating class, thickness and modules, and keeps none of the old
 // ones; a config without an inset drops the class again.

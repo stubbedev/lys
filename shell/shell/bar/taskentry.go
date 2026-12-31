@@ -65,11 +65,24 @@ func newTaskButton(ctx ModuleContext, px int, class string, marks ...widget.Widg
 type arrangedBox struct {
 	*widget.Box
 	arranged func()
+	// placed is set while the children lie where the last layout put them.
+	placed bool
 }
 
 func (b *arrangedBox) Arrange(r render.Rect) {
 	b.Box.Arrange(r)
+	b.placed = true
 	b.arranged()
+}
+
+// show has ws as the children. Those that lie there already are not laid out
+// again, so arranged hears here that they may be another window's.
+func (b *arrangedBox) show(ws []widget.Widget) {
+	b.placed = b.placed && slices.Equal(b.Children(), ws)
+	b.SetChildren(ws...)
+	if b.placed {
+		b.arranged()
+	}
 }
 
 // nextSlot is where an entry after last would sit along axis, gap past

@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -72,7 +73,7 @@ func openTodos(t *testing.T, todos []calendarapi.Task) (ModuleContext, *todosVie
 	v := openView(t, ctx, todosDropdown).(*todosView)
 	waitHeadless(t, ctx.loop, "the todos", func() bool {
 		v.refresh()
-		return len(v.shown.plan.Late)+len(v.shown.plan.Today)+len(v.shown.plan.Coming)+len(v.shown.plan.Anytime) == len(todos)
+		return len(ctx.Calendar.Todos().Open) == len(todos)
 	})
 	return ctx, v
 }
@@ -103,6 +104,26 @@ func TestATodoCheckedOffInTheTodosDropdownStaysUntilItCloses(t *testing.T) {
 		v.refresh()
 		if !strings.Contains(words(v.groups), "Renew the domain") {
 			t.Error("it went at once")
+		}
+	})
+}
+
+// A todo that repeats comes back under its key for the next time, which is
+// checked off apart from the one before.
+func TestTheNextTimeOfACheckedOffTodoIsCheckedOffToo(t *testing.T) {
+	ctx := todosContext(t, nil)
+	rows := newCalendarRows(ctx, nil, 12, nil)
+	calls := ctx.CalendarTodos.(*fakeCalendarTodos).calls
+	first, next := todoAt(4, "Bread", dayOfMarch(10)), todoAt(4, "Bread", dayOfMarch(11))
+	for _, task := range []calendarapi.Task{first, next} {
+		doOnLoopOf(ctx, func() { rows.check(task, widget.NewBox(widget.Row, 0, 0), widget.NewCheckButton(false), true) })
+		if got := waittest.For(t, calls, "the write"); got.key != task.Key || !got.done {
+			t.Errorf("checked off %+v, want %v", got, task.Key)
+		}
+	}
+	doOnLoopOf(ctx, func() {
+		if kept := rows.kept(nil); len(kept) != 2 {
+			t.Errorf("%d of the two times stay listed", len(kept))
 		}
 	})
 }

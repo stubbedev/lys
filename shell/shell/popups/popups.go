@@ -203,14 +203,21 @@ func (p *Popups) DetachOutput(name string) {
 	p.layout()
 }
 
-// SetConfig applies a reloaded config on the loop goroutine: the
-// surface closes and the stacks rebuild at the new position, layer,
-// gap, limits, grouping, and card behavior. The countdowns a hovered
-// stack paused resume, as the pointer leaves with the surface.
-func (p *Popups) SetConfig(cfg *config.Config) {
+// settings are what the popups are built from, by their paths.
+var settings = []string{"modules.notifications", "general", "styling", "animations"}
+
+// SetConfig applies a reloaded config, in which changed differs, on the
+// loop goroutine. Where the popups are built from that, the surface closes
+// and the stacks rebuild at the new position, layer, gap, limits, grouping,
+// and card behavior. The countdowns a hovered stack paused resume, as the
+// pointer leaves with the surface.
+func (p *Popups) SetConfig(cfg *config.Config, changed config.Changes) {
+	p.cfg = cfg
+	if !slices.ContainsFunc(settings, changed.Touch) {
+		return
+	}
 	p.svc.SetPopupDuration(time.Duration(cfg.Notification.PopupDurationMS) * time.Millisecond)
 	p.leaveSurface()
-	p.cfg = cfg
 	win := p.win
 	p.win, p.winOut, p.root = nil, nil, nil
 	p.host, p.scroll, p.list, p.idle = nil, nil, nil, nil

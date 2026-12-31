@@ -169,7 +169,7 @@ func TestASizeChangeResizesTheBuiltDropdownsInPlace(t *testing.T) {
 	}
 	moved := config.Defaults()
 	moved.Bar.Location = config.LocationBottom
-	r.setConfig(moved)
+	reloadBars(r, moved)
 	if builtDropdown(t, r, config.DropdownCalendar, calendarDropdown).panel == panel {
 		t.Error("a bar change kept the built calendar")
 	}

@@ -24,6 +24,8 @@ const (
 	mailMarkReadIcon = symbolic.Check
 	mailArchiveIcon  = symbolic.FileArchive
 	mailLookIcon     = symbolic.Eye
+
+	mailFailureClass = "mail-section-failure"
 )
 
 // mailView is the mail dropdown: an accordion of the counted accounts,
@@ -56,32 +58,33 @@ type mailSection struct {
 	count  *widget.Badge
 	state  *widget.Label
 	body   *widget.Box
-	shown  mailBody
+	// failure says that the account, and unread that its peek, cannot be read.
+	failure, unread *widget.Alert
+	none            *widget.Label
+	messages        *widget.ItemGroup
+	rows            *listRows[mailRowKey, peekedMessage]
 }
 
-// mailBody is what a section's body was built from: rebuilt only when
-// it changes.
-type mailBody struct {
-	built   bool
-	failure error
-	empty   bool
-	peekErr error
-	peek    []int64
+// peekedMessage is a message of a peek, the one at at.
+type peekedMessage struct {
+	mailapi.Summary
+	peek []mailapi.Summary
+	at   int
 }
 
-func mailBodyOf(a mail.AccountUnread) mailBody {
-	b := mailBody{built: true, failure: a.Err, empty: a.Count == 0, peekErr: a.PeekErr, peek: make([]int64, len(a.Peek))}
-	for i, m := range a.Peek {
-		b.peek[i] = m.ID
+// mailRowKey is what makes a row its message's, quoted one with a line of its text.
+type mailRowKey struct {
+	id     int64
+	quoted bool
+}
+
+func peekedMessages(peek []mailapi.Summary) []peekedMessage {
+	out := make([]peekedMessage, len(peek))
+	for i, m := range peek {
+		out[i] = peekedMessage{Summary: m, peek: peek, at: i}
 	}
-	return b
+	return out
 }
-
-func (b mailBody) equal(o mailBody) bool {
-	return b.built == o.built && sameError(b.failure, o.failure) && b.empty == o.empty && sameError(b.peekErr, o.peekErr) && slices.Equal(b.peek, o.peek)
-}
-
-func sameError(a, b error) bool { return a == nil && b == nil || sameErrorText(a, b) }
 
 func mailDropdown(ctx ModuleContext) widget.Widget {
 	font, px := dropdownFont(ctx)
@@ -131,8 +134,7 @@ func mailFailure(st mail.State) error {
 }
 
 // rebuild shows the service's state: the error or empty page, or the
-// accordion, its sections rebuilt when the accounts changed and each
-// section's body when what it shows did.
+// accordion, its sections rebuilt when the accounts changed.
 func (v *mailView) rebuild() {
 	if v.ctx.Mail == nil {
 		return
@@ -151,7 +153,7 @@ func (v *mailView) rebuild() {
 		v.buildSections(st.Accounts)
 	}
 	for i, a := range st.Accounts {
-		v.sections[i].show(v, a)
+		v.sections[i].show(a)
 	}
 	v.pages.Show("accounts")
 }
@@ -191,7 +193,17 @@ func (v *mailView) newSection(id string) *mailSection {
 	s.signIn = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, shelllocale.T("dropdown-mail-sign-in"), 0)
 	s.signIn.AddClass("mail-sign-in", css.Caption, css.DimLabel)
 	s.status = widget.NewBox(widget.Row, widget.Current().Spacing, 0)
+	for _, w := range []interface{ SetVAlign(widget.Align) }{s.count, s.state, s.signIn} {
+		w.SetVAlign(widget.AlignCenter)
+	}
 	s.item.SetTrailing(s.status)
+	s.failure, s.unread = writeAlert(v.font, mailFailureClass), writeAlert(v.font, mailFailureClass)
+	s.none = widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, shelllocale.T("dropdown-mail-no-unread"), 0)
+	s.none.AddClass("mail-section-empty", css.DimLabel)
+	s.none.SetWrap(true)
+	s.messages = widget.NewItemGroup()
+	s.messages.AddClass("mail-messages")
+	s.rows = newListRows(func(m peekedMessage) mailRowKey { return mailRowKey{id: m.ID, quoted: m.Snippet != ""} }, v.messageRow)
 	if v.open[id] {
 		s.item.SetOpen(true)
 		s.item.Finish()
@@ -207,46 +219,44 @@ func (v *mailView) newSection(id string) *mailSection {
 }
 
 // show puts a on the section's header, its sign-in wait beside its
-// count or failure, and on its body when what the body shows changed.
-func (s *mailSection) show(v *mailView, a mail.AccountUnread) {
+// count or failure, and on its body.
+func (s *mailSection) show(a mail.AccountUnread) {
 	s.item.SetTitle(a.Name)
 	s.icon.SetThemeName(a.Icon)
 	s.item.SetClass("failed", a.Err != nil)
 	s.item.SetClass("sign-in", a.SignIn)
-	s.status.Clear()
+	s.count.SetText(strconv.FormatUint(uint64(a.Count), 10))
+	s.count.SetVariant(mailCountVariant(a.Count))
+	var status []widget.Widget
 	if a.SignIn {
-		s.status.AppendAligned(s.signIn, false, widget.AlignCenter)
+		status = append(status, s.signIn)
 	}
 	if a.Err != nil {
-		s.status.AppendAligned(s.state, false, widget.AlignCenter)
+		status = append(status, s.state)
 	} else {
-		s.count.SetText(strconv.FormatUint(uint64(a.Count), 10))
-		s.count.SetVariant(mailCountVariant(a.Count))
-		s.status.AppendAligned(s.count, false, widget.AlignCenter)
+		status = append(status, s.count)
 	}
-	body := mailBodyOf(a)
-	if body.equal(s.shown) {
-		return
-	}
-	s.shown = body
-	s.body.Clear()
+	s.status.SetChildren(status...)
+	s.body.SetChildren(s.parts(a)...)
+}
+
+// parts are what the body shows of a: why it cannot be read, or its newest
+// unread messages, or that it has none, and why those cannot be read.
+func (s *mailSection) parts(a mail.AccountUnread) []widget.Widget {
+	showFailure(s.failure, shelllocale.T("dropdown-mail-error-title"), a.Err)
+	showFailure(s.unread, shelllocale.T("dropdown-mail-peek-error"), a.PeekErr)
+	s.messages.SetItems(s.rows.widgets(peekedMessages(a.Peek))...)
 	switch {
 	case a.Err != nil:
-		s.body.Append(v.failure(shelllocale.T("dropdown-mail-error-title"), a.Err), false)
-		return
+		return []widget.Widget{s.failure}
+	case len(a.Peek) > 0 && a.PeekErr != nil:
+		return []widget.Widget{s.messages, s.unread}
+	case a.PeekErr != nil:
+		return []widget.Widget{s.unread}
 	case len(a.Peek) > 0:
-		rows := widget.NewItemGroup()
-		rows.AddClass("mail-messages")
-		for i, m := range a.Peek {
-			rows.Append(v.messageRow(m, v.looker(a.Peek, i)))
-		}
-		s.body.Append(rows, false)
-	case a.PeekErr == nil:
-		s.body.Append(v.note(shelllocale.T("dropdown-mail-no-unread"), "mail-section-empty"), false)
+		return []widget.Widget{s.messages}
 	}
-	if a.PeekErr != nil {
-		s.body.Append(v.failure(shelllocale.T("dropdown-mail-peek-error"), a.PeekErr), false)
-	}
+	return []widget.Widget{s.none}
 }
 
 func mailCountVariant(n uint32) widget.BadgeVariant {
@@ -256,49 +266,24 @@ func mailCountVariant(n uint32) widget.BadgeVariant {
 	return widget.BadgeDefault
 }
 
-// failure is a section's failure alert: title, the summary in the
-// shell's words, over err's own text.
-func (v *mailView) failure(title string, err error) *widget.Alert {
-	alert := writeAlert(v.font, "mail-section-failure")
-	showFailure(alert, title, err)
-	return alert
-}
-
-func (v *mailView) note(text, class string) *widget.Label {
-	l := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, text, 0)
-	l.AddClass(class, css.DimLabel)
-	l.SetWrap(true)
-	return l
-}
-
-// looker shows peek in Quick Look at its message at; nil without Quick
-// Look for messages.
-func (v *mailView) looker(peek []mailapi.Summary, at int) func() {
-	look := v.ctx.MailLook
-	if look == nil {
-		return nil
-	}
-	messages := quicklookMessages(peek)
-	return func() { look(messages, at) }
-}
-
 // messageRow is a peeked message: its sender and time over its subject
 // and a line of its text, then a line of labelled actions under the
-// text, Quick Look (look, nil for none), mark read and archive; it
-// opens the message in lys-mail-client, and its context menu offers
-// that and its actions.
-func (v *mailView) messageRow(m mailapi.Summary, look func()) widget.Widget {
-	row := widget.NewItem(v.font, cmp.Or(m.FromName, m.FromAddr), cmp.Or(m.Subject, shelllocale.T("dropdown-mail-no-subject")))
+// text, Quick Look among its peek, mark read and archive; it opens the
+// message in lys-mail-client, and its context menu offers that and its
+// actions.
+func (v *mailView) messageRow(m peekedMessage) listRow[peekedMessage] {
+	shown := m
+	row := widget.NewItem(v.font, "", "")
 	row.SetSmall(true)
 	row.SetEllipsize(true)
 	row.AddClass("mail-message")
-	at := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, v.messageTime(m.Date), 0)
+	at := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, "", 0)
 	at.AddClass("mail-message-time", css.Caption, css.DimLabel, css.Numeric)
 	row.AddAction(at)
+	snippet := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, "", 0)
+	snippet.AddClass("mail-message-snippet", css.Caption, css.DimLabel)
+	snippet.SetEllipsize(widget.EllipsizeEnd)
 	if m.Snippet != "" {
-		snippet := widget.NewLabel(widget.TextFace{Font: v.font, Px: v.px}, m.Snippet, 0)
-		snippet.AddClass("mail-message-snippet", css.Caption, css.DimLabel)
-		snippet.SetEllipsize(widget.EllipsizeEnd)
 		row.AddDetail(snippet)
 	}
 	open := widget.NewAction("mail-open", func() { v.openMessage(m.ID) })
@@ -306,12 +291,22 @@ func (v *mailView) messageRow(m mailapi.Summary, look func()) widget.Widget {
 	menu := []widget.MenuItem{widget.ActionItem(shelllocale.T("mail-open"), open)}
 	actions := widget.NewBox(widget.Row, widget.Current().Spacing, 0)
 	actions.AddClass("mail-message-actions")
+	var look func()
+	if v.ctx.MailLook != nil {
+		look = func() { v.ctx.MailLook(quicklookMessages(shown.peek), shown.at) }
+	}
 	for _, c := range v.messageCommands(m.ID, look) {
 		actions.Append(v.messageButton(c), false)
 		menu = append(menu, widget.ActionItem(c.label, c.action))
 	}
 	row.AddBelow(actions)
-	return widget.NewContextMenu(v.font, row, menu...)
+	return listRow[peekedMessage]{root: widget.NewContextMenu(v.font, row, menu...), set: func(m peekedMessage) {
+		shown = m
+		row.SetTitle(cmp.Or(m.FromName, m.FromAddr))
+		row.SetDescription(cmp.Or(m.Subject, shelllocale.T("dropdown-mail-no-subject")))
+		at.SetText(v.messageTime(m.Date))
+		snippet.SetText(m.Snippet)
+	}}
 }
 
 // messageCommand is one of a message row's actions: a button under its
@@ -427,7 +422,6 @@ func mailTime(at, now time.Time, clock clockTimes) string {
 }
 
 func (v *mailView) follow(life context.Context) {
-	v.sections = nil
 	v.rebuild()
 	if v.ctx.Mail == nil {
 		return

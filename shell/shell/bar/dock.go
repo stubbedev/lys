@@ -288,8 +288,8 @@ func newDock(ctx ModuleContext, cfg config.DockConfig, output *app.Output, after
 	return d
 }
 
-// close stops following the windows and withdraws the dock's
-// rectangles.
+// close stops following the windows, withdraws the dock's rectangles
+// and ends what it runs.
 func (d *dock) close() {
 	for _, stop := range d.stops {
 		stop()
@@ -297,6 +297,7 @@ func (d *dock) close() {
 	d.hide.close()
 	d.preview.stop()
 	d.rects.release()
+	d.ctx.gen.retire()
 }
 
 // attach keeps the dock's surface, which its rectangles, menus and
@@ -319,8 +320,8 @@ func (d *dock) render() {
 			delete(d.entries, id)
 		}
 	}
-	d.panel.Clear()
-	for _, a := range apps {
+	entries := make([]widget.Widget, len(apps))
+	for i, a := range apps {
 		e := d.entries[a.appID]
 		if e == nil {
 			e = d.newEntry()
@@ -330,15 +331,19 @@ func (d *dock) render() {
 		e.SetIcon(d.hub.appIcon(a.appID, d.cfg.Icon), d.cfg.Icon)
 		e.SetTooltip(d.hub.appName(a.appID))
 		e.SetClass("running", a.running())
-		e.SetClass("minimized", a.minimized())
+		if faded := a.minimized(); faded != e.HasClass("minimized") {
+			e.SetClass("minimized", faded)
+			e.indicator.Invalidate()
+		}
 		e.indicator.SetVisible(a.running())
-		d.panel.Append(e, false)
+		entries[i] = e
 	}
 	d.shown = apps
 	if !slices.Contains(ids, d.hovered) {
 		d.hovered = ""
 	}
 	d.applyZoom()
+	d.panel.show(entries)
 	d.syncHidden()
 }
 
@@ -635,11 +640,10 @@ type dockHost struct {
 
 // open shows one output's dock.
 func (h *dockHost) open(output *app.Output, cfg config.DockConfig) (surfaceLayer[config.DockConfig], error) {
-	ctx := h.rt.ctx
-	if ctx.Tasks == nil {
+	if h.rt.ctx.Tasks == nil {
 		return nil, errNoWindowList
 	}
-	ctx.Connector = output.Name
+	ctx := h.rt.on(output)
 	w := &dockWindow{host: h, output: output}
 	w.build(ctx, cfg)
 	layer, err := h.app.NewLayer(app.LayerConfig{
@@ -712,9 +716,7 @@ func (w *dockWindow) Rebuild(cfg config.DockConfig) error {
 		}
 	}
 	w.dock.close()
-	ctx := w.host.rt.ctx
-	ctx.Connector = w.output.Name
-	w.build(ctx, cfg)
+	w.build(w.host.rt.on(w.output), cfg)
 	w.dock.attach(w.layer)
 	w.reserve()
 	return nil

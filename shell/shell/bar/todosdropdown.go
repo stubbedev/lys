@@ -2,7 +2,6 @@ package bar
 
 import (
 	"context"
-	"reflect"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/config"
@@ -18,20 +17,14 @@ import (
 // time, and a field that adds one for today.
 type todosView struct {
 	*widget.Box
-	ctx    ModuleContext
-	pages  *widget.Stack
-	groups *widget.Box
-	rows   *calendarRows
-	add    *todoAdd
-	shown  *todosShown
+	ctx                          ModuleContext
+	pages                        *widget.Stack
+	groups                       *widget.Box
+	rows                         *calendarRows
+	late, today, coming, anytime *todoGroup
+	add                          *todoAdd
 	*openFollow
 	popoverHook
-}
-
-// todosShown is what the rows are of.
-type todosShown struct {
-	plan  agenda.Plan
-	today widget.Date
 }
 
 const (
@@ -47,10 +40,9 @@ func todosDropdown(ctx ModuleContext) widget.Widget {
 	v.AddClass("dropdown", "calendar-dropdown", "todos-dropdown")
 	v.Append(dropdownHeader(font, config.TodosIcon, shelllocale.T("dropdown-todos-title")), false)
 	v.rows = newCalendarRows(ctx, font, px, v.popdown)
-	v.stopped = func() {
-		v.rows.forget()
-		v.shown = nil
-	}
+	v.stopped = v.rows.forget
+	v.late, v.today = v.group("dropdown-calendar-late", css.Error), v.group("cal-today", css.DimLabel)
+	v.coming, v.anytime = v.group("dropdown-todos-coming", css.DimLabel), v.group("dropdown-todos-anytime", css.DimLabel)
 	v.groups = widget.NewBox(widget.Column, 3*widget.Current().Spacing, 0)
 	v.pages = pageStack()
 	v.pages.Add(todosPage, growingScroll(scrolledCard(v.groups, "")))
@@ -72,8 +64,6 @@ func (v *todosView) follow(life context.Context) {
 	followAgenda(v.ctx, life, v.refresh)
 }
 
-// refresh lists the todos, and leaves the rows that are there alone where they are
-// the same.
 func (v *todosView) refresh() {
 	v.add.offer()
 	var todos agenda.Todos
@@ -81,27 +71,28 @@ func (v *todosView) refresh() {
 		todos = v.ctx.Calendar.Todos()
 	}
 	now, tasks := v.ctx.Clock.Now(), v.rows.kept(todos.Open)
-	shown := &todosShown{plan: agenda.PlanOf(unchecked(tasks), now), today: widget.DateOf(now)}
-	if reflect.DeepEqual(v.shown, shown) {
-		return
-	}
-	v.shown = shown
-	v.groups.Clear()
 	plan := agenda.PlanOf(tasks, now)
 	words, clock := calendarWords(v.ctx), shellClock(v.ctx.Config)
 	day := func(tone string) func(calendarapi.Task) todoTime {
 		return func(t calendarapi.Task) todoTime { return todoTime{words.Moment(t.Todo.Planned()), tone} }
 	}
-	for _, g := range []todoGroup{
-		{"dropdown-calendar-late", css.Error, plan.Late, day(css.Error)},
-		{"cal-today", css.DimLabel, plan.Today, func(t calendarapi.Task) todoTime { return dayTime(t, now, clock) }},
-		{"dropdown-todos-coming", css.DimLabel, plan.Coming, day(css.DimLabel)},
-		{"dropdown-todos-anytime", css.DimLabel, plan.Anytime, func(calendarapi.Task) todoTime { return todoTime{} }},
+	var groups []widget.Widget
+	for _, g := range []struct {
+		*todoGroup
+		tasks []calendarapi.Task
+		when  func(calendarapi.Task) todoTime
+	}{
+		{v.late, plan.Late, day(css.Error)},
+		{v.today, plan.Today, func(t calendarapi.Task) todoTime { return dayTime(t, now, clock) }},
+		{v.coming, plan.Coming, day(css.DimLabel)},
+		{v.anytime, plan.Anytime, func(calendarapi.Task) todoTime { return todoTime{} }},
 	} {
+		g.show(todosShown(g.tasks, todos, g.when))
 		if len(g.tasks) > 0 {
-			v.groups.Append(v.group(g, todos), false)
+			groups = append(groups, g.Box)
 		}
 	}
+	v.groups.SetChildren(groups...)
 	page := todosPage
 	if len(tasks) == 0 {
 		page = noTodosPage
@@ -109,16 +100,19 @@ func (v *todosView) refresh() {
 	v.pages.Show(page)
 }
 
-// todoGroup is some todos under their name, and how they say when they are.
+// todoGroup is some todos under their name.
 type todoGroup struct {
-	name, tone string
-	tasks      []calendarapi.Task
-	when       func(calendarapi.Task) todoTime
+	*widget.Box
+	name *widget.Label
+	rows *shortRows[todoRowKey, todoShown]
 }
 
-// group lists g. The button at its end shows the first of those that are not
-// listed in Calendar.
-func (v *todosView) group(g todoGroup, todos agenda.Todos) widget.Widget {
-	name := v.rows.label(styling.Caption, shelllocale.T(g.name), css.Caption, css.Heading, g.tone)
-	return dropdownSection(name, v.rows.todoRows(g.tasks, todos, g.when)...)
+func (v *todosView) group(name, tone string) *todoGroup {
+	g := &todoGroup{name: v.rows.label(styling.Caption, shelllocale.T(name), css.Caption, css.Heading, tone), rows: v.rows.shortTodos()}
+	g.Box = dropdownSection(g.name)
+	return g
+}
+
+func (g *todoGroup) show(todos []todoShown) {
+	g.SetChildren(append([]widget.Widget{g.name}, g.rows.widgets(todos)...)...)
 }

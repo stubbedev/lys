@@ -93,21 +93,21 @@ func (w *dayWidgets) noteCard(n wallnote.Note) widget.Widget {
 	}
 	switch {
 	case n.State == wallnote.Deleted:
-		return w.card(symbolic.FileText, title, w.deletedNote())
+		return w.card(symbolic.FileText, title, dropdownGroup(w.deletedNote()...))
 	case n.State == wallnote.Unreadable:
 		return w.card(symbolic.FileText, title, w.empty(shelllocale.T("wallpaper-note-unreadable")))
 	case n.State == wallnote.There && n.Text == "":
 		return w.card(symbolic.FileText, title, w.empty(shelllocale.T("wallpaper-note-empty")), w.openNoteButton(n.ID))
 	case n.State == wallnote.There:
-		return w.card(symbolic.FileText, title, []widget.Widget{w.noteText(n)}, w.openNoteButton(n.ID))
+		return w.card(symbolic.FileText, title, w.noteText(n), w.openNoteButton(n.ID))
 	}
-	return w.card(symbolic.FileText, title, nil)
+	return w.card(symbolic.FileText, title, dropdownGroup())
 }
 
 func (w *dayWidgets) deletedNote() []widget.Widget {
 	face := widget.NewButtonContent(widget.TextFace{Font: w.rows.font, Px: w.rows.px}, symbolic.FileText, shelllocale.T("wallpaper-note-choose"))
 	choose := dropdownButton(face, func() { w.ctx.RunRow(rowid.New(config.SearchNotes, rowid.NoteOnWallpaper)) })
-	return append(w.empty(shelllocale.T("wallpaper-note-deleted")), choose)
+	return []widget.Widget{w.empty(shelllocale.T("wallpaper-note-deleted")), choose}
 }
 
 func (w *dayWidgets) openNoteButton(id notesapi.ID) widget.Widget {

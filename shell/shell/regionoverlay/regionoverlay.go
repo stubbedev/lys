@@ -111,6 +111,9 @@ const (
 	// dimAlpha is the wash: rgba(0, 0, 0, 0.45).
 	dimAlpha    = 115
 	borderWidth = 2
+	// accentReach is how far the accent border and its dark ring reach
+	// past what they are around.
+	accentReach = borderWidth/2 + 1
 	labelGap    = 4
 	// handleSize is the diameter of the round handles on the corners and
 	// edge midpoints of a selection up for adjustment.
@@ -720,7 +723,7 @@ func (a *area) label(sel render.Rect) (pill, render.Rect) {
 // edge like cairo's stroke, on the dark ring that keeps it readable on
 // any content.
 func strokeAccent(cv *render.Canvas, r render.Rect, accent render.Color) {
-	cv.BorderRect(render.Rect{X: r.X - borderWidth/2 - 1, Y: r.Y - borderWidth/2 - 1, W: r.W + borderWidth + 2, H: r.H + borderWidth + 2}, 1, labelBacking)
+	cv.BorderRect(render.Rect{X: r.X - accentReach, Y: r.Y - accentReach, W: r.W + 2*accentReach, H: r.H + 2*accentReach}, 1, labelBacking)
 	cv.BorderRect(render.Rect{X: r.X - borderWidth/2, Y: r.Y - borderWidth/2, W: r.W + borderWidth, H: r.H + borderWidth}, borderWidth, accent)
 }
 

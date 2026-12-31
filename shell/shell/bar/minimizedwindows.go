@@ -86,7 +86,7 @@ func (m *minimizedWindowsModule) render() {
 			delete(m.entries, w)
 		}
 	}
-	m.root.Clear()
+	entries := make([]widget.Widget, 0, max(len(windows), 1))
 	for _, w := range windows {
 		e := m.entries[w]
 		if e == nil {
@@ -95,12 +95,13 @@ func (m *minimizedWindowsModule) render() {
 		}
 		e.SetIcon(m.hub.appIcon(w.AppID(), m.cfg.Icon), m.cfg.Icon)
 		e.SetTooltip(m.hub.windowTooltip(w))
-		m.root.Append(e, false)
+		entries = append(entries, e)
 	}
 	m.shown = windows
 	if len(windows) == 0 && m.cfg.ShowWhenEmpty {
-		m.root.Append(m.emptyEntry(), false)
+		entries = append(entries, m.emptyEntry())
 	}
+	m.root.show(entries)
 	m.root.SetVisible(len(windows) > 0 || m.cfg.ShowWhenEmpty)
 }
 

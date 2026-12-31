@@ -23,13 +23,14 @@ import (
 // question to answer, those that work, the recent ones, and a new one.
 type agentsView struct {
 	*widget.Box
-	ctx    ModuleContext
-	font   render.Font
-	px     float64
-	pages  *widget.Stack
-	groups *widget.Box
-	shown  *agents.Board
-	asked  *askedCard
+	ctx                      ModuleContext
+	font                     render.Font
+	px                       float64
+	pages                    *widget.Stack
+	groups                   *widget.Box
+	waiting, working, recent *sessionGroup
+	shown                    *agents.Board
+	asked                    *askedCard
 	*openFollow
 	popoverHook
 }
@@ -51,6 +52,7 @@ func agentsDropdown(ctx ModuleContext) widget.Widget {
 	v.AddClass("dropdown", "agents-dropdown")
 	v.Append(dropdownHeader(font, config.AgentsIcon, shelllocale.T("dropdown-agents-title")), false)
 	v.groups = widget.NewBox(widget.Column, 3*widget.Current().Spacing, 0)
+	v.waiting, v.working, v.recent = v.group("dropdown-agents-waiting"), v.group("dropdown-agents-working"), v.group("dropdown-agents-recent")
 	v.pages = pageStack()
 	v.pages.Add(agentsPage, growingScroll(scrolledCard(v.groups, "")))
 	v.pages.Add(noAgentsPage, widgets.EmptyState(widget.TextFace{Font: font, Px: px}, config.AgentsIcon, shelllocale.T("dropdown-agents-empty-title"), shelllocale.T("dropdown-agents-empty-description")))
@@ -84,28 +86,18 @@ func (v *agentsView) refresh() {
 		return
 	}
 	v.shown = &board
-	v.groups.Clear()
 	v.ask(board.Waiting)
+	var groups []widget.Widget
 	for _, g := range []struct {
-		name     string
+		*sessionGroup
 		sessions []agents.Session
-	}{
-		{"dropdown-agents-waiting", board.Waiting},
-		{"dropdown-agents-working", board.Working},
-		{"dropdown-agents-recent", board.Recent},
-	} {
-		if len(g.sessions) == 0 {
-			continue
+	}{{v.waiting, board.Waiting}, {v.working, board.Working}, {v.recent, board.Recent}} {
+		g.show(g.sessions, v.asked)
+		if len(g.sessions) > 0 {
+			groups = append(groups, g.Box)
 		}
-		rows := make([]widget.Widget, len(g.sessions))
-		for i, s := range g.sessions {
-			rows[i] = v.row(s)
-			if v.asked != nil && v.asked.session == s.ID {
-				rows[i] = widget.NewBox(widget.Column, widget.Current().Spacing, 0).Append(rows[i], false).Append(v.asked.root, false)
-			}
-		}
-		v.groups.Append(dropdownSection(v.label(styling.Caption, shelllocale.T(g.name), css.Caption, css.Heading, css.DimLabel), rows...), false)
 	}
+	v.groups.SetChildren(groups...)
 	page := agentsPage
 	if len(board.Waiting)+len(board.Working)+len(board.Recent) == 0 {
 		page = noAgentsPage
@@ -119,22 +111,58 @@ func (v *agentsView) label(role styling.TextRole, text string, classes ...string
 	return l
 }
 
+// sessionGroup is some sessions under what they have in common, the question that
+// is asked here below the one it is asked in.
+type sessionGroup struct {
+	*widget.Box
+	name *widget.Label
+	rows *listRows[sessionRowKey, agents.Session]
+}
+
+// sessionRowKey is what makes a row its session's: how it says what goes on in it.
+type sessionRowKey struct {
+	id    agentsapi.SessionID
+	state agentsapi.State
+}
+
+func (v *agentsView) group(name string) *sessionGroup {
+	g := &sessionGroup{
+		name: v.label(styling.Caption, shelllocale.T(name), css.Caption, css.Heading, css.DimLabel),
+		rows: newListRows(func(s agents.Session) sessionRowKey { return sessionRowKey{id: s.ID, state: s.State} }, v.row),
+	}
+	g.Box = dropdownSection(g.name)
+	return g
+}
+
+func (g *sessionGroup) show(sessions []agents.Session, asked *askedCard) {
+	parts := append([]widget.Widget{g.name}, g.rows.widgets(sessions)...)
+	if asked != nil {
+		if at := slices.IndexFunc(sessions, func(s agents.Session) bool { return s.ID == asked.session }); at >= 0 {
+			parts = slices.Insert(parts, at+2, widget.Widget(asked.root))
+		}
+	}
+	g.SetChildren(parts...)
+}
+
 // row is a session, which a press opens.
-func (v *agentsView) row(s agents.Session) widget.Widget {
+func (v *agentsView) row(s agents.Session) listRow[agents.Session] {
 	th := widget.Current()
-	name := v.label(styling.Body, s.Title)
+	name, project := v.label(styling.Body, s.Title), v.label(styling.Caption, s.Project, css.Caption, css.DimLabel)
 	name.SetEllipsize(widget.EllipsizeEnd)
 	line := widget.NewBox(widget.Row, th.Spacing, 0)
 	line.AppendAligned(v.sign(s.State), false, widget.AlignCenter)
 	line.AppendAligned(name, true, widget.AlignCenter)
-	line.AppendAligned(v.label(styling.Caption, s.Project, css.Caption, css.DimLabel), false, widget.AlignCenter)
+	line.AppendAligned(project, false, widget.AlignCenter)
 	row := dropdownButton(line, func() {
 		v.open(func(ctx context.Context, token string) error { return v.ctx.AgentsWindow.Open(ctx, s.ID, token) })
 	}, "agents-session", css.Activatable)
 	if s.State == agentsapi.StateFailed {
 		row.SetTooltip(shelllocale.T("agents-failed"))
 	}
-	return row
+	return listRow[agents.Session]{root: row, set: func(s agents.Session) {
+		name.SetText(s.Title)
+		project.SetText(s.Project)
+	}}
 }
 
 // sign says what goes on in a session.

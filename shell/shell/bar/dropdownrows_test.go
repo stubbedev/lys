@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/calendar/calendarapi"
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
@@ -19,15 +21,20 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/evdev"
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/mail/mailapi"
 	"github.com/stubbedev/lys/power/energy"
 	"github.com/stubbedev/lys/power/pause"
 	"github.com/stubbedev/lys/secrets/vault"
+	"github.com/stubbedev/lys/shell/service/agenda"
+	"github.com/stubbedev/lys/shell/service/agents"
 	"github.com/stubbedev/lys/shell/service/backgroundapps"
+	"github.com/stubbedev/lys/shell/service/mail"
 	"github.com/stubbedev/lys/shell/service/privacy"
 	"github.com/stubbedev/lys/shell/service/screenshare"
 	"github.com/stubbedev/lys/shell/service/treeman"
 	"github.com/stubbedev/lys/shell/service/weather"
 	"github.com/stubbedev/lys/ui/widget"
+	"github.com/stubbedev/lys/ui/widget/css"
 )
 
 // tickedList is a list of a dropdown over a source a test changes.
@@ -125,10 +132,9 @@ var tickedLists = []struct {
 		}}
 	}},
 	{"wifi networks", func(t *testing.T) tickedList {
-		wifi := &fakeWifiCtl{}
+		wifi := &fakeWifiCtl{aps: []network.AccessPoint{netAP("cafe", 60, network.SecurityWPA2, "/ap/1"), netAP("home", 80, network.SecurityWPA2, "/ap/2")}}
 		v, _, _ := newNetTestView(t, network.Snapshot{WifiEnabled: true}, netDeps{wifiCtl: wifi})
 		settleNetReads(t, v)
-		wifi.setAPs(netAP("cafe", 60, network.SecurityWPA2, "/ap/1"), netAP("home", 80, network.SecurityWPA2, "/ap/2"))
 		return tickedList{v.ctx, v.list, func() { v.apply(v.read(t.Context())) }, []listChange{
 			{"a weaker signal", func() {
 				wifi.setAPs(netAP("cafe", 40, network.SecurityWPA2, "/ap/1"), netAP("home", 80, network.SecurityWPA2, "/ap/2"))
@@ -269,6 +275,66 @@ var tickedLists = []struct {
 		return tickedList{ctx, v.loaded, v.refresh, []listChange{
 			{"a minute", func() { clock.Advance(time.Minute) }, 0, weatherUpdatedAgo(start, start.Add(time.Minute))},
 			{"a new day", func() { w.Daily = []weather.Daily{{Date: start, TempLow: 3, TempHigh: 19}} }, 1, "19"},
+		}}
+	}},
+	{"unread mail", func(t *testing.T) tickedList {
+		ctx := newTestContext(t, config.Defaults())
+		ctx.Mail = seededMail(t, ctx.Config.Mail, 0)
+		v := openView(t, ctx, mailDropdown).(*mailView)
+		s := onLoopOf(ctx, func() *mailSection { return v.sections[0] })
+		now := ctx.Clock.Now().Unix()
+		a := mail.AccountUnread{ID: "work", Name: "Work", Count: 2, Peek: []mailapi.Summary{peekMessage(1, now, "Ada", "Lunch", "At noon?"), peekMessage(2, now, "Cy", "Report", "")}}
+		return tickedList{ctx, s.item, func() { s.show(a) }, []listChange{
+			{"a new count", func() { a.Count = 7 }, 0, "7"},
+			{"a new subject", func() { a.Peek[0].Subject = "Dinner" }, 0, "Dinner"},
+			{"a message more", func() {
+				a.Peek = append([]mailapi.Summary{peekMessage(3, now, "Dee", "Fresh", "")}, a.Peek...)
+			}, 1, "Dee"},
+			{"a message that was read", func() { a.Peek = a.Peek[1:] }, 0, "Cy"},
+		}}
+	}},
+	{"agent sessions", func(t *testing.T) tickedList {
+		ctx := newTestContext(t, config.Defaults())
+		v := openView(t, ctx, agentsDropdown).(*agentsView)
+		sessions := []agents.Session{{ID: "a", Title: "Water the beds", State: agentsapi.StateWorks}, {ID: "b", Title: "Draw the path", State: agentsapi.StateWorks}}
+		return tickedList{ctx, v.working, func() { v.working.show(sessions, nil) }, []listChange{
+			{"a step of its work", func() { sessions[0].Updated = march10 }, 0, "Water the beds"},
+			{"a new title", func() { sessions[1].Title = "Draw the fence" }, 0, "Draw the fence"},
+			{"the order", func() { slices.Reverse(sessions) }, 0, "Water the beds"},
+		}}
+	}},
+	{"the calendar's day", func(t *testing.T) tickedList {
+		d := openCalendarDay(t, nil)
+		day := calendarDay{events: d.day(d.picked()), todos: marchTodos()[:2], near: -1, now: march10}
+		var lists agenda.Todos
+		return tickedList{d.ctx, d.agenda, func() { d.agenda.show(day, lists) }, []listChange{
+			{"a call that is near", func() { day.near = 0 }, 0, "Standup"},
+			{"a new name", func() { day.todos[0].Todo.Summary = "Send the bill" }, 0, "Send the bill"},
+			{"a color", func() { lists = d.ctx.Calendar.Todos() }, 0, "Send the bill"},
+			{"an event that is over", func() { day.events = day.events[1:]; day.near = -1 }, 0, "Review"},
+		}}
+	}},
+	{"todos", func(t *testing.T) tickedList {
+		ctx, v := openTodos(t, marchTodos())
+		todos := todosShown(marchTodos()[:2], agenda.Todos{}, func(calendarapi.Task) todoTime { return todoTime{"Today", css.DimLabel} })
+		return tickedList{ctx, v.today, func() { v.today.show(todos) }, []listChange{
+			{"one that is late now", func() { todos[1].when = todoTime{"Late", css.Error} }, 0, "Late"},
+			{"one that is done", func() { todos = todos[1:] }, 0, "Renew the domain"},
+		}}
+	}},
+	{"the day on the wallpaper", func(t *testing.T) tickedList {
+		ctx := calendarContext(t, marchStore(t))
+		ctx.Clock = fakeWallAt(march10)
+		d := todayOf(ctx)
+		w := onLoopOf(ctx, func() *dayWidgets {
+			w := newDayWidgets(ctx, []config.WallpaperWidget{config.WallpaperAgenda, config.WallpaperTodos}, func() today { return d })
+			w.show(d)
+			return w
+		})
+		return tickedList{ctx, w, func() { w.show(d) }, []listChange{
+			{"a minute", func() { d.now = d.now.Add(time.Minute) }, 0, "Standup"},
+			{"a call that is no longer near", func() { d.near = -1 }, 0, "Standup"},
+			{"an event that is over", func() { d.events = d.events[1:] }, 0, "Review"},
 		}}
 	}},
 }
