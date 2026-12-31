@@ -519,3 +519,53 @@ func TestPanedFocusRingGoesAroundTheDivider(t *testing.T) {
 		ringed("moved")
 	}
 }
+
+// A Paned is a Tab stop and a splitter while it has a divider: with a pane
+// missing or hidden it is neither, and the keys on a divider that goes move
+// on to what is left.
+func TestPanedWithoutADividerIsNoStop(t *testing.T) {
+	button := func() *Button { return NewButton(NewSpacer(10, 10), 0, 0) }
+	for _, tc := range []struct {
+		name string
+		lay  func() *Paned
+		stop bool
+	}{
+		{"both panes", func() *Paned { return NewPaned(Row, button(), button()) }, true},
+		{"no start pane", func() *Paned { return NewPaned(Row, nil, button()) }, false},
+		{"no end pane", func() *Paned { return NewPaned(Row, button(), nil) }, false},
+		{"start pane hidden", func() *Paned {
+			start := button()
+			start.SetVisible(false)
+			return NewPaned(Row, start, button())
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := panedFrame(tc.lay(), 200, 60)
+			st := Describe(p)
+			if st.TabStop != tc.stop || st.Focusable != tc.stop || (st.Role == RoleSplitter) != tc.stop {
+				t.Errorf("the paned is a Tab stop %v, focusable %v and a %s; want a splitter to stop at: %v", st.TabStop, st.Focusable, st.Role, tc.stop)
+			}
+		})
+	}
+
+	start, end := button(), button()
+	p := panedFrame(NewPaned(Row, start, end), 200, 60)
+	r := &Router{Root: p}
+	if err := r.SetFocus(p); err != nil {
+		t.Fatal(err)
+	}
+	start.SetVisible(false)
+	panedFrame(p, 200, 60)
+	if got := FocusRingRect(p); !got.Empty() {
+		t.Errorf("a divider that is gone has a ring at %+v", got)
+	}
+	r.FocusNext()
+	if r.Focused() != Widget(end) {
+		t.Errorf("Tab from a divider that is gone reaches %T, want the pane that is left", r.Focused())
+	}
+	start.SetVisible(true)
+	panedFrame(p, 200, 60)
+	if err := r.SetFocus(p); err != nil {
+		t.Errorf("the divider that came back takes no focus: %v", err)
+	}
+}

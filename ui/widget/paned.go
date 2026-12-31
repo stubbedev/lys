@@ -22,8 +22,9 @@ import (
 //
 // The handle owns a generous hit zone around the divider (the slop
 // overlaps the panes' edges); presses there drag, and the Paned is
-// keyboard-focusable: arrows nudge along the axis (by a twentieth of
-// the span, one pixel minimum), Home and End pin to the extremes.
+// keyboard-focusable while both panes show: arrows nudge along the axis
+// (by a twentieth of the span, one pixel minimum), Home and End pin to
+// the extremes.
 // The pane children keep their own input: hits outside the handle zone
 // reach them, and they join focus traversal through Children.
 type Paned struct {
@@ -366,6 +367,20 @@ func (p *Paned) inHandle(pt Point) bool { return dividerGrabs(p.handleRect(), p.
 
 // Role implements Roleer.
 func (p *Paned) Role() Role { return RoleSplitter }
+
+// a11yContent reads as no splitter while there is no divider. The Role
+// stays: a stylesheet matches it before the panes' styles, which may hide
+// one, are known.
+func (p *Paned) a11yContent(st A11yState) A11yState {
+	if !p.divided() {
+		st.Role = RoleNone
+	}
+	return st
+}
+
+// focusable implements focusOptOut: there is no divider to move while a
+// pane is missing or hidden.
+func (p *Paned) focusable() bool { return p.divided() }
 
 // HitTest returns the Paned inside the handle's hit zone — the handle
 // owns the press even where the slop overlaps a pane — then whatever
