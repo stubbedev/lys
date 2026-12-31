@@ -2,7 +2,6 @@ package spawn
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -18,7 +17,6 @@ import (
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/isolation"
-	"github.com/stubbedev/lys/lib/lazy"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 )
@@ -269,14 +267,22 @@ func escapeUnit(s string) string {
 	return b.String()
 }
 
-var unitEscape = lazy.Regexp{Pattern: `\\x[0-9a-f]{2}`}
-
 func unescapeUnit(s string) string {
-	return unitEscape.Get().ReplaceAllStringFunc(s, func(escaped string) string {
-		b, err := hex.DecodeString(escaped[len(`\x`):])
-		if err != nil {
-			return escaped
+	const mark, digits = `\x`, 2
+	var b strings.Builder
+	for {
+		plain, escaped, found := strings.Cut(s, mark)
+		b.WriteString(plain)
+		if !found {
+			return b.String()
 		}
-		return string(b)
-	})
+		code, err := strconv.ParseUint(escaped[:min(digits, len(escaped))], 16, 8)
+		if err != nil || len(escaped) < digits {
+			b.WriteString(mark)
+			s = escaped
+			continue
+		}
+		b.WriteByte(byte(code))
+		s = escaped[digits:]
+	}
 }

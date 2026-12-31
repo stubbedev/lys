@@ -37,6 +37,7 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"lib/atomicfile",
 		"lib/busauth",
 		"lib/compositor",
+		"lib/envref",
 		"lib/hexcolor",
 		"lib/isolation",
 		"lib/lazy",

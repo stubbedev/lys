@@ -377,6 +377,7 @@ func TestAppOfNamesTheAppOfAUnit(t *testing.T) {
 		manager + `app.slice/app-gnome\x2dsession-one\x2dtwo.service` + "\n":    "one-two",
 		manager + "session.slice/session-lys\\x2dshell-lys\\x2dlogin-7.scope\n": "",
 		manager + "app.slice/lys-agentd.service\n":                              "",
+		manager + `app.slice/app-lys-a\xzz\x2-7.scope`:                          `a\xzz\x2`,
 		manager + "app.slice/app-.scope\n":                                      "",
 		"0::/system.slice/udisks2.service\n":                                    "",
 		"0::/\n":                                                                "",
