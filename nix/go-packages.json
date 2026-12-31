@@ -9870,11 +9870,14 @@
       "ui/widget"
     ],
     "external": [
-      "reflect"
+      "reflect",
+      "slices"
+    ],
+    "testImports": [
+      "lib/render"
     ],
     "testExternal": [
       "math/rand/v2",
-      "slices",
       "testing"
     ]
   },
@@ -21079,6 +21082,7 @@
       "image/color",
       "image/draw",
       "image/png",
+      "maps",
       "reflect",
       "testing"
     ]
