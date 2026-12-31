@@ -201,8 +201,11 @@ func (s *Service) Messages(_ context.Context, req agentsapi.ListMessages) ([]age
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
 	all := s.Earlier[req.Session]
+	if v := s.Views[req.Session]; v != nil {
+		all = slices.Concat(all, v.Clone().Messages)
+	}
 	before := slices.IndexFunc(all, func(m agentsapi.Message) bool { return m.ID >= req.Before })
-	if before < 0 {
+	if before < 0 || req.Before == 0 {
 		before = len(all)
 	}
 	return slices.Clone(all[max(0, before-req.Limit):before]), s.Refused
@@ -678,6 +681,19 @@ func Prompted(id agentsapi.MessageID, parts ...agentsapi.Part) agentsapi.What {
 // Answered is that the model answered.
 func Answered(id agentsapi.MessageID, parts ...agentsapi.Part) agentsapi.What {
 	return added(agentsapi.Message{ID: id, Kind: agentsapi.KindAnswer, Parts: parts})
+}
+
+// Finished is an answer that the model is done with, for its calls to be made
+// when it has any.
+func Finished(id agentsapi.MessageID, parts ...agentsapi.Part) agentsapi.What {
+	m := agentsapi.Message{
+		ID: id, Kind: agentsapi.KindAnswer, Model: agentsapi.ModelRef{Provider: "claude", Model: "claude-opus-5-6"}, Parts: parts, Created: Now,
+		Finish: &agentsapi.Finish{Reason: agentsapi.StopDone, Took: 4 * time.Second},
+	}
+	if len(m.Calls()) > 0 {
+		m.Finish.Reason = agentsapi.StopTools
+	}
+	return added(m)
 }
 
 // Resulted is that calls of tools have their results.

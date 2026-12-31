@@ -42,13 +42,13 @@ func ForTheManual(s *Service) {
 	}
 	s.Happens(Knots, agentsapi.TurnChanged{Turn: agentsapi.Turn{Run: "k", Started: Now.Add(-48 * time.Second), Phase: agentsapi.PhaseTools}},
 		Prompted(1, agentsapi.Text{Text: "The harbour station shows twice the wind of the others. Find out why and fix it."}),
-		Answered(2, agentsapi.Reasoning{Text: "Do all stations report in the same unit?", Took: 6 * time.Second}, agentsapi.Text{Text: "I look at how the readings come in."},
+		Finished(2, agentsapi.Reasoning{Text: "Do all stations report in the same unit?", Took: 6 * time.Second}, agentsapi.Text{Text: "I look at how the readings come in."},
 			agentsapi.Call{ID: "c1", Tool: "search"}, agentsapi.Call{ID: "c2", Tool: "read"}, agentsapi.Call{ID: "c3", Tool: "edit"}),
 		Resulted(3,
 			did("c1", agentsapi.Detail{Action: "Search for Unit in wind"}),
 			did("c2", agentsapi.Detail{Action: "Read wind/speed.go", Path: Weather + "/wind/speed.go"}),
 			did("c3", agentsapi.Detail{Action: "Edit wind/speed.go", Path: Weather + "/wind/speed.go", Diff: diff.Lines(before, after).Unified(3), Added: 3, Removed: 1})),
-		Answered(4, agentsapi.Text{Text: "The harbour reports in **knots**, and they were read as metres per second:\n\n- 20 knots are 10.3 m/s, not 20.\n- The other stations stay as they are.\n\nThey are converted now. I run the tests and commit."},
+		Finished(4, agentsapi.Text{Text: "The harbour reports in **knots**, and they were read as metres per second:\n\n- 20 knots are 10.3 m/s, not 20.\n- The other stations stay as they are.\n\nThey are converted now. I run the tests and commit."},
 			agentsapi.Call{ID: "c4", Tool: "shell"}),
 		agentsapi.ToolOutput{Call: "c4", Action: "Run " + check, Command: check + " && " + commit},
 		agentsapi.ApprovalAsked{Approval: agentsapi.Approval{
