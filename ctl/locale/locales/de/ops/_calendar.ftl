@@ -91,6 +91,16 @@ calendar-create-example = ein Mittagessen am Freitag hinzufügen
 calendar-create-words = Was, wann und wo
 calendar-create-calendar = Der Kalender, zu dem er kommt, der übliche, wenn nicht angegeben
 
+## edit
+calendar-edit = Einen Termin der nächsten { $days } Tage ändern
+calendar-edit-help = Nur was angegeben ist, ändert sich. Die Wörter werden wie bei einem neuen Termin gelesen: Tag, Uhrzeit, Ort und Wiederholung ändern diese, und der Rest ist sein neuer Name. An einem anderen Tag behält er seine Uhrzeit, und er bleibt so lang, wie er war. Von einem wiederkehrenden Termin wird nur das nächste Mal geändert, wenn nichts anderes angegeben ist.
+calendar-edit-example-1 = ein Mittagessen und die späteren auf Freitag um eins legen
+calendar-edit-example-2 = einen Termin ohne Ort in einen anderen Kalender legen
+calendar-edit-words = Was anders werden soll: ein neuer Name, ein Tag, eine Uhrzeit, ein Ort
+calendar-edit-calendar = Der Kalender, in den er mit allen Malen kommt
+calendar-edit-tell = Wem die Änderung gesagt wird; nicht niemandem, wo der Server des Kalenders die Gäste selbst benachrichtigt
+calendar-error-one-time = die Wiederholung lässt sich nicht für ein einziges Mal ändern: geben Sie { $flag } later oder all an
+
 ## answer
 calendar-answer = Eine Einladung beantworten
 calendar-answer-help = Wer einlädt, erfährt es per E-Mail.

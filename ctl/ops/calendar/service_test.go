@@ -181,3 +181,54 @@ func TestAChangeIsTakenBackByWhatItPrinted(t *testing.T) {
 	}
 	refused(added, "it has been changed since")
 }
+
+// TestAnEventThatRepeatsIsEditedAsItsTimesAreChosen edits a day-long series, whose
+// next time is today's.
+func TestAnEventThatRepeatsIsEditedAsItsTimesAreChosen(t *testing.T) {
+	for times, want := range map[calendarapi.Scope]string{
+		calendarapi.This:  "walk, run, run, run",
+		calendarapi.Later: "walk, walk, walk, walk",
+		calendarapi.All:   "walk, walk, walk, walk",
+	} {
+		t.Run(string(times), func(t *testing.T) {
+			dbustest.Session(t)
+			served := startCalendars(t)
+			start := time.Now().UTC()
+			if _, err := served.AddEvent(t.Context(), "", calendarapi.Event{
+				Summary: "run", Start: calendarapi.DayOf(start), End: calendarapi.DayOf(start.AddDate(0, 0, 1)), Rule: "FREQ=DAILY;COUNT=4",
+			}, false); err != nil {
+				t.Fatal(err)
+			}
+			other, err := served.AddCalendar(t.Context(), calendarapi.NewCalendar{Kind: calendarapi.Local, Name: "Other", Holds: calendarapi.Holds{Events: true}})
+			if err != nil || other.ID == "" {
+				t.Fatal(err)
+			}
+			noun := Noun(connect(t))
+			names := func() string {
+				t.Helper()
+				got := clitest.Run(noun, "calendar", "events", "--from", "today")
+				var out []string
+				for line := range strings.Lines(got.Out) {
+					out = append(out, strings.Split(line, "\t")[1])
+				}
+				return strings.Join(out, ", ")
+			}
+			got := clitest.Run(noun, "calendar", "edit", "run", "walk", "--calendar", "Other", "--times", string(times))
+			_, undo, ok := strings.Cut(strings.TrimSpace(got.Out), "to undo:\t")
+			if got.Status != 0 || !ok || !strings.Contains(got.Out, "Calendar\tOther\n") {
+				t.Fatalf("edit: %+v", got)
+			}
+			if now := names(); now != want {
+				t.Errorf("the events are %s, want %s", now, want)
+			}
+			for command := range strings.SplitSeq(undo, " && ") {
+				if back := clitest.Run(noun, strings.Fields(command)[1:]...); back.Status != 0 {
+					t.Fatalf("%s: %+v", command, back)
+				}
+			}
+			if now := names(); now != "run, run, run, run" {
+				t.Errorf("taken back, the events are %s", now)
+			}
+		})
+	}
+}

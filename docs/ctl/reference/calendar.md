@@ -368,6 +368,57 @@ With `--json` it prints an object:
 | `answer` | string, left out when empty |
 | `undo` | string |
 
+## edit
+
+Change an event of the next 31 days. What it does cannot be undone, unless it prints the command that takes it back.
+
+```sh
+lysctl calendar edit EVENT [WORDS...] [OPTION]...
+```
+
+Only what is given changes. The words are read as those of a new event: a day, a time, a place after “at” and how it repeats change those, and what is left is its new name. On another day it keeps its time, and it stays as long as it was. Of an event that repeats, its next time alone changes unless other times are given.
+
+| Argument | Meaning |
+| --- | --- |
+| `EVENT` | The name or the uid of an event |
+| `WORDS` | What is to be another: a new name, a day, a time, a place |
+
+| Option | Meaning |
+| --- | --- |
+| `--calendar STRING` | The calendar to move it to, with all its times |
+| `--clear STRING` | A part to have nothing in; can be given again (repeat, location, categories) |
+| `--tell STRING` | Whom to tell of the change; not nobody where the calendar’s server tells the guests by itself (guests, nobody) (guests when left out) |
+| `--times STRING` | Which times of an event that repeats: this one, this and later ones, or all (this, later, all) (this when left out) |
+
+```sh
+# move a lunch and the later ones to Friday at one
+lysctl calendar edit lunch friday 13:00 --times later
+# have an event be nowhere, in another calendar
+lysctl calendar edit standup --clear location --calendar Work
+```
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `uid` | string |
+| `summary` | string |
+| `start` | string |
+| `end` | string |
+| `all_day` | boolean |
+| `location` | string, left out when empty |
+| `description` | string, left out when empty |
+| `url` | string, left out when empty |
+| `call` | string, left out when empty |
+| `attendees` | array of objects, left out when empty |
+| `attendees[].name` | string, left out when empty |
+| `attendees[].address` | string |
+| `calendar` | string |
+| `color` | string, left out when empty |
+| `answer` | string, left out when empty |
+| `undo` | string |
+| `undo_then` | array of strings, left out when empty |
+
 ## answer
 
 Answer an invitation. The command it prints takes it back.

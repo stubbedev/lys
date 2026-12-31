@@ -59,6 +59,17 @@ contact-create-birthday = De verjaardag, als 1990-03-31, of --03-31 zonder jaar
 contact-create-note = Een notitie over het contact
 contact-create-book = Het adresboek om aan toe te voegen, het gebruikelijke als er geen is genoemd
 
+## edit
+contact-edit = Een contact wijzigen
+contact-edit-help = Alleen wat opgegeven is verandert. De opgegeven adressen of nummers zijn daarna alle die er zijn.
+contact-edit-example-1 = wijzigen waar een contact werkt, en de verjaardag vergeten
+contact-edit-example-2 = een adres toevoegen aan het adres dat er is
+contact-edit-book = Het adresboek om het contact naar te verplaatsen
+contact-error-several-cards =
+    { $count ->
+       *[other] het contact heeft { $count } kaarten, en er kan er maar één tegelijk worden verplaatst: verplaats die in het venster Contacten
+    }
+
 ## delete
 contact-delete = Een contact verwijderen
 contact-delete-help = Alle kaarten van het contact worden verwijderd, ook op de server van een account.

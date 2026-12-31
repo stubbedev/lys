@@ -30,6 +30,15 @@ todo-create-example = añadir una tarea que vence el lunes
 todo-create-words = Qué hacer, y para cuándo
 todo-create-list = La lista a la que añadirla; la habitual si no se indica
 
+## edit
+todo-edit = Cambiar una tarea pendiente
+todo-edit-help = Solo cambia lo que se indica. Las palabras se leen como las de una tarea nueva: un día, una hora, cómo se repite y su urgencia cambian eso, y el resto es su nuevo nombre. En otro día conserva su hora.
+todo-edit-example-1 = hacer que una tarea venza el martes y sea más urgente
+todo-edit-example-2 = dejar una tarea sin fecha, en otra lista
+todo-edit-words = Qué debe ser otro: un nombre nuevo, un día, una hora
+todo-edit-list = La lista a la que moverla, con sus partes y todas sus veces
+todo-edit-times = Qué veces de una tarea periódica: esta, esta y las siguientes, o todas
+
 ## done
 todo-done = Marcar una tarea como hecha
 

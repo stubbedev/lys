@@ -30,6 +30,15 @@ todo-create-example = voeg een taak toe voor maandag
 todo-create-words = Wat te doen, en voor wanneer
 todo-create-list = De lijst om hem aan toe te voegen, de gebruikelijke als niets opgegeven is
 
+## edit
+todo-edit = Wijzig een taak die niet gedaan is
+todo-edit-help = Alleen wat opgegeven is verandert. De woorden worden gelezen als die van een nieuwe taak: een dag, een tijd, de herhaling en hoe dringend hij is veranderen die, en de rest is zijn nieuwe naam. Op een andere dag houdt hij zijn tijd.
+todo-edit-example-1 = een taak op dinsdag zetten, en dringender maken
+todo-edit-example-2 = een taak zonder datum in een andere lijst zetten
+todo-edit-words = Wat anders moet worden: een nieuwe naam, een dag, een tijd
+todo-edit-list = De lijst om hem naar te verplaatsen, met zijn onderdelen en al zijn keren
+todo-edit-times = Welke keren van een terugkerende taak: deze, deze en latere, of alle
+
 ## done
 todo-done = Vink een taak af
 

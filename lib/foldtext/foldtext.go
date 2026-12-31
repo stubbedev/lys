@@ -1,4 +1,5 @@
-package text
+// Package foldtext compares text by how it is typed in a hurry.
+package foldtext
 
 import (
 	"strings"

@@ -55,6 +55,7 @@ calendar_show
 calendar_next
 calendar_join
 calendar_create
+calendar_edit
 calendar_answer
 calendar_delete
 calendar_problems
@@ -106,6 +107,7 @@ contact_search
 contact_show
 contact_birthdays
 contact_create
+contact_edit
 contact_delete
 contact_undo
 contact_import
@@ -288,6 +290,7 @@ system_disks
 todo_list
 todo_search
 todo_create
+todo_edit
 todo_done
 todo_reopen
 todo_delete

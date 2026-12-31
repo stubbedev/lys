@@ -91,6 +91,16 @@ calendar-create-example = voeg een lunch op vrijdag toe
 calendar-create-words = Wat, wanneer en waar
 calendar-create-calendar = De agenda om hem aan toe te voegen, de gebruikelijke als niets opgegeven is
 
+## edit
+calendar-edit = Wijzig een afspraak van de komende { $days } dagen
+calendar-edit-help = Alleen wat opgegeven is verandert. De woorden worden gelezen als die van een nieuwe afspraak: een dag, een tijd, een plaats en de herhaling veranderen die, en de rest is zijn nieuwe naam. Op een andere dag houdt hij zijn tijd, en hij duurt even lang als eerst. Van een terugkerende afspraak verandert alleen de volgende keer, tenzij iets anders opgegeven is.
+calendar-edit-example-1 = een lunch en de latere naar vrijdag een uur verplaatsen
+calendar-edit-example-2 = een afspraak zonder plaats in een andere agenda zetten
+calendar-edit-words = Wat anders moet worden: een nieuwe naam, een dag, een tijd, een plaats
+calendar-edit-calendar = De agenda om hem naar te verplaatsen, met al zijn keren
+calendar-edit-tell = Wie over de wijziging te vertellen; niet niemand waar de server van de agenda de gasten zelf inlicht
+calendar-error-one-time = de herhaling verandert niet voor één keer: geef { $flag } later of all op
+
 ## answer
 calendar-answer = Beantwoord een uitnodiging
 calendar-answer-help = De organisator hoort het per e-mail.

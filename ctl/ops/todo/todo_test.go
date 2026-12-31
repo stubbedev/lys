@@ -28,12 +28,16 @@ func TestTheTestsReachNoHostSession(t *testing.T) { testhome.RequireNoHostSessio
 
 func TestImportingCostsNothing(t *testing.T) { testbuild.RequireNoInit(t) }
 
+func now() time.Time { return time.Date(2026, time.March, 4, 12, 0, 0, 0, time.UTC) }
+
+func on(c *dial.Connections) op.Noun { return noun(onCalendar1(c), now) }
+
 // serve is the todos of a calendar with one todo, on the session bus of the
 // test.
 func serve(t *testing.T) (*service.Service, *dial.Connections) {
 	t.Helper()
 	dbustest.Session(t)
-	s := calendartest.Serve(t, dbustest.SessionConn(t), time.Date(2026, time.March, 4, 12, 0, 0, 0, time.UTC))
+	s := calendartest.Serve(t, dbustest.SessionConn(t), now())
 	put(t, s, "bread")
 	c := dial.New()
 	t.Cleanup(func() { _ = c.Close() })
@@ -69,23 +73,84 @@ func TestCommands(t *testing.T) {
 		{"delete bread --yes", clitest.Outcome{Out: breadRow + undo("5")}},
 		{"reopen bread", clitest.Outcome{Status: 1, Err: "lysctl todo reopen: the calendar service: no todo is called \"bread\"\n"}},
 	} {
-		if got := clitest.Run(Noun(c), append([]string{"todo"}, strings.Fields(tc.args)...)...); got != tc.want {
+		if got := clitest.Run(on(c), append([]string{"todo"}, strings.Fields(tc.args)...)...); got != tc.want {
 			t.Errorf("%s: got %+v\nwant %+v", tc.args, got, tc.want)
 		}
+	}
+}
+
+func TestATodoIsEdited(t *testing.T) {
+	const home = calendartest.Name
+	undo := func(changes string) string { return "\nto undo:\t" + changes + "\n" }
+	misused := func(why string) clitest.Outcome {
+		return clitest.Outcome{Status: 2, Err: "lysctl todo edit: " + why + "\nRun 'lysctl todo edit --help' for how to use it.\n"}
+	}
+	for _, tc := range []struct {
+		args string
+		want clitest.Outcome
+		// list is what there is then.
+		list string
+	}{
+		{"edit bread tomorrow", clitest.Outcome{Out: "bread\t2026-03-05\t" + home + undo("lysctl calendar undo 2")}, "bread\t2026-03-05\t" + home},
+		{"edit bread rye bread", clitest.Outcome{Out: "rye bread\t2026-03-06\t" + home + undo("lysctl calendar undo 2")}, "rye bread\t2026-03-06\t" + home},
+		{"edit bread 9:00 !!", clitest.Outcome{Out: "bread\t2026-03-06 09:00\t" + home + undo("lysctl calendar undo 2")}, "bread\t2026-03-06 09:00\t" + home},
+		{"edit bread --clear due", clitest.Outcome{Out: "bread\t" + home + undo("lysctl calendar undo 2")}, "bread\t\t" + home},
+		{"edit bread --list Shop", clitest.Outcome{Out: "bread\t2026-03-06\tShop" + undo("lysctl calendar undo 2")}, "bread\t2026-03-06\tShop"},
+		{"edit bread rolls --list Shop", clitest.Outcome{Out: "rolls\t2026-03-06\tShop" + undo("lysctl calendar undo 3 && lysctl calendar undo 2")}, "rolls\t2026-03-06\tShop"},
+		{"edit bread bread --list " + home, clitest.Outcome{Out: "bread\t2026-03-06\t" + home + "\n"}, "bread\t2026-03-06\t" + home},
+		{"edit bread", misused("there is nothing to change: say what is to be another, or what to clear"), "bread\t2026-03-06\t" + home},
+		{"edit bread friday --clear due", misused("due is both given and to be cleared"), "bread\t2026-03-06\t" + home},
+		{"edit bread --clear summary", misused("--clear: \"summary\" is not one of due, repeat, priority, location, categories"), "bread\t2026-03-06\t" + home},
+		{"edit butter friday", clitest.Outcome{Status: 1, Err: "lysctl todo edit: the calendar service: no todo is called \"butter\"\n"}, "bread\t2026-03-06\t" + home},
+		{"edit bread rolls --list gone", clitest.Outcome{Status: 1, Err: "lysctl todo edit: the calendar service: no calendar is called \"gone\"\n"}, "bread\t2026-03-06\t" + home},
+	} {
+		t.Run(tc.args, func(t *testing.T) {
+			s, c := serve(t)
+			if _, err := s.AddCalendar(t.Context(), calendarapi.NewCalendar{Kind: calendarapi.Local, Name: "Shop", Holds: calendarapi.Holds{Todos: true}}); err != nil {
+				t.Fatal(err)
+			}
+			run := func(args ...string) clitest.Outcome { return clitest.Run(on(c), append([]string{"todo"}, args...)...) }
+			got := run(strings.Fields(tc.args)...)
+			if got != tc.want {
+				t.Errorf("got %+v\nwant %+v", got, tc.want)
+			}
+			if list := run("list"); list.Out != tc.list+"\t\n" {
+				t.Errorf("then there is %q, want %q", list.Out, tc.list)
+			}
+		})
+	}
+}
+
+func TestOneTimeOfATodoDoesNotChangeHowItRepeats(t *testing.T) {
+	s, c := serve(t)
+	due := calendarapi.DayOf(now())
+	if _, err := s.AddTodo(t.Context(), calendarapi.Place{}, calendarapi.Todo{Summary: "water", Due: due, Rule: "FREQ=DAILY"}, calendarapi.RemindAsGiven); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args string) clitest.Outcome {
+		return clitest.Run(on(c), strings.Fields("todo edit water "+args)...)
+	}
+	for _, args := range []string{"every week", "--clear repeat", "--clear due"} {
+		if got := run(args); got.Status != int(op.Misused) || !strings.Contains(got.Err, "give --times later or all") {
+			t.Errorf("%s: %+v", args, got)
+		}
+	}
+	if got := run("--clear due --times all"); got.Status != 0 || !strings.HasPrefix(got.Out, "water\t"+calendartest.Name) {
+		t.Errorf("for all times: %+v", got)
 	}
 }
 
 func TestTodosOfOneNameAreToldApartByUID(t *testing.T) {
 	s, c := serve(t)
 	put(t, s, "bread")
-	if got := clitest.Run(Noun(c), "todo", "done", "bread"); got.Status != 1 || !strings.Contains(got.Err, "by its uid") {
+	if got := clitest.Run(on(c), "todo", "done", "bread"); got.Status != 1 || !strings.Contains(got.Err, "by its uid") {
 		t.Errorf("done: %+v", got)
 	}
 	tasks, err := s.OpenTodos(t.Context(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := clitest.Run(Noun(c), "todo", "done", tasks[0].UID); got.Status != 0 {
+	if got := clitest.Run(on(c), "todo", "done", tasks[0].UID); got.Status != 0 {
 		t.Errorf("done by uid: %+v", got)
 	}
 }

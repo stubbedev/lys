@@ -24,6 +24,8 @@ type people interface {
 	Persons(ctx context.Context, ids []contactsapi.CardID) ([]contactsapi.Person, error)
 	Days(ctx context.Context) ([]contactsapi.Day, error)
 	AddContact(ctx context.Context, to contactsapi.BookID, contact contactsapi.Contact) (contactsapi.Changed, error)
+	ChangeContact(ctx context.Context, id contactsapi.CardID, from, to contactsapi.Contact) (contactsapi.Changed, error)
+	MoveCard(ctx context.Context, id contactsapi.CardID, to contactsapi.BookID) (contactsapi.Changed, error)
 	DeletePeople(ctx context.Context, ids []contactsapi.CardID) (contactsapi.Token, error)
 	Import(ctx context.Context, to contactsapi.BookID, file []byte) (contactsapi.Imported, error)
 	Export(ctx context.Context, ids []contactsapi.CardID) ([]byte, error)

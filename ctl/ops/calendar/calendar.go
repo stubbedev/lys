@@ -31,7 +31,7 @@ func noun(on op.Service[agenda]) op.Noun {
 			return []op.Operation{
 				list(on), add(on), remove(on), sync(on),
 				events(on), search(on), show(on), next(on), join(on), watch(on),
-				create(on), answer(on), deleteEvent(on),
+				create(on), edit(on), answer(on), deleteEvent(on),
 				problems(on), settle(on), undoing.Operation(on, calendarapi.Program, agenda.Undo, calendars.TakenBack),
 			}
 		},
@@ -95,6 +95,10 @@ var calendarFields = op.Fields[Calendar]{
 
 func completing(on op.Service[agenda], p op.Param) op.Param {
 	return p.Completing(named.Completing(on, func(ctx context.Context, a agenda) ([]calendarapi.Calendar, error) { return a.Calendars(ctx) }, calendars.Candidate))
+}
+
+func calendarParam(on op.Service[agenda], into *string, help locale.Key) op.Param {
+	return completing(on, op.Flag("calendar", into, help))
 }
 
 func list(on op.Service[agenda]) op.Operation {
@@ -224,7 +228,7 @@ func events(on op.Service[agenda]) op.Operation {
 			return []op.Param{
 				op.Flag("from", &p.From, locale.Key("calendar-events-from")),
 				op.Flag("until", &p.Until, locale.Key("calendar-events-until")),
-				completing(on, op.Flag("calendar", &p.Calendar, locale.Key("calendar-events-calendar"))),
+				calendarParam(on, &p.Calendar, "calendar-events-calendar"),
 			}
 		},
 		Run: listEvents,

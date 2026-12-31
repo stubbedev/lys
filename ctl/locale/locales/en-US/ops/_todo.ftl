@@ -30,6 +30,15 @@ todo-create-example = add a todo that is due on Monday
 todo-create-words = What to do, and by when
 todo-create-list = The list to add it to, the usual one unless given
 
+## edit
+todo-edit = Change a todo that is not done
+todo-edit-help = Only what is given changes. The words are read as those of a new todo: a day, a time, how it repeats and how urgent it is change those, and what is left is its new name. On another day it keeps its time.
+todo-edit-example-1 = have a todo be due on Tuesday, and be more urgent
+todo-edit-example-2 = have a todo be due no more, in another list
+todo-edit-words = What is to be another: a new name, a day, a time
+todo-edit-list = The list to move it to, with its parts and all its times
+todo-edit-times = Which times of a todo that repeats: this one, this and later ones, or all
+
 ## done
 todo-done = Check a todo off
 

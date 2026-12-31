@@ -30,6 +30,15 @@ todo-create-example = aggiungi un’attività che scade lunedì
 todo-create-words = Che cosa fare, ed entro quando
 todo-create-list = L’elenco a cui aggiungerla, quello abituale se non indicato
 
+## edit
+todo-edit = Modifica un’attività da fare
+todo-edit-help = Cambia solo ciò che è indicato. Le parole sono lette come quelle di una nuova attività: un giorno, un’ora, la ripetizione e l’urgenza cambiano questi, e il resto è il suo nuovo nome. In un altro giorno mantiene la sua ora.
+todo-edit-example-1 = far scadere un’attività martedì, e renderla più urgente
+todo-edit-example-2 = lasciare un’attività senza scadenza, in un altro elenco
+todo-edit-words = Che cosa deve cambiare: un nuovo nome, un giorno, un’ora
+todo-edit-list = L’elenco in cui spostarla, con le sue parti e tutte le sue volte
+todo-edit-times = Quali volte di un’attività che si ripete: questa, questa e le successive, o tutte
+
 ## done
 todo-done = Segna un’attività come fatta
 

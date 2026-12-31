@@ -21,8 +21,11 @@ type keeper interface {
 	SearchTodos(ctx context.Context, words string, limit uint32) ([]calendarapi.Task, error)
 	Todos(ctx context.Context, keys []calendarapi.Key) ([]calendarapi.Task, error)
 	QuickTodo(ctx context.Context, to calendarapi.Place, words, language string) (calendarapi.Changed, error)
+	ChangeTodo(ctx context.Context, k calendarapi.Key, s calendarapi.Scope, from, to calendarapi.Todo) (calendarapi.Changed, error)
+	PlaceTodo(ctx context.Context, k calendarapi.Key, to calendarapi.Place, r calendarapi.Reach) (calendarapi.Changed, error)
 	SetDone(ctx context.Context, keys []calendarapi.Key, done bool) (calendarapi.Token, error)
 	DeleteTodos(ctx context.Context, keys []calendarapi.Key, r calendarapi.Reach) (calendarapi.Token, error)
+	Undo(ctx context.Context, t calendarapi.Token) (calendarapi.Token, error)
 	Changes(ctx context.Context) (<-chan struct{}, func() error, error)
 }
 

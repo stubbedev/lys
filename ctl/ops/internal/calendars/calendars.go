@@ -16,11 +16,20 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 )
 
+// noun has the operation that takes back what was changed of events and todos.
+const noun = "calendar"
+
 // Change is what takes a change of a calendar, an event or a todo back.
 type Change = undoing.Change[calendarapi.Token]
 
 // TakenBack says how c is, a todo's too.
-func TakenBack(c Change) op.Line { return c.By("calendar") }
+func TakenBack(c Change) op.Line { return c.By(noun) }
+
+// Changes is what takes back all that one operation changed.
+type Changes = undoing.Changes[calendarapi.Token]
+
+// AllTakenBack is d, which then says how c are.
+func AllTakenBack(d op.Document, c Changes) op.Document { return c.After(d, noun) }
 
 // Service is lys-calendar, as a message names it.
 func Service() dial.Identity {

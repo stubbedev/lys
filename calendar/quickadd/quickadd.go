@@ -11,8 +11,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/calendar/calendarapi"
+	"github.com/stubbedev/lys/lib/foldtext"
 	"github.com/stubbedev/lys/lib/ical"
-	"github.com/stubbedev/lys/lib/text"
 )
 
 // Entry is what was read. What was not said is zero: one with no Start is of no
@@ -293,7 +293,7 @@ type token struct {
 	from, to    int
 }
 
-func plain(s string) string { return text.Plain(strings.ReplaceAll(s, "’", "'")) }
+func plain(s string) string { return foldtext.Plain(strings.ReplaceAll(s, "’", "'")) }
 
 func tokens(text string) []token {
 	var out []token
@@ -340,12 +340,16 @@ func (r Reader) Read(text string, now time.Time) Entry { return r.ReadOn(text, n
 
 // ReadOn is Read of what was begun on a day, which a time without one is of.
 func (r Reader) ReadOn(text string, now, begun time.Time) Entry {
-	p := parser{Reader: r, now: now, begun: dateOf(begun, 0), text: tokens(text)}
+	return r.parse(text, now, begun).entry()
+}
+
+func (r Reader) parse(text string, now, begun time.Time) *parser {
+	p := &parser{Reader: r, now: now, begun: dateOf(begun, 0), text: tokens(text)}
 	p.taken = make([]bool, len(p.text))
 	for i := 0; i < len(p.text); {
 		i += max(p.expression(i), 1)
 	}
-	return p.entry()
+	return p
 }
 
 // take has the words from i to end be of what they mean.
@@ -400,8 +404,11 @@ type parser struct {
 	now time.Time
 	// begun is the day of what no day is said of.
 	begun time.Time
-	text  []token
-	taken []bool
+	// hasName is that what is read has a name already, so that the text may be of
+	// where it is alone.
+	hasName bool
+	text    []token
+	taken   []bool
 
 	day, lastDay time.Time
 	// byWeekday is a day that was named by its weekday, which today may be.
@@ -1151,14 +1158,14 @@ func (p *parser) located() string {
 			continue
 		}
 		first, _ := utf8.DecodeRuneInString(p.text[i+1].text)
-		if p.at(i) != "@" && !unicode.IsUpper(first) && !p.text[i+1].quoted && (i == 0 || !p.taken[i-1]) {
+		if p.at(i) != "@" && !unicode.IsUpper(first) && !p.text[i+1].quoted && (i == 0 && !p.hasName || i > 0 && !p.taken[i-1]) {
 			continue
 		}
 		end := i + 1
 		for end < len(p.text) && !p.taken[end] {
 			end++
 		}
-		if i == 0 && end == len(p.text) || p.literally(i, end) {
+		if i == 0 && end == len(p.text) && !p.hasName || p.literally(i, end) {
 			continue
 		}
 		where := p.join(i+1, end)
@@ -1255,19 +1262,26 @@ func (p *parser) settle() {
 		from = dateOf(from, 1)
 	}
 	switch {
-	case p.day.IsZero() && p.rule != nil && len(p.rule.ByDay) > 0:
-		p.day = from
-		for !slices.ContainsFunc(p.rule.ByDay, func(d ical.WeekdayNum) bool { return d.Day == p.day.Weekday() }) {
-			p.day = dateOf(p.day, 1)
-		}
 	case p.day.IsZero() && (p.start.stated || p.rule != nil) && p.moment.IsZero():
-		p.day = from
+		p.day = p.firstFrom(from)
 	case p.byWeekday && p.day.Equal(p.today()) && (passed || !p.start.stated):
 		p.day = dateOf(p.day, 7)
 		if !p.lastDay.IsZero() {
 			p.lastDay = dateOf(p.lastDay, 7)
 		}
 	}
+}
+
+// firstFrom is the first day from a day on that it repeats on, the day itself
+// where no weekdays were said.
+func (p *parser) firstFrom(day time.Time) time.Time {
+	if p.rule == nil || len(p.rule.ByDay) == 0 {
+		return day
+	}
+	for !slices.ContainsFunc(p.rule.ByDay, func(d ical.WeekdayNum) bool { return d.Day == day.Weekday() }) {
+		day = dateOf(day, 1)
+	}
+	return day
 }
 
 func (p *parser) onDay(day time.Time, h hour) time.Time {

@@ -32,6 +32,13 @@ type agenda interface {
 	// Full is events with all they have, without those that are gone.
 	Full(ctx context.Context, events []Event) ([]Event, error)
 	New(ctx context.Context, to calendarapi.Calendar, words string) (Changed, error)
+	// Kept is an event as its calendar has it.
+	Kept(ctx context.Context, e Event) (calendarapi.Event, error)
+	// Change changes what to has other than from, which is what the event was.
+	Change(ctx context.Context, e Event, times calendarapi.Scope, from, to calendarapi.Event, tell calendarapi.Tell) (calendarapi.Changed, error)
+	Move(ctx context.Context, k calendarapi.Key, to calendarapi.CalendarID) (calendarapi.Changed, error)
+	// Of is the event of a key.
+	Of(ctx context.Context, k calendarapi.Key) (Event, error)
 	Answer(ctx context.Context, e Event, times calendarapi.Scope, a ical.Answer, comment string) (Changed, error)
 	Delete(ctx context.Context, e Event, times calendarapi.Scope, tell calendarapi.Tell) (calendarapi.Token, error)
 	// Problems are the changes that did not go through.
@@ -142,25 +149,57 @@ func (s service) New(ctx context.Context, to calendarapi.Calendar, words string)
 	if err != nil {
 		return Changed{}, err
 	}
-	e, err := s.event(ctx, added.Key, to.Look)
-	return Changed{e, calendars.Change{Undo: added.Undo}}, err
+	d, err := s.details(ctx, added.Key)
+	return Changed{described(d, to.Look), calendars.Change{Undo: added.Undo}}, err
 }
 
-// event is the one of k, in the calendar of a look.
-func (s service) event(ctx context.Context, k calendarapi.Key, look calendarapi.Look) (Event, error) {
-	read, err := s.client.Details(ctx, []calendarapi.Key{k})
+func (s service) Kept(ctx context.Context, e Event) (calendarapi.Event, error) {
+	d, err := s.details(ctx, e.key)
+	return d.Event, err
+}
+
+func (s service) Change(ctx context.Context, e Event, times calendarapi.Scope, from, to calendarapi.Event, tell calendarapi.Tell) (calendarapi.Changed, error) {
+	return s.client.ChangeEvent(ctx, e.key, times, from, to, tell)
+}
+
+func (s service) Move(ctx context.Context, k calendarapi.Key, to calendarapi.CalendarID) (calendarapi.Changed, error) {
+	return s.client.MoveEntry(ctx, k, to)
+}
+
+func (s service) Of(ctx context.Context, k calendarapi.Key) (Event, error) {
+	d, err := s.details(ctx, k)
 	if err != nil {
 		return Event{}, err
 	}
-	if len(read) == 0 {
-		return Event{}, calendarapi.ErrNoSuchEntry
+	all, err := s.client.Calendars(ctx)
+	if err != nil {
+		return Event{}, err
 	}
-	d := read[0]
+	at := slices.IndexFunc(all, func(c calendarapi.Calendar) bool { return c.ID == d.Calendar })
+	if at < 0 {
+		return Event{}, calendarapi.ErrNoSuchCalendar
+	}
+	return described(d, all[at].Look), nil
+}
+
+func (s service) details(ctx context.Context, k calendarapi.Key) (calendarapi.Details, error) {
+	read, err := s.client.Details(ctx, []calendarapi.Key{k})
+	if err != nil {
+		return calendarapi.Details{}, err
+	}
+	if len(read) == 0 {
+		return calendarapi.Details{}, calendarapi.ErrNoSuchEntry
+	}
+	return read[0], nil
+}
+
+// described is an event in the calendar of a look.
+func described(d calendarapi.Details, look calendarapi.Look) Event {
 	return Event{
 		UID: d.UID, Summary: d.Event.Summary, Start: d.Event.Start.In(time.Local), End: d.Event.End.In(time.Local),
 		AllDay: d.Event.Start.Kind == calendarapi.Day, Location: d.Event.Location, Call: d.Call.URL,
 		Calendar: look.Name, Color: cmp.Or(d.Event.Color, look.Color), key: d.Key, in: d.Calendar,
-	}.with(d), nil
+	}.with(d)
 }
 
 func (s service) Answer(ctx context.Context, e Event, times calendarapi.Scope, a ical.Answer, comment string) (Changed, error) {

@@ -30,6 +30,15 @@ todo-create-example = eine Aufgabe hinzufügen, die am Montag fällig ist
 todo-create-words = Was zu tun ist, und bis wann
 todo-create-list = Die Liste, zu der sie kommt, die übliche, wenn nicht angegeben
 
+## edit
+todo-edit = Eine offene Aufgabe ändern
+todo-edit-help = Nur was angegeben ist, ändert sich. Die Wörter werden wie bei einer neuen Aufgabe gelesen: Tag, Uhrzeit, Wiederholung und Dringlichkeit ändern diese, und der Rest ist ihr neuer Name. An einem anderen Tag behält sie ihre Uhrzeit.
+todo-edit-example-1 = eine Aufgabe am Dienstag fällig und dringender machen
+todo-edit-example-2 = eine Aufgabe ohne Termin in eine andere Liste legen
+todo-edit-words = Was anders werden soll: ein neuer Name, ein Tag, eine Uhrzeit
+todo-edit-list = Die Liste, in die sie mit ihren Teilen und allen Malen kommt
+todo-edit-times = Welche Male einer wiederkehrenden Aufgabe: dieses, dieses und spätere oder alle
+
 ## done
 todo-done = Eine Aufgabe abhaken
 

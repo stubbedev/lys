@@ -59,6 +59,17 @@ contact-create-birthday = Il compleanno, come 1990-03-31, o --03-31 senza l’an
 contact-create-note = Una nota sul contatto
 contact-create-book = La rubrica a cui aggiungere, la solita se non indicata
 
+## edit
+contact-edit = Modificare un contatto
+contact-edit-help = Cambia solo ciò che è indicato. Gli indirizzi o i numeri indicati sono poi tutti quelli che ci sono.
+contact-edit-example-1 = cambiare dove lavora un contatto, e dimenticare il compleanno
+contact-edit-example-2 = aggiungere un indirizzo a quello che c’è
+contact-edit-book = La rubrica in cui spostare il contatto
+contact-error-several-cards =
+    { $count ->
+       *[other] il contatto ha { $count } schede, e se ne può spostare solo una alla volta: spostarla nella finestra Contatti
+    }
+
 ## delete
 contact-delete = Eliminare un contatto
 contact-delete-help = Tutte le schede del contatto vengono eliminate, anche sul server di un account.

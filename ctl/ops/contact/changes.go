@@ -63,27 +63,30 @@ func (b *Birthday) UnmarshalText(text []byte) error {
 	return locale.Fail("contact-error-not-day", locale.Str("value", strconv.Quote(written)))
 }
 
-type createParams struct {
-	Name         string
+// said is what a person says of a contact, nil and none for nothing.
+type said struct {
+	Name         *string
 	Emails       []string
 	Phones       []string
-	Organization string
-	Birthday     Birthday
-	Note         string
-	Book         string
+	Organization *string
+	Birthday     *Birthday
+	Note         *string
 }
 
-func (p createParams) contact() contactsapi.Contact {
-	fields := func(values []string) []contactsapi.Field {
-		out := make([]contactsapi.Field, len(values))
-		for i, v := range values {
-			out[i].Value = v
-		}
-		return out
+// params are those of all that is said but the name.
+func (s *said) params() []op.Param {
+	return []op.Param{
+		op.Flag("email", &s.Emails, locale.Key("contact-create-email")),
+		op.Flag("phone", &s.Phones, locale.Key("contact-create-phone")),
+		op.Flag("organization", &s.Organization, locale.Key("contact-create-organization")),
+		op.Flag("birthday", &s.Birthday, locale.Key("contact-create-birthday")),
+		op.Flag("note", &s.Note, locale.Key("contact-create-note")),
 	}
-	return contactsapi.Contact{
-		FullName: p.Name, Emails: fields(p.Emails), Phones: fields(p.Phones), Organization: p.Organization, Birthday: contactsapi.Date(p.Birthday), Note: p.Note,
-	}
+}
+
+type createParams struct {
+	said
+	Book string
 }
 
 func create(on op.Service[people]) op.Operation {
@@ -92,22 +95,14 @@ func create(on op.Service[people]) op.Operation {
 		Summary:  locale.Key("contact-create"),
 		Examples: []op.Example{{Args: `"Ana Smith" --email ana@example.org --birthday 1990-03-31`, Does: locale.Key("contact-create-example")}},
 		Params: func(p *createParams) []op.Param {
-			return []op.Param{
-				op.Arg("name", &p.Name, locale.Key("contact-create-name")),
-				op.Flag("email", &p.Emails, locale.Key("contact-create-email")),
-				op.Flag("phone", &p.Phones, locale.Key("contact-create-phone")),
-				op.Flag("organization", &p.Organization, locale.Key("contact-create-organization")),
-				op.Flag("birthday", &p.Birthday, locale.Key("contact-create-birthday")),
-				op.Flag("note", &p.Note, locale.Key("contact-create-note")),
-				bookParam(on, &p.Book, "contact-create-book"),
-			}
+			return slices.Concat([]op.Param{op.Arg("name", &p.Name, locale.Key("contact-create-name"))}, p.params(), []op.Param{bookParam(on, &p.Book, "contact-create-book")})
 		},
 		Run: func(ctx context.Context, p people, params createParams) (Added, error) {
 			to, err := target(ctx, p, params.Book)
 			if err != nil {
 				return Added{}, err
 			}
-			made, err := p.AddContact(ctx, to, params.contact())
+			made, err := p.AddContact(ctx, to, params.of(make([]contactsapi.Contact, 1), 0)[0])
 			if err != nil {
 				return Added{}, err
 			}
@@ -118,7 +113,7 @@ func create(on op.Service[people]) op.Operation {
 	})
 }
 
-func takenBack(c undoing.Change[contactsapi.Token]) op.Line { return c.By("contact") }
+func takenBack(c undoing.Change[contactsapi.Token]) op.Line { return c.By(nounName) }
 
 // Added is a contact that is new.
 type Added struct {

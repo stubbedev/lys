@@ -184,7 +184,7 @@ func create(on op.Service[agenda]) op.Operation {
 		Params: func(p *createParams) []op.Param {
 			return []op.Param{
 				op.Arg("words", &p.Words, locale.Key("calendar-create-words")),
-				completing(on, op.Flag("calendar", &p.Calendar, locale.Key("calendar-create-calendar"))),
+				calendarParam(on, &p.Calendar, "calendar-create-calendar"),
 			}
 		},
 		Run: func(ctx context.Context, a agenda, p createParams) (Changed, error) {
@@ -232,7 +232,11 @@ type answerParams struct {
 }
 
 func timesParam(times *calendarapi.Scope) op.Param {
-	return op.Flag("times", times, locale.Key("calendar-param-times"))
+	return calendars.Times(times, "calendar-param-times")
+}
+
+func tellParam(guests *calendarapi.Tell, help locale.Key) op.Param {
+	return op.Flag("tell", guests, help)
 }
 
 func eventCalled(ctx context.Context, a agenda, name string) (Event, error) {
@@ -280,7 +284,7 @@ func deleteEvent(on op.Service[agenda]) op.Operation {
 			return []op.Param{
 				eventParam(on, op.Arg("event", &p.Event, eventHelp), func(Event) bool { return true }),
 				timesParam(&p.Times),
-				op.Flag("tell", &p.Guests, locale.Key("calendar-delete-tell")),
+				tellParam(&p.Guests, "calendar-delete-tell"),
 			}
 		},
 		Confirm: func(p deleteParams) locale.Text { return locale.Say("calendar-delete-confirm", named.Quoted(p.Event)) },

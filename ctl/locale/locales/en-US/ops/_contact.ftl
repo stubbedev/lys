@@ -59,6 +59,17 @@ contact-create-birthday = The birthday, as 1990-03-31, or --03-31 without its ye
 contact-create-note = A note about the contact
 contact-create-book = The address book to add to, the usual one unless given
 
+## edit
+contact-edit = Change a contact
+contact-edit-help = Only what is given changes. The addresses or numbers that are given are then all there are.
+contact-edit-example-1 = change where a contact works, and forget the birthday
+contact-edit-example-2 = add an address to the one there is
+contact-edit-book = The address book to move the contact to
+contact-error-several-cards =
+    { $count ->
+       *[other] the contact has { $count } cards, and only one can be moved at a time: move it in the Contacts window
+    }
+
 ## delete
 contact-delete = Delete a contact
 contact-delete-help = All cards of the contact are deleted, on the server of an account too.

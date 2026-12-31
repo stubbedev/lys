@@ -19,18 +19,20 @@ import (
 	"github.com/stubbedev/lys/lib/itemsync/standing"
 )
 
+const nounName = "contact"
+
 // Noun is `lysctl contact`.
 func Noun(c *dial.Connections) op.Noun { return noun(onContacts1(c), time.Now) }
 
 func noun(on op.Service[people], now func() time.Time) op.Noun {
 	on = op.Within(on, func(p people, limits op.Limits) people { return limited{people: p, limits: limits} })
 	return op.Noun{
-		Name:    "contact",
+		Name:    nounName,
 		Area:    op.Apps,
 		Summary: locale.Key("contact-summary"),
 		Declare: func() []op.Operation {
 			return []op.Operation{
-				list(on), search(on), show(on), birthdays(on, now), create(on), remove(on), undoing.Operation(on, contactsapi.Program, people.Undo, takenBack), importFile(on), exportFile(on), books(on), sync(on), watch(on),
+				list(on), search(on), show(on), birthdays(on, now), create(on), edit(on), remove(on), undoing.Operation(on, contactsapi.Program, people.Undo, takenBack), importFile(on), exportFile(on), books(on), sync(on), watch(on),
 			}
 		},
 	}

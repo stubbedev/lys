@@ -30,6 +30,15 @@ todo-create-example = ajouter une tâche à faire pour lundi
 todo-create-words = Que faire, et pour quand
 todo-create-list = La liste où l’ajouter, l’habituelle si rien n’est donné
 
+## edit
+todo-edit = Modifier une tâche à faire
+todo-edit-help = Seul ce qui est donné change. Les mots sont lus comme ceux d’une nouvelle tâche : un jour, une heure, la répétition et l’urgence changent ceux-ci, et le reste est son nouveau nom. Un autre jour, elle garde son heure.
+todo-edit-example-1 = rendre une tâche due mardi, et plus urgente
+todo-edit-example-2 = laisser une tâche sans échéance, dans une autre liste
+todo-edit-words = Ce qui doit changer : un nouveau nom, un jour, une heure
+todo-edit-list = La liste où la déplacer, avec ses parties et toutes ses occurrences
+todo-edit-times = Quelles occurrences d’une tâche récurrente : celle-ci, celle-ci et les suivantes, ou toutes
+
 ## done
 todo-done = Cocher une tâche
 

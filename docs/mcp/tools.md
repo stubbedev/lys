@@ -114,6 +114,7 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `calendar_next` | read | Print the event that starts next. Events that last whole days are left out. |
 | `calendar_join` | write | Open the call of the event that is on or comes next. It finds the links of Google Meet, Microsoft Teams, Zoom and Jitsi Meet in an event. |
 | `calendar_create` | write | Add an event from words. A day, a time, a place after “at” and how it repeats are understood. Nobody is invited. |
+| `calendar_edit` | destructive | Change an event of the next 31 days. Only what is given changes. The words are read as those of a new event: a day, a time, a place after “at” and how it repeats change those, and what is left is its new name. On another day it keeps its time, and it stays as long as it was. Of an event that repeats, its next time alone changes unless other times are given. |
 | `calendar_answer` | destructive | Answer an invitation. The organizer is told by mail. |
 | `calendar_delete` | destructive | Delete an event of the next 31 days. Of an event that repeats, its next time alone is deleted unless other times are given. |
 | `calendar_problems` | read | List the changes that did not go through. A server can refuse a change, and a message to guests can fail. Events and todos are both listed. |
@@ -200,6 +201,7 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `contact_show` | read | Show a contact in full. |
 | `contact_birthdays` | read | List the birthdays and anniversaries, the next one first. |
 | `contact_create` | write | Add a contact. |
+| `contact_edit` | write | Change a contact. Only what is given changes. The addresses or numbers that are given are then all there are. |
 | `contact_delete` | destructive | Delete a contact. All cards of the contact are deleted, on the server of an account too. |
 | `contact_undo` | write | Take a change back. A change can be taken back once, and for as long as lys-contacts runs. |
 | `contact_import` | write | Add the contacts of a .vcf file. One that is there already becomes as the file has it. |
@@ -515,6 +517,7 @@ Every tool of `lys-mcp` as a client is told of it. A `read` tool changes nothing
 | `todo_list` | read | List the todos that are not done. |
 | `todo_search` | read | Find todos by the words in them. |
 | `todo_create` | write | Add a todo from words. A day, a time, how it repeats and !, !! or !!! for how urgent it is are understood. |
+| `todo_edit` | write | Change a todo that is not done. Only what is given changes. The words are read as those of a new todo: a day, a time, how it repeats and how urgent it is change those, and what is left is its new name. On another day it keeps its time. |
 | `todo_done` | write | Check a todo off. |
 | `todo_reopen` | write | Take back that a todo is done. |
 | `todo_delete` | destructive | Delete a todo and its parts. A todo that was assigned to you in a document or a chat is only deleted when its original there may go too. |

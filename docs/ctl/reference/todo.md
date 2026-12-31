@@ -112,6 +112,54 @@ With `--json` it prints an object:
 | `done` | string or null |
 | `undo` | string |
 
+## edit
+
+Change a todo that is not done. It changes what can be changed back.
+
+```sh
+lysctl todo edit TODO [WORDS...] [OPTION]...
+```
+
+Only what is given changes. The words are read as those of a new todo: a day, a time, how it repeats and how urgent it is change those, and what is left is its new name. On another day it keeps its time.
+
+| Argument | Meaning |
+| --- | --- |
+| `TODO` | The name or the uid of a todo |
+| `WORDS` | What is to be another: a new name, a day, a time |
+
+| Option | Meaning |
+| --- | --- |
+| `--clear STRING` | A part to have nothing in; can be given again (due, repeat, priority, location, categories) |
+| `--list STRING` | The list to move it to, with its parts and all its times |
+| `--times STRING` | Which times of a todo that repeats: this one, this and later ones, or all (this, later, all) (this when left out) |
+
+```sh
+# have a todo be due on Tuesday, and be more urgent
+lysctl todo edit "buy milk" tuesday !!
+# have a todo be due no more, in another list
+lysctl todo edit "buy milk" --clear due --list Home
+```
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `uid` | string |
+| `summary` | string |
+| `description` | string, left out when empty |
+| `list` | string |
+| `due` | string or null |
+| `all_day` | boolean |
+| `priority` | integer |
+| `percent` | integer |
+| `repeats` | boolean |
+| `parent` | string, left out when empty |
+| `assigned` | string, left out when empty |
+| `original` | string, left out when empty |
+| `done` | string or null |
+| `undo` | string |
+| `undo_then` | array of strings, left out when empty |
+
 ## done
 
 Check a todo off. It changes what can be changed back.

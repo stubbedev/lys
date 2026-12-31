@@ -59,6 +59,17 @@ contact-create-birthday = El cumpleaños, como 1990-03-31, o --03-31 sin su año
 contact-create-note = Una nota sobre el contacto
 contact-create-book = La libreta a la que añadir, la habitual si no se indica
 
+## edit
+contact-edit = Cambiar un contacto
+contact-edit-help = Solo cambia lo que se indica. Las direcciones o los números indicados son después todos los que hay.
+contact-edit-example-1 = cambiar dónde trabaja un contacto y olvidar el cumpleaños
+contact-edit-example-2 = añadir una dirección a la que hay
+contact-edit-book = La libreta a la que mover el contacto
+contact-error-several-cards =
+    { $count ->
+       *[other] el contacto tiene { $count } fichas, y solo se puede mover una cada vez: muévala en la ventana de Contactos
+    }
+
 ## delete
 contact-delete = Eliminar un contacto
 contact-delete-help = Se eliminan todas las tarjetas del contacto, también en el servidor de una cuenta.

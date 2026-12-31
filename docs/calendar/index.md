@@ -57,7 +57,7 @@ What a provider has no place for stays on this computer.
 - An event that repeats in a way Outlook has no pattern for stays here alone.
 - A todo that a Google document or chat assigned to you is tied to its original: deleting or
   moving it deletes the original, and undo does not bring that back. The window asks first;
-  `lysctl` refuses without `--originals`.
+  `lysctl` does not move one, and deletes one only with `--originals`.
 
 ## Add an event from words
 
@@ -75,6 +75,23 @@ lysctl calendar search dentist
 lysctl calendar delete standup --times all
 ```
 
+## Change an event
+
+```sh
+lysctl calendar edit lunch friday 13:00
+lysctl calendar edit standup 9:30 --times later
+lysctl calendar edit dentist at Main Street --calendar Home
+lysctl calendar edit standup --clear repeat --times all
+```
+
+Only what you give changes: an event that goes to another day keeps its hour and its length.
+
+| Option | What it is |
+| --- | --- |
+| `--times` | `this` one, this and `later` ones, or `all` of an event that repeats |
+| `--tell` | `guests` or `nobody` |
+| `--clear` | `repeat`, `location` or `categories`; of a todo also `due` and `priority` |
+
 ## Take a change back
 
 `lysctl calendar` and `lysctl todo` print the command that takes a change back:
@@ -91,6 +108,8 @@ It works once, until lys-calendar stops or the event or todo is changed again.
 ```sh
 lysctl todo create buy milk monday
 lysctl todo list
+lysctl todo edit "buy milk" tuesday !!
+lysctl todo edit "buy milk" --clear due --list Shopping
 lysctl todo done "buy milk"
 ```
 

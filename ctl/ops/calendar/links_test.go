@@ -9,6 +9,7 @@ import (
 func TestLinksOnlyItsClient(t *testing.T) {
 	opstest.RequireLinks(t,
 		"calendar/calendarapi",
+		"calendar/quickadd",
 		"desktop/desktopentry",
 		"desktop/identity",
 		"desktop/mime",
@@ -23,6 +24,7 @@ func TestLinksOnlyItsClient(t *testing.T) {
 		"lib/contentline",
 		"lib/filemagic",
 		"lib/fileuri",
+		"lib/foldtext",
 		"lib/ical",
 		"lib/isolation",
 		"lib/itemsync",

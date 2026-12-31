@@ -91,6 +91,16 @@ calendar-create-example = añadir una comida el viernes
 calendar-create-words = Qué, cuándo y dónde
 calendar-create-calendar = El calendario al que añadirlo; el habitual si no se indica
 
+## edit
+calendar-edit = Cambiar un evento de los próximos { $days } días
+calendar-edit-help = Solo cambia lo que se indica. Las palabras se leen como las de un evento nuevo: un día, una hora, un lugar y cómo se repite cambian eso, y el resto es su nuevo nombre. En otro día conserva su hora, y dura lo mismo que antes. De un evento periódico cambia solo la próxima vez, salvo que se indiquen otras.
+calendar-edit-example-1 = pasar un almuerzo y los siguientes al viernes a la una
+calendar-edit-example-2 = dejar un evento sin lugar, en otro calendario
+calendar-edit-words = Qué debe ser otro: un nombre nuevo, un día, una hora, un lugar
+calendar-edit-calendar = El calendario al que moverlo, con todas sus veces
+calendar-edit-tell = A quién decir el cambio; no a nadie donde el servidor del calendario avisa a los invitados por sí mismo
+calendar-error-one-time = cómo se repite no se cambia para una sola vez: indique { $flag } later o all
+
 ## answer
 calendar-answer = Responder a una invitación
 calendar-answer-help = Se avisa por correo a quien organiza.

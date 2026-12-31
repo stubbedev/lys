@@ -12,6 +12,7 @@ Mail, Calendar and the launcher name and complete people by them.
 lysctl contact list
 lysctl contact search ada
 lysctl contact create "Ana Smith" --email ana@example.org --birthday 1990-03-31
+lysctl contact edit "Ana Smith" --organization Noma --clear birthday
 lysctl contact birthdays
 lysctl contact books
 ```
@@ -57,7 +58,7 @@ Importing a file twice changes nothing the second time.
 
 ## Take a change back
 
-`lysctl contact create`, `delete` and `import` print the command that takes the change
+`lysctl contact create`, `edit`, `delete` and `import` print the command that takes the change
 back, such as `lysctl contact undo 8217`. It works once, until lys-contacts stops or
 the contact is changed again.
 

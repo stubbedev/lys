@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/stubbedev/lys/lib/foldtext"
 	"github.com/stubbedev/lys/lib/pty"
 	libtext "github.com/stubbedev/lys/lib/text"
 )
@@ -21,7 +22,7 @@ var (
 )
 
 // secrets are what programs call the secrets that they ask for, in English and
-// the languages of lys, as text.Plain writes them.
+// the languages of lys, as foldtext.Plain writes them.
 var secrets = struct {
 	// anywhere tell a secret wherever they stand, and alone only as a word.
 	anywhere, alone []string
@@ -42,7 +43,7 @@ var secrets = struct {
 // request for a secret. The prompt of a shell is none, whatever its folder is
 // called.
 func asksSecret(line string) bool {
-	line = strings.ReplaceAll(libtext.Plain(line), "’", "'")
+	line = strings.ReplaceAll(foldtext.Plain(line), "’", "'")
 	if strings.HasSuffix(line, "$") || strings.HasSuffix(line, "#") || strings.HasSuffix(line, "%") {
 		return false
 	}

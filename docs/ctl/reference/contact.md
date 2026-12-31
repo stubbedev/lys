@@ -181,6 +181,63 @@ With `--json` it prints an object:
 | `note` | string, left out when empty |
 | `undo` | string |
 
+## edit
+
+Change a contact. It changes what can be changed back.
+
+```sh
+lysctl contact edit CONTACT [OPTION]...
+```
+
+Only what is given changes. The addresses or numbers that are given are then all there are.
+
+| Argument | Meaning |
+| --- | --- |
+| `CONTACT` | The name, an address or the id of a contact |
+
+| Option | Meaning |
+| --- | --- |
+| `--birthday STRING` | The birthday, as 1990-03-31, or --03-31 without its year |
+| `--book STRING` | The address book to move the contact to |
+| `--clear STRING` | A part to have nothing in; can be given again (name, email, phone, organization, birthday, note) |
+| `--email STRING` | An address to write to, which can be given again |
+| `--name STRING` | What the contact is called |
+| `--note STRING` | A note about the contact |
+| `--organization STRING` | Where the contact works |
+| `--phone STRING` | A number to call, which can be given again |
+
+```sh
+# change where a contact works, and forget the birthday
+lysctl contact edit "Ana Smith" --organization Noma --clear birthday
+# add an address to the one there is
+lysctl contact edit ana@example.org --email ana@example.org --email ana@noma.example
+```
+
+With `--json` it prints an object:
+
+| JSON | Holds |
+| --- | --- |
+| `id` | string |
+| `name` | string |
+| `organization` | string, left out when empty |
+| `title` | string, left out when empty |
+| `emails` | array of objects, left out when empty |
+| `emails[].value` | string |
+| `emails[].label` | string, left out when empty |
+| `phones` | array of objects, left out when empty |
+| `phones[].value` | string |
+| `phones[].label` | string, left out when empty |
+| `links` | array of objects, left out when empty |
+| `links[].value` | string |
+| `links[].label` | string, left out when empty |
+| `addresses` | array of objects, left out when empty |
+| `addresses[].value` | string |
+| `addresses[].label` | string, left out when empty |
+| `birthday` | string, left out when empty |
+| `note` | string, left out when empty |
+| `undo` | string |
+| `undo_then` | array of strings, left out when empty |
+
 ## delete
 
 Delete a contact. The command it prints takes it back. It may ask first, and `--yes` answers yes.

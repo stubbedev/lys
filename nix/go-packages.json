@@ -1809,6 +1809,7 @@
       "ctl/op",
       "desktop/config",
       "desktop/i18n",
+      "lib/foldtext",
       "lib/posixsh",
       "lib/pty",
       "lib/text",
@@ -2515,10 +2516,11 @@
   "calendar/quickadd": {
     "imports": [
       "calendar/calendarapi",
-      "lib/ical",
-      "lib/text"
+      "lib/foldtext",
+      "lib/ical"
     ],
     "external": [
+      "errors",
       "slices",
       "strconv",
       "strings",
@@ -3226,7 +3228,7 @@
   "contacts/digest": {
     "imports": [
       "contacts/contactsapi",
-      "lib/text",
+      "lib/foldtext",
       "lib/vcard"
     ],
     "external": [
@@ -4163,11 +4165,13 @@
   "ctl/ops/calendar": {
     "imports": [
       "calendar/calendarapi",
+      "calendar/quickadd",
       "ctl/dial",
       "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/calendars",
       "ctl/ops/internal/distinct",
+      "ctl/ops/internal/editing",
       "ctl/ops/internal/launch",
       "ctl/ops/internal/named",
       "ctl/ops/internal/undoing",
@@ -4179,6 +4183,7 @@
       "cmp",
       "context",
       "iter",
+      "reflect",
       "slices",
       "strconv",
       "strings",
@@ -4351,6 +4356,7 @@
       "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/distinct",
+      "ctl/ops/internal/editing",
       "ctl/ops/internal/named",
       "ctl/ops/internal/undoing",
       "lib/atomicfile",
@@ -4363,6 +4369,7 @@
       "fmt",
       "iter",
       "os",
+      "reflect",
       "slices",
       "strconv",
       "strings",
@@ -4370,6 +4377,7 @@
     ],
     "testImports": [
       "contacts/contactstest",
+      "contacts/service",
       "ctl/cli/clitest",
       "ctl/ops/opstest",
       "lib/dbustest",
@@ -4605,14 +4613,17 @@
   "ctl/ops/internal/calendars": {
     "imports": [
       "calendar/calendarapi",
+      "calendar/quickadd",
       "ctl/dial",
       "ctl/locale",
       "ctl/op",
+      "ctl/ops/internal/editing",
       "ctl/ops/internal/named",
       "ctl/ops/internal/undoing",
       "desktop/i18n"
     ],
     "external": [
+      "context",
       "slices",
       "strings",
       "time"
@@ -4641,6 +4652,12 @@
       "errors",
       "slices",
       "testing"
+    ]
+  },
+  "ctl/ops/internal/editing": {
+    "imports": [
+      "ctl/locale",
+      "ctl/op"
     ]
   },
   "ctl/ops/internal/latest": {
@@ -4735,7 +4752,14 @@
       "ctl/op"
     ],
     "external": [
-      "context"
+      "context",
+      "errors",
+      "slices",
+      "strings"
+    ],
+    "testExternal": [
+      "reflect",
+      "testing"
     ]
   },
   "ctl/ops/launcher": {
@@ -5283,11 +5307,13 @@
   "ctl/ops/todo": {
     "imports": [
       "calendar/calendarapi",
+      "calendar/quickadd",
       "ctl/dial",
       "ctl/locale",
       "ctl/op",
       "ctl/ops/internal/calendars",
       "ctl/ops/internal/distinct",
+      "ctl/ops/internal/editing",
       "ctl/ops/internal/named",
       "lib/ical",
       "lib/third_party/godbus"
@@ -5295,6 +5321,7 @@
     "external": [
       "context",
       "iter",
+      "reflect",
       "slices",
       "strings",
       "time"
@@ -11380,6 +11407,16 @@
       "testing"
     ]
   },
+  "lib/foldtext": {
+    "external": [
+      "golang.org/x/text/unicode/norm",
+      "strings",
+      "unicode"
+    ],
+    "testExternal": [
+      "testing"
+    ]
+  },
   "lib/fourcc": {
     "external": [
       "encoding/binary",
@@ -14945,10 +14982,8 @@
       "container/list",
       "github.com/rivo/uniseg",
       "golang.org/x/text/unicode/bidi",
-      "golang.org/x/text/unicode/norm",
       "iter",
       "slices",
-      "strings",
       "sync",
       "unicode",
       "unicode/utf8"
@@ -14959,6 +14994,7 @@
     "testExternal": [
       "reflect",
       "strconv",
+      "strings",
       "testing"
     ]
   },

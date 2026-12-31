@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/contacts/contactsapi"
-	"github.com/stubbedev/lys/lib/text"
+	"github.com/stubbedev/lys/lib/foldtext"
 	"github.com/stubbedev/lys/lib/vcard"
 )
 
@@ -99,7 +99,7 @@ var letters = strings.NewReplacer("ø", "o", "æ", "ae", "œ", "oe", "đ", "d", 
 // Plain is s as it is compared: in small letters, without accents, its words one
 // space apart.
 func Plain(s string) string {
-	return strings.Join(strings.Fields(letters.Replace(text.Plain(s))), " ")
+	return strings.Join(strings.Fields(letters.Replace(foldtext.Plain(s))), " ")
 }
 
 // Words are the words of s, plain.

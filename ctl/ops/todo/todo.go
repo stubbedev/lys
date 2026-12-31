@@ -18,16 +18,16 @@ import (
 )
 
 // Noun is `lysctl todo`.
-func Noun(c *dial.Connections) op.Noun { return noun(onCalendar1(c)) }
+func Noun(c *dial.Connections) op.Noun { return noun(onCalendar1(c), time.Now) }
 
-func noun(on op.Service[keeper]) op.Noun {
+func noun(on op.Service[keeper], now func() time.Time) op.Noun {
 	on = op.Within(on, func(k keeper, limits op.Limits) keeper { return limited{keeper: k, limits: limits} })
 	return op.Noun{
 		Name:    "todo",
 		Area:    op.Apps,
 		Summary: locale.Key("todo-summary"),
 		Declare: func() []op.Operation {
-			return []op.Operation{list(on), search(on), create(on), check(on, true), check(on, false), remove(on), watch(on)}
+			return []op.Operation{list(on), search(on), create(on), edit(on, now), check(on, true), check(on, false), remove(on), watch(on)}
 		},
 	}
 }
@@ -88,8 +88,12 @@ type Changed struct {
 	calendars.Change
 }
 
+func (t Todo) line() op.Line {
+	return op.Line{op.Text(t.Summary), op.Text(t.due()), op.Text(t.List).In(op.Muted)}
+}
+
 func (c Changed) line() op.Document {
-	return op.Answer(append(op.Line{op.Text(c.Summary), op.Text(c.due()), op.Text(c.List).In(op.Muted)}, calendars.TakenBack(c.Change)...)...)
+	return op.Answer(append(c.Todo.line(), calendars.TakenBack(c.Change)...)...)
 }
 
 func fields() op.Fields[Todo] {
@@ -230,17 +234,23 @@ func create(on op.Service[keeper]) op.Operation {
 			if err != nil {
 				return Changed{}, err
 			}
-			tasks, err := k.Todos(ctx, []calendarapi.Key{added.Key})
-			if err != nil {
-				return Changed{}, err
-			}
-			if len(tasks) == 0 {
-				return Changed{}, calendarapi.ErrNoSuchEntry
-			}
-			return Changed{describe(tasks[0], calendars.Names(all)), calendars.Change{Undo: added.Undo}}, nil
+			made, err := task(ctx, k, added.Key)
+			return Changed{describe(made, calendars.Names(all)), calendars.Change{Undo: added.Undo}}, err
 		},
 		View: Changed.line,
 	})
+}
+
+// task is the todo of a key.
+func task(ctx context.Context, k keeper, key calendarapi.Key) (calendarapi.Task, error) {
+	tasks, err := k.Todos(ctx, []calendarapi.Key{key})
+	if err != nil {
+		return calendarapi.Task{}, err
+	}
+	if len(tasks) == 0 {
+		return calendarapi.Task{}, calendarapi.ErrNoSuchEntry
+	}
+	return tasks[0], nil
 }
 
 func one(todos []Todo, name string) (Todo, error) {

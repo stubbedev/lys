@@ -91,6 +91,16 @@ calendar-create-example = add a lunch on Friday
 calendar-create-words = What, when and where
 calendar-create-calendar = The calendar to add it to, the usual one unless given
 
+## edit
+calendar-edit = Change an event of the next { $days } days
+calendar-edit-help = Only what is given changes. The words are read as those of a new event: a day, a time, a place after “at” and how it repeats change those, and what is left is its new name. On another day it keeps its time, and it stays as long as it was. Of an event that repeats, its next time alone changes unless other times are given.
+calendar-edit-example-1 = move a lunch and the later ones to Friday at one
+calendar-edit-example-2 = have an event be nowhere, in another calendar
+calendar-edit-words = What is to be another: a new name, a day, a time, a place
+calendar-edit-calendar = The calendar to move it to, with all its times
+calendar-edit-tell = Whom to tell of the change; not nobody where the calendar’s server tells the guests by itself
+calendar-error-one-time = how it repeats is not for one time to change: give { $flag } later or all
+
 ## answer
 calendar-answer = Answer an invitation
 calendar-answer-help = The organizer is told by mail.
