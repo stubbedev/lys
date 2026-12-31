@@ -63,6 +63,7 @@ type window struct {
 	initialTitle  string
 	stated        wm.Decision
 	framed        frameInsets
+	choseSize     bool
 	wanted        want
 	rest          rest
 }
@@ -97,14 +98,18 @@ func (c *Compositor) decision(w *window) *wm.Decision {
 }
 
 func (c *Compositor) windowOrigin(w *window) origin {
-	return w.top.origin(w.rect, c.letterboxed(w))
+	return w.top.origin(w.rect, c.spare(w).Div(2))
 }
 
-func (c *Compositor) letterboxed(w *window) image.Point {
-	if w.layer != wm.LayerFullscreen {
+func (c *Compositor) contentMin(w *window) image.Point {
+	return w.rect.Min.Add(c.spare(w).Div(2))
+}
+
+func (c *Compositor) spare(w *window) image.Point {
+	if w.layer == wm.LayerFloating {
 		return image.Point{}
 	}
-	return w.top.letterbox(w.rect.Size())
+	return w.top.spare(w.rect.Size())
 }
 
 func (c *Compositor) firstOutput() *output.Output {
@@ -243,14 +248,19 @@ func (c *Compositor) reconcile() error {
 		}
 	}
 	c.layoutDirty, c.lagging = false, false
+	_, err := c.fitFloating()
 	now := c.clock()
 	x := c.freeArranger()
 	c.wm.ArrangeInto(x, c.spacing())
-	a := x.Arrangement
-	var err error
-	if c.txn != nil && !sameArrangement(a, c.txn.goal) {
-		err = c.land(false)
+	if c.txn != nil && !sameArrangement(x.Arrangement, c.txn.goal) {
+		landed := c.land(false)
+		fitted, fitErr := c.fitFloating()
+		if fitted {
+			c.wm.ArrangeInto(x, c.spacing())
+		}
+		err = errors.Join(err, landed, fitErr)
 	}
+	a := x.Arrangement
 	held := c.txn != nil
 	awaited, sent := c.sendGoal(a)
 	err = errors.Join(err, sent)
@@ -694,26 +704,80 @@ func (c *Compositor) recentred(s wm.State, w *window, was image.Rectangle) (wm.S
 	return s, nil
 }
 
-func (c *Compositor) refitContent(t toplevel) error {
-	if t.AppID() != wmipc.QuickLookAppID {
-		return nil
-	}
+func (c *Compositor) drewSize(t toplevel, change shell.Change) error {
 	w := c.windowOf(t)
-	if w == nil || w.output == nil {
+	if w == nil {
 		return nil
 	}
-	was, floats := c.wm.FloatingRect(w.id)
-	if !floats {
+	w.choseSize = change == shell.ChangedGeometry
+	return c.refit()
+}
+
+func (c *Compositor) refit() error {
+	if c.releasing {
 		return nil
 	}
-	shown := t.Geometry().Size()
-	if shown.X <= 0 || shown.Y <= 0 || shown == w.framed.content(was).Size() {
-		return nil
+	fitted, err := c.fitFloating()
+	if !fitted {
+		return err
 	}
-	size := w.framed.frameSize(shown)
-	at := was.Min.Add(was.Size().Sub(size).Div(2))
-	rect := clampInto(image.Rectangle{Min: at, Max: at.Add(size)}, c.usable[w.output].Add(w.output.Position()))
-	return c.update(c.wm.SetFloatingRect(w.id, rect))
+	return errors.Join(err, c.reconcile())
+}
+
+func (c *Compositor) fitFloating() (bool, error) {
+	if c.txn != nil {
+		return false, nil
+	}
+	fitted := false
+	var errs error
+	for _, w := range c.windows {
+		f, floats := c.wm.FloatingWindow(w.id)
+		if !floats {
+			continue
+		}
+		s, err := c.fitDrawn(c.wm, w, f)
+		if err != nil {
+			errs = errors.Join(errs, err)
+			continue
+		}
+		if now, _ := s.FloatingWindow(w.id); now != f {
+			c.wm, fitted = s, true
+		}
+	}
+	if fitted {
+		c.stateChanged()
+	}
+	return fitted, errs
+}
+
+func (c *Compositor) fitDrawn(s wm.State, w *window, f wm.Floating) (wm.State, error) {
+	drawn, answered := w.top.drawnFor(w.framed.content(f.Rect).Size().Add(f.Short))
+	resizing := c.interaction != nil && c.interaction.w == w
+	current := answered || w.choseSize || w.stalled && resizing
+	if !current || drawn.X <= 0 || drawn.Y <= 0 {
+		return s, nil
+	}
+	look := w.top.AppID() == wmipc.QuickLookAppID
+	chose := w.choseSize && answered || look
+	w.choseSize = false
+	size := w.framed.frameSize(drawn)
+	if size == f.Rect.Size() && (f.Short == (image.Point{}) || !chose) {
+		return s, nil
+	}
+	s, err := s.DrawnFloating(w.id, size)
+	if err == nil && chose {
+		s, err = s.AcceptDrawn(w.id)
+	}
+	switch {
+	case err != nil:
+		return wm.State{}, err
+	case look && w.output != nil:
+		at := f.Rect.Min.Add(f.Rect.Size().Sub(size).Div(2))
+		return s.SetFloatingRect(w.id, clampInto(image.Rectangle{Min: at, Max: at.Add(size)}, c.usable[w.output].Add(w.output.Position())))
+	case resizing || f.Moving != 0:
+		return s, nil
+	}
+	return c.recentred(s, w, f.Rect)
 }
 
 func (c *Compositor) redecide(t toplevel) error {
@@ -839,12 +903,13 @@ func (c *Compositor) unmapToplevel(t toplevel) error {
 }
 
 func (c *Compositor) ToplevelChanged(t *shell.Toplevel, change shell.Change) error {
+	if change == shell.ChangedAnswer || change == shell.ChangedGeometry {
+		return c.drewSize(xdgToplevel{t}, change)
+	}
 	c.stateChanged()
 	switch change {
 	case shell.ChangedSizeLimits, shell.ChangedDecoration:
 		return errors.Join(c.refreshFrame(xdgToplevel{t}), c.redecide(xdgToplevel{t}))
-	case shell.ChangedGeometry:
-		return c.refitContent(xdgToplevel{t})
 	case shell.ChangedTitle:
 		return errors.Join(c.redecide(xdgToplevel{t}), c.syncForeign(), c.scheduleAll())
 	case shell.ChangedAppID, shell.ChangedTag, shell.ChangedParent:

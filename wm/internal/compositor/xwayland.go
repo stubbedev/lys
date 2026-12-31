@@ -44,8 +44,12 @@ func (xToplevel) awaitingMap() bool {
 	return false
 }
 
-func (xToplevel) letterbox(image.Point) image.Point {
+func (xToplevel) spare(image.Point) image.Point {
 	return image.Point{}
+}
+
+func (xToplevel) drawnFor(asked image.Point) (image.Point, bool) {
+	return asked, true
 }
 
 func (t xToplevel) origin(frame image.Rectangle, _ image.Point) origin {

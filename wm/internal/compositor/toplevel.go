@@ -58,7 +58,8 @@ type toplevel interface {
 	wraps(st *shell.Toplevel) bool
 	handedOverAs() (handoverKey, bool)
 	awaitingMap() bool
-	letterbox(frame image.Point) image.Point
+	spare(slot image.Point) image.Point
+	drawnFor(asked image.Point) (image.Point, bool)
 	origin(frame image.Rectangle, inset image.Point) origin
 }
 
@@ -85,9 +86,16 @@ func (t xdgToplevel) awaitingMap() bool {
 	return !t.Mapped() && t.Configured()
 }
 
-func (t xdgToplevel) letterbox(frame image.Point) image.Point {
-	gap := frame.Sub(t.Geometry().Size())
-	return image.Pt(max(gap.X, 0)/2, max(gap.Y, 0)/2)
+func (t xdgToplevel) spare(slot image.Point) image.Point {
+	if t.stale() {
+		return image.Point{}
+	}
+	gap := slot.Sub(t.Geometry().Size())
+	return image.Pt(max(gap.X, 0), max(gap.Y, 0))
+}
+
+func (t xdgToplevel) drawnFor(asked image.Point) (image.Point, bool) {
+	return t.Geometry().Size(), t.Requested().Size == asked && !t.stale()
 }
 
 func (t xdgToplevel) origin(frame image.Rectangle, inset image.Point) origin {

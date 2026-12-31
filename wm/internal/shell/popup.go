@@ -161,7 +161,7 @@ func (p *Popup) popupOffset() image.Point {
 	return p.parentOffset().Add(p.box.Min)
 }
 
-func (p *Popup) geometryChanged() error {
+func (p *Popup) committed(image.Rectangle) error {
 	return nil
 }
 

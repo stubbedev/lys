@@ -127,8 +127,12 @@ func floatingClient(t *testing.T, h *Harness, title string, setup func(*testclie
 	w := c.WindowWith(title, testclient.Fill(0, 0, 0xff), setup)
 	w.AwaitMapped(title + " to map")
 	h.dispatch("togglefloating")
-	c.DispatchUntil(title+" floating", func() bool { return w.Logical == image.Pt(80, 50) })
-	h.settledAt(title, image.Rect(40, 25, 120, 75))
+	size := image.Pt(80, 50)
+	if w.Fits != nil {
+		size = w.Fits(size)
+	}
+	c.DispatchUntil(title+" floating", func() bool { return w.Logical == size })
+	h.settledAt(title, wm.Centered(image.Rectangle{Max: small.Size}, size))
 	return c, seat, in, w
 }
 
@@ -199,8 +203,9 @@ func TestAClientResizesItsFloatingWindowFromEachEdge(t *testing.T) {
 		request(t, c, func() error { return w.Toplevel.Resize(seat, serial, edge) })
 		h.movePointer(at.Add(d))
 		h.button(false)
-		h.settledAt("app", want)
 		c.DispatchUntil("the client told its new size", func() bool { return w.Logical == want.Size() })
+		c.Sync()
+		h.settledAt("app", want)
 	}
 
 	from := h.titledRect("app")
@@ -209,16 +214,18 @@ func TestAClientResizesItsFloatingWindowFromEachEdge(t *testing.T) {
 	request(t, c, func() error { return w.Toplevel.Resize(seat, serial, cxdg.XdgToplevelResizeEdgeTopLeft) })
 	h.movePointer(at.Sub(image.Pt(60, 60)))
 	h.button(false)
-	h.settledAt("app", image.Rectangle{Min: from.Max.Sub(maximum), Max: from.Max})
 	c.DispatchUntil("the client at its maximum", func() bool { return w.Logical == maximum })
+	c.Sync()
+	h.settledAt("app", image.Rectangle{Min: from.Max.Sub(maximum), Max: from.Max})
 	from = h.titledRect("app")
 	at = from.Max.Sub(image.Pt(2, 2))
 	serial = pressOn(h, c, in, at)
 	request(t, c, func() error { return w.Toplevel.Resize(seat, serial, cxdg.XdgToplevelResizeEdgeBottomRight) })
 	h.movePointer(at.Sub(from.Size()))
 	h.button(false)
-	h.settledAt("app", image.Rectangle{Min: from.Min, Max: from.Min.Add(minimum)})
 	c.DispatchUntil("the client at its minimum", func() bool { return w.Logical == minimum })
+	c.Sync()
+	h.settledAt("app", image.Rectangle{Min: from.Min, Max: from.Min.Add(minimum)})
 }
 
 func TestAMoveOrResizeWithoutItsPressIsIgnored(t *testing.T) {

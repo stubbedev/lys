@@ -20,9 +20,15 @@ type Output struct {
 	previous WorkspaceID
 }
 
+// Floating is a floating window. Rect is around what the window draws;
+// Short is how much larger the size it is asked for is, and Moving the
+// edges its last resize moved, so that a client which answers with
+// another size keeps the opposite ones.
 type Floating struct {
-	ID   WindowID
-	Rect image.Rectangle
+	ID     WindowID
+	Rect   image.Rectangle
+	Short  image.Point
+	Moving Edges
 }
 
 type Workspace struct {
@@ -655,10 +661,9 @@ func (s State) moveWindow(win WindowID, id WorkspaceID, at Autotile) (State, err
 		return s, nil
 	}
 	fromOutput := from.Output
-	floating := -1
-	var rect image.Rectangle
+	var lifted Floating
 	if i := from.floatingIndex(win); i >= 0 {
-		floating, rect = i, from.Floating[i].Rect
+		lifted = from.Floating[i]
 	}
 	if err := from.remove(win); err != nil {
 		return State{}, err
@@ -671,11 +676,11 @@ func (s State) moveWindow(win WindowID, id WorkspaceID, at Autotile) (State, err
 	if o := s.output(to.Output); o != nil {
 		area = o.Area
 	}
-	if floating >= 0 {
+	if lifted.ID != 0 {
 		if src := s.output(fromOutput); src != nil && fromOutput != to.Output {
-			rect = rehomed(rect, src.Area, area)
+			lifted.Rect = rehomed(lifted.Rect, src.Area, area)
 		}
-		to.Floating = append(to.Floating, Floating{ID: win, Rect: rect})
+		to.Floating = append(to.Floating, lifted)
 		to.floatFocus = win
 		to.record()
 		return s, nil
@@ -714,7 +719,7 @@ func (s State) ArrangeInto(all *Arranger, sp Spacing) {
 		if o == nil {
 			all.Windows = appendTreeWindows(all.Windows, w.Tree.root)
 			for _, f := range w.Floating {
-				all.Windows = append(all.Windows, Placement{ID: f.ID, Rect: f.Rect, Layer: LayerFloating})
+				all.Windows = append(all.Windows, Placement{ID: f.ID, Rect: f.Rect, Short: f.Short, Layer: LayerFloating})
 			}
 			all.Windows = appendMinimized(all.Windows, w.Minimized)
 			all.inWorkspace(from, w.ID)
@@ -797,7 +802,7 @@ func (x *Arranger) placeWorkspace(w *Workspace, o *Output, shown bool, sp Spacin
 	}
 	for _, f := range w.Floating {
 		if f.ID != w.Cover.ID {
-			x.Windows = append(x.Windows, Placement{ID: f.ID, Rect: f.Rect, Visible: shown && !covered, Laid: !covered, Layer: LayerFloating})
+			x.Windows = append(x.Windows, Placement{ID: f.ID, Rect: f.Rect, Short: f.Short, Visible: shown && !covered, Laid: !covered, Layer: LayerFloating})
 		}
 	}
 	if covered {

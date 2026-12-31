@@ -71,7 +71,11 @@ const (
 	ChangedSizeLimits
 	ChangedTag
 	ChangedDecoration
+	// ChangedGeometry is a window that draws another size than it did,
+	// on its own account; ChangedAnswer one that committed its answer to
+	// a configure, at whatever size.
 	ChangedGeometry
+	ChangedAnswer
 )
 
 type Listener interface {
@@ -317,7 +321,7 @@ type roleObject interface {
 	placedAt() image.Point
 	popupRoot() PopupRoot
 	popupOffset() image.Point
-	geometryChanged() error
+	committed(was image.Rectangle) error
 	survivesHandover() bool
 	toplevel() *Toplevel
 	popup() *Popup
@@ -453,10 +457,7 @@ func (xs *XdgSurface) Committed(s *surface.Surface) error {
 	case stepMap:
 		return r.mapped()
 	}
-	if xs.geometry != was {
-		return r.geometryChanged()
-	}
-	return nil
+	return r.committed(was)
 }
 
 func (xs *XdgSurface) unmap() error {

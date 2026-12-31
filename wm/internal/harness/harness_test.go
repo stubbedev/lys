@@ -175,8 +175,8 @@ func TestSurfaceTreeIsComposited(t *testing.T) {
 		}
 	}
 	w.AwaitMapped("the window to map")
-	h.Eventually("the rotated subsurface", showing(25, 17, [3]byte{0xff, 0, 0}))
-	if got := pixel(h.Snapshot(0), 25, 30); got != [3]byte{0, 0xff, 0} {
+	h.Eventually("the rotated subsurface", showing(35, 22, [3]byte{0xff, 0, 0}))
+	if got := pixel(h.Snapshot(0), 35, 35); got != [3]byte{0, 0xff, 0} {
 		t.Fatalf("pixel below the subsurface's middle is %v: buffer_transform 90 must put the buffer's left half on top", got)
 	}
 	golden.Assert(t, "tree", h.Snapshot(0))

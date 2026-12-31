@@ -133,7 +133,7 @@ func (c *Compositor) windowTrees(w *window, now time.Duration, into []reshapedTr
 		top.at = w.motion.Source().Union(w.motion.Target())
 	}
 	into = append(into, top)
-	c.relayouts.popups = appendPopups(c.relayouts.popups[:0], w.top.Popups(), w.rect.Min)
+	c.relayouts.popups = appendPopups(c.relayouts.popups[:0], w.top.Popups(), c.contentMin(w))
 	for _, p := range c.relayouts.popups {
 		t := reshapedTree{root: p.popup.Surface()}
 		if shown {

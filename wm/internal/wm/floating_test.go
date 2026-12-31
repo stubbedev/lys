@@ -430,3 +430,57 @@ func TestASavedFloatFocusMustFloatOnItsWorkspace(t *testing.T) {
 		t.Fatal("a saved focus on a window that does not float there loaded")
 	}
 }
+
+func TestAFloatingWindowIsAroundWhatItDrawsAndKeepsItsAsk(t *testing.T) {
+	area := image.Rect(0, 0, 1000, 600)
+	from := image.Rect(100, 100, 500, 400)
+	start := ok(t)(ok(t)(State{}.AddOutput("DP-1", area, area)).MapFloating(1, from))
+	drag := func(d image.Point, moving Edges) func(State) (State, error) {
+		return func(s State) (State, error) {
+			return s.ResizeFloating(1, EdgeDrag{From: from, Delta: d, Moving: moving})
+		}
+	}
+	resized := func(s State) (State, error) { return s.Resize(Focus, 3, 3) }
+	for name, c := range map[string]struct {
+		change func(State) (State, error)
+		drawn  image.Point
+		after  func(State) (State, error)
+		want   Floating
+	}{
+		"smaller, dragged from the bottom right": {change: drag(image.Pt(3, 3), EdgeRight|EdgeBottom), drawn: image.Pt(400, 300), want: Floating{Rect: from, Short: image.Pt(3, 3), Moving: EdgeRight | EdgeBottom}},
+		"smaller, dragged from the top left":     {change: drag(image.Pt(-13, -5), EdgeLeft|EdgeTop), drawn: image.Pt(408, 304), want: Floating{Rect: image.Rect(92, 96, 500, 400), Short: image.Pt(5, 1), Moving: EdgeLeft | EdgeTop}},
+		"larger, dragged from the left":          {change: drag(image.Pt(50, 0), EdgeLeft), drawn: from.Size(), want: Floating{Rect: from, Short: image.Pt(-50, 0), Moving: EdgeLeft}},
+		"dragged to where it already was":        {change: drag(image.Pt(-13, -5), EdgeLeft|EdgeTop), drawn: image.Pt(408, 304), after: drag(image.Pt(-13, -5), EdgeLeft|EdgeTop), want: Floating{Rect: image.Rect(92, 96, 500, 400), Short: image.Pt(5, 1), Moving: EdgeLeft | EdgeTop}},
+		"moved after it answered": {change: resized, drawn: from.Size(), after: func(s State) (State, error) {
+			return s.SetFloatingRect(1, from.Add(image.Pt(7, 9)))
+		}, want: Floating{Rect: from.Add(image.Pt(7, 9)), Short: image.Pt(3, 3)}},
+		"resized again after it answered": {change: resized, drawn: from.Size(), after: resized, want: Floating{Rect: image.Rect(100, 100, 506, 406)}},
+		"placed at another size":          {change: resized, drawn: from.Size(), after: func(s State) (State, error) { return s.SetFloatingRect(1, area) }, want: Floating{Rect: area}},
+		"accepted at what it draws":       {change: drag(image.Pt(-3, 0), EdgeLeft), drawn: from.Size(), after: func(s State) (State, error) { return s.AcceptDrawn(1) }, want: Floating{Rect: from}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := ok(t)(ok(t)(c.change(start)).DrawnFloating(1, c.drawn))
+			if c.after != nil {
+				s = ok(t)(c.after(s))
+			}
+			c.want.ID = 1
+			if got, _ := s.FloatingWindow(1); got != c.want {
+				t.Errorf("%+v, want %+v", got, c.want)
+			}
+		})
+	}
+	if got, _ := start.FloatingWindow(1); got != (Floating{ID: 1, Rect: from}) {
+		t.Errorf("the state the changes started from became %+v", got)
+	}
+	tiled := ok(t)(start.Tile(1, Autotile{}))
+	if _, floats := tiled.FloatingWindow(1); floats {
+		t.Error("a tiled window counts as floating")
+	}
+	if _, err := tiled.DrawnFloating(1, image.Pt(10, 10)); err == nil {
+		t.Error("a tiled window was taken around what it draws")
+	}
+	covering := ok(t)(start.SetMaximized(1, true))
+	if _, floats := covering.FloatingWindow(1); floats {
+		t.Error("a maximized window counts as placed where it floats")
+	}
+}

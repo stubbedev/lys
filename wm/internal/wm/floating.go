@@ -96,7 +96,10 @@ func (e Edges) Has(edge Edges) bool {
 }
 
 func (l Limits) fitRect(r image.Rectangle, moving Edges) image.Rectangle {
-	size := l.Fit(r.Size())
+	return sized(r, l.Fit(r.Size()), moving)
+}
+
+func sized(r image.Rectangle, size image.Point, moving Edges) image.Rectangle {
 	if moving.Has(EdgeLeft) {
 		r.Min.X = r.Max.X - size.X
 	} else {
@@ -121,7 +124,7 @@ func (s State) SetLimits(id WindowID, l Limits) (State, error) {
 	s.limits[id] = l
 	w := s.windowWorkspace(id)
 	if i := w.floatingIndex(id); i >= 0 {
-		w.Floating[i].Rect = l.fitRect(w.Floating[i].Rect, 0)
+		w.Floating[i].place(l.fitRect(w.Floating[i].Rect, 0))
 	}
 	return s, nil
 }
@@ -201,24 +204,75 @@ func (s State) Tile(id WindowID, at Autotile) (State, error) {
 	return s, w.focus(focused, Raise)
 }
 
-func (s State) SetFloatingRect(id WindowID, rect image.Rectangle) (State, error) {
+func (f *Floating) place(r image.Rectangle) {
+	if r.Size() != f.Rect.Size() {
+		f.resize(r, 0)
+		return
+	}
+	f.Rect = r
+}
+
+func (f *Floating) resize(r image.Rectangle, moving Edges) {
+	if r.Size() == f.Rect.Size().Add(f.Short) && moving == f.Moving {
+		f.Rect = sized(r, f.Rect.Size(), moving)
+		return
+	}
+	f.Rect, f.Short, f.Moving = r, image.Point{}, moving
+}
+
+// FloatingWindow is floating window id as it is placed: not minimized
+// and not covering its workspace.
+func (s State) FloatingWindow(id WindowID) (Floating, bool) {
+	w := s.windowWorkspace(id)
+	if w == nil || w.Cover.ID == id {
+		return Floating{}, false
+	}
+	i := w.floatingIndex(id)
+	if i < 0 {
+		return Floating{}, false
+	}
+	return w.Floating[i], true
+}
+
+// DrawnFloating puts floating window id around the size it draws, and
+// keeps asking it for the size it was asked for.
+func (s State) DrawnFloating(id WindowID, size image.Point) (State, error) {
+	return s.changeFloating(id, func(f *Floating) {
+		f.Short = f.Rect.Size().Add(f.Short).Sub(size)
+		f.Rect = sized(f.Rect, size, f.Moving)
+	})
+}
+
+// AcceptDrawn asks floating window id for the size it draws.
+func (s State) AcceptDrawn(id WindowID) (State, error) {
+	return s.changeFloating(id, func(f *Floating) { f.Short, f.Moving = image.Point{}, 0 })
+}
+
+func (s State) changeFloating(id WindowID, change func(f *Floating)) (State, error) {
 	s = s.sharingWorkspaces()
 	w := s.windowWorkspace(id)
 	if w == nil {
-		return State{}, fmt.Errorf("place floating window %d: %w", id, ErrUnknownWindow)
-	}
-	if i := w.minimizedIndex(id); i >= 0 && w.Minimized[i].Layer == LayerFloating {
-		w.Minimized = slices.Clone(w.Minimized)
-		w.Minimized[i].Rect = s.limits[id].fitRect(rect, 0)
-		return s, nil
+		return State{}, fmt.Errorf("size floating window %d: %w", id, ErrUnknownWindow)
 	}
 	i := w.floatingIndex(id)
 	if i < 0 {
 		return State{}, fmt.Errorf("wm: window %d is not floating", id)
 	}
 	w.Floating = slices.Clone(w.Floating)
-	w.Floating[i].Rect = s.limits[id].fitRect(rect, 0)
+	change(&w.Floating[i])
 	return s, nil
+}
+
+func (s State) SetFloatingRect(id WindowID, rect image.Rectangle) (State, error) {
+	if w := s.windowWorkspace(id); w != nil && w.minimizedIndex(id) >= 0 && s.Floats(id) {
+		s = s.sharingWorkspaces()
+		w = s.windowWorkspace(id)
+		i := w.minimizedIndex(id)
+		w.Minimized = slices.Clone(w.Minimized)
+		w.Minimized[i].Rect = s.limits[id].fitRect(rect, 0)
+		return s, nil
+	}
+	return s.changeFloating(id, func(f *Floating) { f.place(s.limits[id].fitRect(rect, 0)) })
 }
 
 type EdgeDrag struct {
@@ -228,7 +282,7 @@ type EdgeDrag struct {
 }
 
 func (s State) ResizeFloating(id WindowID, e EdgeDrag) (State, error) {
-	return s.SetFloatingRect(id, s.resized(id, e))
+	return s.changeFloating(id, func(f *Floating) { f.resize(s.resized(id, e), e.Moving) })
 }
 
 func (s State) resized(id WindowID, e EdgeDrag) image.Rectangle {
@@ -264,7 +318,7 @@ type FloatDrag struct {
 // Move puts floating window id at rect in s, as SetFloatingRect does.
 func (d *FloatDrag) Move(s State, id WindowID, rect image.Rectangle) (State, error) {
 	if d.owns(&s, id) {
-		d.slot.Rect = s.limits[id].fitRect(rect, 0)
+		d.slot.place(s.limits[id].fitRect(rect, 0))
 		return s, nil
 	}
 	next, err := s.SetFloatingRect(id, rect)
@@ -278,7 +332,16 @@ func (d *FloatDrag) Move(s State, id WindowID, rect image.Rectangle) (State, err
 // Resize moves the edges of floating window id by delta from its rect
 // from, as ResizeFloating does.
 func (d *FloatDrag) Resize(s State, id WindowID, e EdgeDrag) (State, error) {
-	return d.Move(s, id, s.resized(id, e))
+	if d.owns(&s, id) {
+		d.slot.resize(s.resized(id, e), e.Moving)
+		return s, nil
+	}
+	next, err := s.ResizeFloating(id, e)
+	if err != nil {
+		return State{}, err
+	}
+	d.take(&next, id)
+	return next, nil
 }
 
 func (d *FloatDrag) owns(s *State, id WindowID) bool {
@@ -347,10 +410,8 @@ func (s State) Resize(on Target, dx, dy int) (State, error) {
 	w := s.windowWorkspace(id)
 	if i := w.floatingIndex(id); i >= 0 {
 		r := w.Floating[i].Rect
-		r.Max = r.Max.Add(image.Pt(dx, dy))
-		w.Floating = slices.Clone(w.Floating)
-		w.Floating[i].Rect = s.limits[id].floored().fitRect(r, 0)
-		return s, nil
+		r.Max = r.Max.Add(w.Floating[i].Short).Add(image.Pt(dx, dy))
+		return s.changeFloating(id, func(f *Floating) { f.resize(s.limits[id].floored().fitRect(r, 0), 0) })
 	}
 	area := s.output(w.Output).Area
 	for _, axis := range []struct {

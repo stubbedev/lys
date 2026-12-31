@@ -8,6 +8,7 @@ import (
 type Placement struct {
 	ID        WindowID
 	Rect      image.Rectangle
+	Short     image.Point
 	Visible   bool
 	Offscreen bool
 	Laid      bool

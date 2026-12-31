@@ -40,6 +40,7 @@ type Toplevel struct {
 	minSet          bool
 	maxSet          bool
 	current         State
+	answered        bool
 	configures      configures[State]
 	decoration      *sxd.ZxdgToplevelDecorationV1
 	decorationMode  DecorationMode
@@ -188,7 +189,7 @@ func (t *Toplevel) applyPending() error {
 	limitsChanged := minSize != t.min || maxSize != t.max
 	t.min, t.max, t.minSet, t.maxSet = minSize, maxSize, false, false
 	if s, ok := t.configures.take(); ok {
-		t.current = s
+		t.current, t.answered = s, true
 	}
 	if limitsChanged {
 		if err := t.xs.base.shell.listener.ToplevelChanged(t, ChangedSizeLimits); err != nil {
@@ -229,6 +230,7 @@ func (t *Toplevel) initialCommit() error {
 }
 
 func (t *Toplevel) mapped() error {
+	t.answered = false
 	return t.xs.base.shell.listener.ToplevelMapped(t)
 }
 
@@ -250,8 +252,16 @@ func (t *Toplevel) popupOffset() image.Point {
 	return image.Point{}
 }
 
-func (t *Toplevel) geometryChanged() error {
-	return t.xs.base.shell.listener.ToplevelChanged(t, ChangedGeometry)
+func (t *Toplevel) committed(was image.Rectangle) error {
+	answered := t.answered
+	t.answered = false
+	switch {
+	case answered:
+		return t.xs.base.shell.listener.ToplevelChanged(t, ChangedAnswer)
+	case t.xs.geometry != was:
+		return t.xs.base.shell.listener.ToplevelChanged(t, ChangedGeometry)
+	}
+	return nil
 }
 
 func (t *Toplevel) survivesHandover() bool {

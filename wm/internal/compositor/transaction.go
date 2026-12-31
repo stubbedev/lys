@@ -141,7 +141,9 @@ func (c *Compositor) sendGoal(a wm.Arrangement) ([]*window, error) {
 			return awaited, errUnknownWindow(p.ID)
 		}
 		w.goal = c.insets(w.top, c.decision(w), p.Look, p.Layer).content(p.Rect)
-		goal := c.wanted(w.goal, p, hasFocus && focused == w.id)
+		asked := w.goal
+		asked.Max = asked.Max.Add(p.Short)
+		goal := c.wanted(asked, p, hasFocus && focused == w.id)
 		goal.minimized = p.Minimized
 		suspended, woke := c.suspendedFor(w, p)
 		goal.suspended = suspended
@@ -232,7 +234,7 @@ func (c *Compositor) landIfComplete() error {
 	if c.txn == nil || !c.txn.complete() {
 		return nil
 	}
-	return c.recovered(c.land(false))
+	return c.recovered(errors.Join(c.land(false), c.refit()))
 }
 
 func (c *Compositor) holdExpired() error {
@@ -245,7 +247,7 @@ func (c *Compositor) holdExpired() error {
 			m.w.stalls++
 		}
 	}
-	return c.recovered(c.land(true))
+	return c.recovered(errors.Join(c.land(true), c.refit()))
 }
 
 func (c *Compositor) recovered(err error) error {
@@ -260,7 +262,7 @@ func (c *Compositor) landInFlight() error {
 	if c.txn == nil {
 		return nil
 	}
-	return c.land(false)
+	return errors.Join(c.land(false), c.refit())
 }
 
 func (c *Compositor) land(expired bool) error {

@@ -42,8 +42,7 @@ func centred(at, size image.Point) image.Rectangle {
 }
 
 // Quick Look takes the size its client draws at for every item it
-// shows, around the centre the window had, and never past its output;
-// another floating window keeps the size lys-wm gave it.
+// shows, around the centre the window had, and never past its output.
 func TestQuickLookTakesTheSizeItsClientDrawsAroundItsCentre(t *testing.T) {
 	t.Parallel()
 	h := quickLookHarness(t, small)
@@ -81,14 +80,4 @@ func TestQuickLookTakesTheSizeItsClientDrawsAroundItsCentre(t *testing.T) {
 
 	resize(t, c, look, output.Size())
 	h.Eventually("a frame of the whole output", floatingAt("look", output))
-
-	// A floating window that is no Quick Look keeps the size lys-wm gave
-	// it, whatever its client draws.
-	app := c.Window("files", testclient.Fill(0, 0, 0xff))
-	app.AwaitMapped("the file manager to map")
-	dialog := c.Dialog(app, "dialog", fill(quickLookColor))
-	dialog.AwaitMapped("the dialog to map")
-	h.Eventually("the dialog floating, centred", floatingAt("dialog", image.Rect(48, 18, 112, 82)))
-	resize(t, c, dialog, image.Pt(100, 50))
-	h.Eventually("the dialog at the size lys-wm gave it", floatingAt("dialog", image.Rect(48, 18, 112, 82)))
 }

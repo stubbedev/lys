@@ -27,7 +27,7 @@ func (c *Compositor) popups(w *window) []placedPopup {
 	if !w.visible {
 		return nil
 	}
-	return appendPopups(nil, w.top.Popups(), w.rect.Min)
+	return appendPopups(nil, w.top.Popups(), c.contentMin(w))
 }
 
 func appendPopups(out []placedPopup, ps []*shell.Popup, parent image.Point) []placedPopup {
@@ -46,7 +46,7 @@ func (c *Compositor) PopupConstraint(root shell.PopupRoot) image.Rectangle {
 	switch r := root.(type) {
 	case *shell.Toplevel:
 		if w := c.windowOf(xdgToplevel{r}); w != nil && w.visible && w.output != nil {
-			return w.output.Logical().Sub(w.rect.Min)
+			return w.output.Logical().Sub(c.contentMin(w))
 		}
 	case *shell.LayerSurface:
 		if e := c.layerOf(r); e != nil && e.placed {

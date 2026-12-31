@@ -128,6 +128,10 @@ func (c *Compositor) flushDrag() error {
 	return errors.Join(c.dragTo(c.interaction), c.trackDrop(c.interaction, c.dragMovedAt))
 }
 
+func (c *Compositor) resizeInFlight() bool {
+	return c.txn != nil && c.interaction != nil && c.interaction.mode == wm.DragResize
+}
+
 func (c *Compositor) dragTo(it *interaction) error {
 	at := it.by.at(c).pixel()
 	total, step := at.Sub(it.start), at.Sub(it.last)

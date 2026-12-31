@@ -341,6 +341,7 @@ type Window struct {
 	Answer       Answer
 	Configures   int
 	Geometry     func(logical image.Point) image.Rectangle
+	Fits         func(asked image.Point) image.Point
 	unanswered   uint32
 }
 
@@ -658,6 +659,9 @@ func (w *Window) configured() error {
 	if logical.X == 0 || logical.Y == 0 {
 		logical = defaultSize
 	}
+	if w.Fits != nil {
+		logical = w.Fits(logical)
+	}
 	w.Logical = logical
 	size := logical.Mul(int(w.BufferScale))
 	if w.scaling == FractionalScale {
@@ -672,6 +676,9 @@ func (w *Window) configured() error {
 		}
 	}
 	if size == w.Size && w.buffers != nil && w.framePending {
+		if w.Fits != nil {
+			return w.Surface.Commit()
+		}
 		return nil
 	}
 	if size != w.Size || w.buffers == nil {
