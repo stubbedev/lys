@@ -138,6 +138,7 @@ func (v *View) apply(what What) error {
 		v.Messages = slices.DeleteFunc(v.Messages, func(m Message) bool { return m.ID >= w.From })
 	case ToolOutput:
 		v.output(w)
+	case ServersChanged:
 	case QueueChanged:
 		v.Queue = w.Queue
 	case ApprovalAsked:

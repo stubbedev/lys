@@ -365,8 +365,9 @@ type Todo struct {
 type Kind string
 
 // The kinds of message. A peer message is what another session said, which is
-// never the user's word. A note is what the service told the model, and a
-// summary stands for the messages before it: neither is shown.
+// never the user's word. A command is one that the user ran themselves. A note
+// is what the service told the model, and a summary stands for the messages
+// before it: neither is shown.
 const (
 	KindPrompt  Kind = "prompt"
 	KindPeer    Kind = "peer"
@@ -374,11 +375,12 @@ const (
 	KindResults Kind = "results"
 	KindSummary Kind = "summary"
 	KindNote    Kind = "note"
+	KindCommand Kind = "command"
 )
 
 // Kinds are every kind of message.
 func Kinds() []Kind {
-	return []Kind{KindPrompt, KindPeer, KindAnswer, KindResults, KindSummary, KindNote}
+	return []Kind{KindPrompt, KindPeer, KindAnswer, KindResults, KindSummary, KindNote, KindCommand}
 }
 
 // Hidden reports a message a transcript leaves out.

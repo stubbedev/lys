@@ -239,6 +239,7 @@ var whatVariants = variants[What]{
 	eventMessagesDropped: decodeWhat[MessagesDropped],
 	eventToolOutput:      decodeWhat[ToolOutput], eventQueueChanged: decodeWhat[QueueChanged],
 	eventApprovalAsked: decodeWhat[ApprovalAsked], eventFormAsked: decodeWhat[FormAsked], eventSecretAsked: decodeWhat[SecretAsked], eventAskClosed: decodeWhat[AskClosed],
+	eventServersChanged:   decodeWhat[ServersChanged],
 	eventAttentionChanged: decodeWhat[AttentionChanged],
 	eventJobChanged:       decodeWhat[JobChanged], eventWorkspaceChanged: decodeWhat[WorkspaceChanged],
 }

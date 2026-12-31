@@ -27,7 +27,7 @@ import (
 
 // Protocol is the version both ends must speak. Any change to what travels
 // raises it.
-const Protocol = 8
+const Protocol = 9
 
 const (
 	// maxLine bounds a line either way: a prompt with its attachments, or all
@@ -180,6 +180,7 @@ func methods() map[string]server {
 		snapshot, messages, file, activity, models, prompt, cancel, clearQueue, compact, setGoal, clearGoal, commands, prompts, serverTools, readCommand, runCommand, lookBack, rewind, undoRewind, stopJob, answerApproval, answerForm, answerSecret, allowances, withdrawAllowance,
 		brings, deletedSessions, branches, lookAtCopy, bringOver, takeBack, dropCopy, attend,
 	}
+	all = append(all, inspections()...)
 	byName := make(map[string]server, len(all))
 	for _, m := range all {
 		byName[m.method()] = m

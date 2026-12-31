@@ -9,7 +9,8 @@ import (
 	"github.com/stubbedev/lys/lib/mediatype"
 )
 
-// Part is one piece of a message: Text, Said, Reasoning, File, Call or Result.
+// Part is one piece of a message: Text, Said, Ran, Reasoning, File,
+// Call or Result.
 type Part interface{ PartKind() string }
 
 // Text is what a message says.
@@ -181,7 +182,7 @@ func decodePart[P Part](data json.RawMessage) (Part, error) {
 }
 
 var partVariants = variants[Part]{
-	partText: decodePart[Text], partSaid: decodePart[Said], partReasoning: decodePart[Reasoning], partFile: decodePart[File],
+	partText: decodePart[Text], partSaid: decodePart[Said], partRan: decodePart[Ran], partReasoning: decodePart[Reasoning], partFile: decodePart[File],
 	partCall: decodePart[Call], partResult: decodePart[Result],
 }
 

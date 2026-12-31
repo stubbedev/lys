@@ -68,6 +68,8 @@ type Service struct {
 	Decided []agentsapi.AnswerApproval
 	Replied []agentsapi.AnswerForm
 	Typed   []agentsapi.AnswerSecret
+	// Inspected is what Inspections tells and was asked for.
+	Inspected Inspected
 	// Cleared runs before what waited is given back, nil for nothing.
 	Cleared func()
 }

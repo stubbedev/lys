@@ -635,6 +635,7 @@ type Service interface {
 	Commands
 	Servers
 	Rewinds
+	Inspections
 	Asks
 	Attention
 	Events
