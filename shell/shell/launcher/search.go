@@ -671,7 +671,7 @@ func (p *panel) toggleMark() {
 	} else {
 		p.marks = append(p.marks, mark)
 	}
-	p.v.list.InvalidateLayout()
+	p.v.list.rebind()
 	p.v.setBuffer(p)
 	p.v.setFooter(p)
 	p.v.retarget(p)
@@ -687,7 +687,7 @@ func (p *panel) addToBuffer() {
 	}
 	if mark, ok := row.Mark(); ok {
 		p.marks = append(p.marks, mark)
-		p.v.list.InvalidateLayout()
+		p.v.list.rebind()
 		p.v.setBuffer(p)
 		p.v.setFooter(p)
 		p.v.retarget(p)
@@ -701,7 +701,7 @@ func (p *panel) clearBuffer() {
 		return
 	}
 	p.marks = nil
-	p.v.list.InvalidateLayout()
+	p.v.list.rebind()
 	p.v.setBuffer(p)
 	p.v.setFooter(p)
 	p.v.retarget(p)

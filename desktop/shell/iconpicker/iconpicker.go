@@ -4,6 +4,7 @@ package iconpicker
 
 import (
 	"log"
+	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/emoji"
@@ -141,7 +142,7 @@ type open struct {
 	nothing *widget.Label
 	query   *launchermatch.FuzzyQuery
 	all     [2][]choice
-	shown   []choice
+	shown   *widget.KeyedRows[choice, string]
 }
 
 func (o *open) build(removable bool) widget.Widget {
@@ -161,12 +162,16 @@ func (o *open) build(removable bool) widget.Widget {
 	o.kinds = widget.NewToggleGroup(widget.NewLabel(face, p.Words.Emoji, 0), widget.NewLabel(face, p.Words.Symbols, 0))
 	o.kinds.OnChanged = func(int) { o.find() }
 	side := p.Px(cellSide)
-	o.grid = widget.NewGridView(o, side, side)
+	o.shown, o.grid = widget.NewKeyedGrid(widget.KeyedBy(func(c choice) string { return c.icon }), o.cell, side, side)
 	o.grid.SetMinColumns(columns)
 	o.grid.SetMaxColumns(columns)
 	o.grid.SetSingleClickActivate(true)
 	o.grid.SetAccessibleName(p.Words.Name)
-	o.grid.OnActivate = func(i int) { o.pick(o.shown[i].icon) }
+	o.grid.OnActivate = func(i int) {
+		if c, ok := o.shown.At(i); ok {
+			o.pick(c.icon)
+		}
+	}
 	o.nothing = widget.NewLabel(face, p.Words.Nothing, 0)
 	o.nothing.AddClass(css.DimLabel)
 	o.nothing.SetAlignment(render.AlignCenter)
@@ -194,26 +199,24 @@ func (o *open) build(removable bool) widget.Widget {
 // find shows what the search finds of the kind that is chosen.
 func (o *open) find() {
 	o.query.Set(o.search.Text())
-	o.shown = o.shown[:0]
+	var found []choice
 	for _, c := range o.all[o.kinds.Active()] {
 		if _, ok := o.query.Score(c.hay); ok || o.query.Empty() {
-			o.shown = append(o.shown, c)
+			found = append(found, c)
 		}
 	}
-	o.grid.Reset()
-	found := len(o.shown) > 0
-	o.nothing.SetVisible(!found)
-	if found {
-		o.grid.Select(0)
+	o.nothing.SetVisible(len(found) == 0)
+	same := slices.EqualFunc(found, o.shown.All(), func(a, b choice) bool { return a.icon == b.icon })
+	if same {
+		return
 	}
+	o.shown.Become(found)
+	o.grid.Select(0)
+	o.grid.Reveal(0)
 }
 
-// Len implements widget.ListModel.
-func (o *open) Len() int { return len(o.shown) }
-
-// Row implements widget.ListModel.
-func (o *open) Row(i int) widget.Widget {
-	c := o.shown[i]
+// cell is c's cell in the grid.
+func (o *open) cell(c choice) widget.Widget {
 	icon := Show(o.p.Metrics, c.icon, o.p.Px(iconSide))
 	if icon == nil {
 		icon = widget.NewLabel(o.p.Face(styling.Body), c.icon, 0)

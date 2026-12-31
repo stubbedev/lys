@@ -288,10 +288,9 @@ func (hs *harness) holdThumbs(t *testing.T) (release func()) {
 // active view's entries.
 func rowNodes(c *Browser) int {
 	most := 0
-	m := rows{c, false}
-	for i := range m.Len() {
+	for _, e := range c.s.entries {
 		n := 0
-		treetest.Walk(m.Row(i), func(widget.Widget) { n++ })
+		treetest.Walk(c.fileRow(e), func(widget.Widget) { n++ })
 		most = max(most, n)
 	}
 	return most

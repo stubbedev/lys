@@ -2,6 +2,7 @@ package iconpicker
 
 import (
 	"log"
+	"slices"
 	"testing"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -12,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
 	"github.com/stubbedev/lys/lib/logtest"
+	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/testhome"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -127,4 +129,28 @@ func TestTheIconThatIsThereIsTakenAway(t *testing.T) {
 	if len(p.chosen) != 1 || p.chosen[0] != "" {
 		t.Errorf("chosen is %q", p.chosen)
 	}
+}
+
+func TestASearchKeepsTheIconsItStillFinds(t *testing.T) {
+	p := opened(t, "")
+	p.Do(func() {
+		o := p.card().o
+		o.kinds.SetActive(1)
+		cells := func() []widget.Widget {
+			widget.ArrangeOwn(o.grid, render.Rect{W: columns * cellSide, H: len(symbols) * cellSide})
+			return o.grid.Children()
+		}
+		cells()
+		o.grid.Select(1)
+		was := cells()
+		p.search(" ")
+		if !slices.Equal(cells(), was) || o.grid.Selected() != 1 {
+			t.Errorf("a search that finds the same makes the icons again, with %d selected", o.grid.Selected())
+		}
+		p.search("rocket")
+		now := cells()
+		if len(now) != 1 || !slices.Contains(was, now[0]) || o.grid.Selected() != 0 {
+			t.Errorf("a search shows %d icons with %d selected, want the rocket there was, selected", len(now), o.grid.Selected())
+		}
+	})
 }

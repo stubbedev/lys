@@ -1452,3 +1452,29 @@ func TestTheDialogsAskForAppsOffTheLoop(t *testing.T) {
 		t.Errorf("the dialogs asked Describe and Candidates %d times, want 7: per chooser one each and one Candidates for its update, and one Describe for the authentication", n)
 	}
 }
+
+// The choices told again keep the rows of the apps that stay.
+func TestAppChooserKeepsTheRowsThatStay(t *testing.T) {
+	hs := newHarness(t, chooserApps(t))
+	viewer, editor := "org.example.Viewer", "org.example.Editor"
+	got := make(chan string, 1)
+	go func() {
+		got <- hs.h.ChooseApplication(portaldialogs.Caller{Handle: "/r/a"}, portaldialogs.ChooserRequest{Choices: []string{viewer}, LastChoice: viewer})
+	}()
+	c := hs.open(t)
+	list := treetest.First[*widget.ListBox](t, c.Root)
+	was := list.RowAt(0)
+	for _, told := range []struct {
+		choices []string
+		at      int
+	}{{[]string{viewer}, 0}, {[]string{editor, viewer}, 1}} {
+		if !hs.h.UpdateChoices("/r/a", told.choices) {
+			t.Fatal("UpdateChoices did not find the chooser showing")
+		}
+		if list.Len() != len(told.choices) || list.RowAt(told.at) != was || list.Selected() != told.at {
+			t.Errorf("told %q: %d rows with %d selected, want the viewer's own row selected at %d", told.choices, list.Len(), list.Selected(), told.at)
+		}
+	}
+	hs.do(func() { treetest.Button(t, c.Root, shelllocale.T("portal-cancel")).OnClick() })
+	<-got
+}

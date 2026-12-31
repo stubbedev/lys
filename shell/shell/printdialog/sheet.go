@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 
@@ -34,8 +35,9 @@ type sheet struct {
 	root   *widget.Card
 	list   *widget.ListBox
 	queues []queue
-	// details are the queues' detail lines, by queue.
-	details []*widget.Label
+	// rows are the list's, and details the queues' lines under their names.
+	rows    *widget.KeyedRows[printerLine, printerLine]
+	details map[queueID]*widget.Label
 	// loading is set while the "looking" row heads the list; picked
 	// once the user chose a queue; selecting while the sheet itself
 	// selects one.
@@ -89,9 +91,9 @@ type sheet struct {
 // a scroll that grows with it from 64 to 240px, the .print-form grid
 // of labels and controls, Print to File's output row, and the actions.
 func (h *Dialog) newSheet(c portaldialogs.Caller, r printipc.PrepareRequest) *sheet {
-	s := &sheet{h: h, r: r, appID: c.AppID, papersOf: map[string]paper{}, optional: map[widget.Widget]*widget.Label{}}
+	s := &sheet{h: h, r: r, appID: c.AppID, papersOf: map[string]paper{}, optional: map[widget.Widget]*widget.Label{}, details: map[queueID]*widget.Label{}}
 	s.ctx, s.cancel = context.WithCancel(context.Background())
-	s.list = widget.NewListBox()
+	s.rows, s.list = widget.NewKeyedListBox(widget.KeyedBy(func(l printerLine) printerLine { return l }), s.row)
 	s.list.SetClasses("print-printer-list")
 	s.list.OnSelectionChanged = func(rows []int) {
 		if len(rows) != 1 || s.selecting {
@@ -351,32 +353,53 @@ func (s *sheet) selectQueue(row int) {
 // selects the one named want: the user's own pick instead once they
 // made one.
 func (s *sheet) setQueues(queues []queue, want string, loading bool) {
-	if q, ok := s.selected(); ok && s.picked {
-		want = q.name
+	was, had := s.selected()
+	if had && s.picked {
+		want = was.name
 	}
 	s.loading = loading
-	for s.list.Len() > 0 {
-		s.list.RemoveAt(0)
-	}
+	lines := make([]printerLine, 0, 1+len(queues))
 	if s.loading {
-		looking := widget.NewBox(widget.Column, 0, 0)
-		th := widget.Current()
-		looking.SetMargin(render.Insets{Top: th.Padding, Right: th.Padding + th.Padding/2, Bottom: th.Padding, Left: th.Padding + th.Padding/2})
-		looking.Append(s.h.label(shelllocale.T("print-looking"), "print-printer-looking", css.DimLabel), false)
-		s.list.Append(looking).SetSelectable(false)
+		lines = append(lines, printerLine{looking: true})
 	}
+	for _, q := range queues {
+		lines = append(lines, printerLine{queue: q.id(), label: q.label})
+	}
+	s.selecting = true
 	s.queues = queues
-	s.details = make([]*widget.Label, len(queues))
+	s.rows.Become(lines)
 	for i, q := range queues {
-		row, detail := s.h.printerRow(q)
-		s.details[i] = detail
-		s.list.Append(row)
+		s.setDetail(i, q.detail)
 	}
 	i := max(slices.IndexFunc(queues, func(q queue) bool { return q.name == want }), 0)
-	s.selecting = true
 	s.list.Select(i + s.rowOffset())
 	s.selecting = false
-	s.selectQueue(i + s.rowOffset())
+	if !had || !reflect.DeepEqual(was, queues[i]) {
+		s.selectQueue(i + s.rowOffset())
+	}
+}
+
+// printerLine is a row of the list: a queue under its label, or that the
+// printers are being looked for.
+type printerLine struct {
+	looking bool
+	queue   queueID
+	label   string
+}
+
+func (s *sheet) row(l printerLine) *widget.ListBoxRow {
+	if !l.looking {
+		row, detail := s.h.printerRow(l.label)
+		s.details[l.queue] = detail
+		return widget.NewListBoxRow(row)
+	}
+	looking := widget.NewBox(widget.Column, 0, 0)
+	th := widget.Current()
+	looking.SetMargin(render.Insets{Top: th.Padding, Right: th.Padding + th.Padding/2, Bottom: th.Padding, Left: th.Padding + th.Padding/2})
+	looking.Append(s.h.label(shelllocale.T("print-looking"), "print-printer-looking", css.DimLabel), false)
+	row := widget.NewListBoxRow(looking)
+	row.SetSelectable(false)
+	return row
 }
 
 // load asks the scheduler for its queues and default and the user's
@@ -474,8 +497,9 @@ func (s *sheet) showState(p ipp.Printer) {
 // setDetail shows detail in the row of queue i.
 func (s *sheet) setDetail(i int, detail string) {
 	s.queues[i].detail = detail
-	s.details[i].SetText(detail)
-	s.details[i].SetVisible(detail != "")
+	line := s.details[s.queues[i].id()]
+	line.SetText(detail)
+	line.SetVisible(detail != "")
 }
 
 // close stops the loading, the state reads and the browsing.

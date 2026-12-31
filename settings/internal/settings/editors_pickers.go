@@ -581,7 +581,7 @@ type iconPicker struct {
 	clear    *widget.Button
 	grid     *widget.GridView
 	all      []string
-	shown    []string
+	shown    *widget.KeyedRows[string, string]
 	current  string
 	pick     func(string)
 	cell     func(name string) widget.Widget
@@ -609,19 +609,23 @@ func (c *iconEditor) newPicker(pick func(string)) *iconPicker {
 	bar.AppendAligned(p.search, true, widget.AlignCenter)
 	bar.AppendAligned(p.clear, false, widget.AlignCenter)
 	contents.Append(bar, false)
-	p.grid = newIconGrid(iconCells{p})
-	p.grid.OnActivate = func(i int) { p.pick(p.shown[i]) }
+	p.shown, p.grid = newIconGrid(p.cell)
+	p.grid.OnActivate = func(i int) {
+		if name, ok := p.shown.At(i); ok {
+			p.pick(name)
+		}
+	}
 	contents.Append(p.grid, true)
 	p.filter("")
 	return p
 }
 
-// newIconGrid is the picker's virtualized grid over model: only the
-// cells in view exist, the full column count of them per line, the cell
+// newIconGrid is the picker's virtualized grid and the icons in it, each
+// cell's made by cell: only the cells in view exist, the full column count of them per line, the cell
 // gap apart, at most the picker's rows tall before it scrolls.
-func newIconGrid(model iconCells) *widget.GridView {
+func newIconGrid(cell func(name string) widget.Widget) (*widget.KeyedRows[string, string], *widget.GridView) {
 	gap := iconCellGap()
-	g := widget.NewGridView[widget.Widget](model, iconCellPx(), iconCellPx())
+	names, g := widget.NewKeyedGrid(func(names []string) []string { return names }, cell, iconCellPx(), iconCellPx())
 	g.AddClass("icon-picker-grid")
 	g.SetColumnSpacing(gap)
 	g.SetRowSpacing(gap)
@@ -629,23 +633,22 @@ func newIconGrid(model iconCells) *widget.GridView {
 	g.SetMaxColumns(iconPickerColumns)
 	g.SetMaxHeight(iconGridExtent(iconPickerRows))
 	g.SetSingleClickActivate(true)
-	return g
+	return names, g
 }
 
-// filter shows the icons matching the query, the grid scrolled back to
-// its top and the current icon selected and scrolled into view.
+// filter shows the icons matching the query, the current icon selected and
+// scrolled into view, the grid at its top without it. A query that keeps
+// every icon there was leaves the grid as it is.
 func (p *iconPicker) filter(query string) {
-	p.shown = matching(p.all, query)
-	p.grid.Reset()
-	p.grid.Select(slices.Index(p.shown, p.current))
+	names := matching(p.all, query)
+	if slices.Equal(names, p.shown.All()) {
+		return
+	}
+	p.shown.Become(names)
+	at := slices.Index(names, p.current)
+	p.grid.Select(at)
+	p.grid.Reveal(max(at, 0))
 }
-
-// iconCells is the grid's model over the shown icons.
-type iconCells struct{ p *iconPicker }
-
-func (m iconCells) Len() int { return len(m.p.shown) }
-
-func (m iconCells) Row(i int) widget.Widget { return m.p.cell(m.p.shown[i]) }
 
 // iconCell is a grid cell: the icon's preview, centred inside the
 // cell's padding, with its name as the tooltip.

@@ -154,7 +154,7 @@ func relayOut(p *iconPicker) func(x, y int) [4]byte {
 }
 
 // scrollToEnd scrolls the grid as far down as it goes.
-func scrollToEnd(p *iconPicker) { p.grid.ScrollBy(0, iconGridExtent(len(p.shown))) }
+func scrollToEnd(p *iconPicker) { p.grid.ScrollBy(0, iconGridExtent(len(p.shown.All()))) }
 
 // iconCellView is a grid cell as the grid realized it.
 type iconCellView struct {
@@ -365,6 +365,13 @@ func TestIconPickerBuildsOnlyTheCellsInView(t *testing.T) {
 	}
 
 	*built = nil
+	p.search.Insert(" ")
+	relayOut(p)
+	if len(*built) > 0 {
+		t.Errorf("a query that finds the same built %v", *built)
+	}
+
+	*built = nil
 	scrollToEnd(p)
 	relayOut(p)
 	if !slices.Contains(*built, matches[len(matches)-1]) {
@@ -425,7 +432,7 @@ func TestIconPickerFiltersAndMarksTheCurrent(t *testing.T) {
 	p.search.SelectAll()
 	p.search.Insert("zzz")
 	relayOut(p)
-	if cells := cellsInView(p); len(cells) != 0 || len(p.shown) != 0 {
+	if cells := cellsInView(p); len(cells) != 0 || len(p.shown.All()) != 0 {
 		t.Errorf("a query matching nothing shows %v", names(cells))
 	}
 	if f.closed != 0 || k.store.value(iconPickerPath) != symbolic.Bell {

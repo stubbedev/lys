@@ -27,6 +27,7 @@ type Chrome struct {
 	Hints      *widget.RichLabel
 	font       render.Font
 	markup     []byte
+	buffered   []*widget.Label
 }
 
 // NewChrome builds the field and footer at cfg's scale, its labels in
@@ -111,18 +112,20 @@ func (c *Chrome) ShowHints(hints ...FooterHint) {
 // SetBuffer lists the items buffered under the field, hidden while
 // the buffer is empty.
 func (c *Chrome) SetBuffer(items []string) {
-	c.Buffer.Clear()
-	if len(items) == 0 {
-		c.Buffer.SetVisible(false)
-		return
-	}
-	for _, item := range items {
-		l := widget.NewLabel(widget.TextFace{Font: c.font, Px: SmallPx()}, item, 0)
+	for i := len(c.buffered); i < len(items); i++ {
+		l := widget.NewLabel(widget.TextFace{Font: c.font, Px: SmallPx()}, "", 0)
 		l.AddClass("launcher-buffer-item", css.DimLabel)
 		l.SetEllipsize(widget.EllipsizeEnd)
-		c.Buffer.Append(l, false)
+		c.buffered = append(c.buffered, l)
 	}
-	c.Buffer.SetVisible(true)
+	c.buffered = c.buffered[:len(items)]
+	shown := make([]widget.Widget, len(items))
+	for i, item := range items {
+		c.buffered[i].SetText(item)
+		shown[i] = c.buffered[i]
+	}
+	c.Buffer.SetChildren(shown...)
+	c.Buffer.SetVisible(len(items) > 0)
 }
 
 // SetMessage shows the message, Pango markup, hidden without one.

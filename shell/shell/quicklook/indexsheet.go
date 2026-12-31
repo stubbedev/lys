@@ -43,7 +43,7 @@ type indexSheet struct {
 	strip  *widget.Box
 	count  *widget.Label
 	grid   *widget.GridView
-	items  []Item
+	items  *widget.KeyedRows[Item, Item]
 	thumbs *thumbset.Set
 }
 
@@ -56,7 +56,7 @@ func newIndexSheet(q *QuickLook) *indexSheet {
 	s.strip.AddClass("preview-title")
 	s.strip.Append(s.count, true)
 	s.strip.Append(q.toggleButton(oneItemIcon, "quick-look-show-item", q.showItem), false)
-	s.grid = widget.NewGridView[widget.Widget](cells{s}, q.px(sheetCellW), q.px(sheetCellH))
+	s.items, s.grid = widget.NewKeyedGrid(widget.KeyedBy(func(it Item) Item { return it }), s.cell, q.px(sheetCellW), q.px(sheetCellH))
 	s.grid.AddClass("quick-look-index-sheet")
 	s.grid.SetAccessibleName(shelllocale.T("quick-look-index-sheet"))
 	s.grid.SetSelectionMode(widget.SelectionBrowse)
@@ -77,20 +77,18 @@ func newIndexSheet(q *QuickLook) *indexSheet {
 	return s
 }
 
-// show shows items as the sheet, at the item at: its title the count,
-// its thumbnails looked up anew.
+// show shows items as the sheet, at the item at, its title the count:
+// those it shows already keep their cells.
 func (s *indexSheet) show(items []Item, at int) {
-	s.release()
-	s.items = items
-	if s.q.d.Thumbnails != nil {
+	if s.thumbs == nil && s.q.d.Thumbnails != nil {
 		s.thumbs = thumbset.New(thumbset.Deps{
 			Thumbnailer: s.q.d.Thumbnails, Invoke: s.q.d.Invoke, Spawn: s.q.d.Spawn, Work: &s.q.thumbWork,
 			ForgetImage: s.q.d.ForgetImage, Shown: s.shown, Class: "quick-look-thumb",
 			DevicePx: func(px int) int { return thumbset.DevicePx(s.grid, px) },
 		}, sheetThumbBudget)
 	}
+	s.items.Become(items)
 	s.count.SetText(s.title())
-	s.grid.Reset()
 	s.grid.Select(at)
 	s.root.SetVisible(true)
 }
@@ -98,8 +96,7 @@ func (s *indexSheet) show(items []Item, at int) {
 func (s *indexSheet) hide() {
 	s.root.SetVisible(false)
 	s.release()
-	s.items = nil
-	s.grid.Reset()
+	s.items.Reset(nil)
 }
 
 func (s *indexSheet) release() {
@@ -110,7 +107,7 @@ func (s *indexSheet) release() {
 }
 
 func (s *indexSheet) title() string {
-	n := int64(len(s.items))
+	n := int64(len(s.items.All()))
 	return shelllocale.T("preview-folder-items", i18n.Int("count", n), i18n.Str("shown", shelllocale.Desktop().Integer(n)))
 }
 
@@ -121,18 +118,10 @@ func (s *indexSheet) drags(over widget.Widget) bool {
 func (s *indexSheet) shown() []thumbset.Key {
 	px := s.q.px(sheetThumbPx)
 	return thumbset.InView(&s.grid.List, func(i int) (thumbset.Key, bool) {
-		if i < 0 || i >= len(s.items) || s.items[i].Path == "" {
-			return thumbset.Key{}, false
-		}
-		return thumbset.Key{Path: s.items[i].Path, Px: px}, true
+		it, ok := s.items.At(i)
+		return thumbset.Key{Path: it.Path, Px: px}, ok && it.Path != ""
 	})
 }
-
-type cells struct{ s *indexSheet }
-
-func (m cells) Len() int { return len(m.s.items) }
-
-func (m cells) Row(i int) widget.Widget { return m.s.cell(m.s.items[i]) }
 
 func (s *indexSheet) cell(it Item) widget.Widget {
 	th := widget.Current()

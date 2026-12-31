@@ -341,7 +341,7 @@ func TestImageRowsGetThumbnails(t *testing.T) {
 		t.Errorf("the waiting row holds %d images, want its filled thumbnail", len(thumbs))
 	}
 	hs.do(func() {
-		again := treetest.All[*thumbset.Picture](rows{hs.c, false}.Row(slices.Index(names(hs.c.s.entries), "real.png")))
+		again := treetest.All[*thumbset.Picture](hs.c.fileRow(hs.c.s.entries[slices.Index(names(hs.c.s.entries), "real.png")]))
 		if len(again) != 1 || !again[0].Loaded() {
 			t.Error("a rebuilt row looked the thumbnail up again")
 		}
@@ -354,7 +354,7 @@ func TestImageRowsGetThumbnails(t *testing.T) {
 		t.Error("the undecodable image's waiting row lost its icon")
 	}
 	hs.do(func() {
-		again := rows{hs.c, false}.Row(slices.Index(names(hs.c.s.entries), "a.png"))
+		again := hs.c.fileRow(hs.c.s.entries[slices.Index(names(hs.c.s.entries), "a.png")])
 		if len(treetest.All[*thumbset.Picture](again)) != 0 || len(treetest.All[*widget.Icon](again)) == 0 || len(treetest.All[*thumbset.Slot](again)) != 0 {
 			t.Error("a rebuilt row of an undecodable image does not show its plain icon")
 		}
@@ -555,7 +555,7 @@ func TestLongNamesKeepTheColumnsAligned(t *testing.T) {
 	xs := map[int]bool{}
 	hs.do(func() {
 		for i := range hs.c.s.entries {
-			row := rows{hs.c, false}.Row(i)
+			row := hs.c.fileRow(hs.c.s.entries[i])
 			widget.SizeWithin(row, widget.Size{W: 600, H: ListRowH})
 			row.Arrange(render.Rect{W: 600, H: ListRowH})
 			cells := treetest.WithClass(row, "file-chooser-cell")
@@ -983,7 +983,7 @@ func (hs *harness) listRowCells(t *testing.T, i, w, h int) (widget.Widget, []wid
 	var cells []widget.Widget
 	hs.run(func() {
 		lb := hs.c.ui.list.Bounds()
-		row := rows{hs.c, false}.Row(i)
+		row := hs.c.fileRow(hs.c.s.entries[i])
 		widget.SetParents(hs.c.ui.list, row)
 		band := render.Rect{X: lb.X, Y: lb.Y + i*ListRowH, W: lb.W, H: ListRowH}
 		row.Arrange(band)
@@ -1012,7 +1012,7 @@ func TestARowLaysItsIconAndNameOut(t *testing.T) {
 		lb := hs.c.ui.list.Bounds()
 		band := render.Rect{X: lb.X, Y: lb.Y, W: lb.W, H: ListRowH}
 		laid := func(name string) *columnRow {
-			row := rows{hs.c, false}.Row(slices.Index(names(hs.c.s.entries), name)).(*columnRow)
+			row := hs.c.fileRow(hs.c.s.entries[slices.Index(names(hs.c.s.entries), name)]).(*columnRow)
 			widget.SetParents(hs.c.ui.list, row)
 			row.Arrange(band)
 			return row
@@ -1046,7 +1046,7 @@ func TestHiddenColumnsTakeNoHits(t *testing.T) {
 	hs.open(t, openFile)
 	const wide, narrow, h = 1200, nameMinW, ListRowH
 	hs.run(func() {
-		row := rows{hs.c, false}.Row(0)
+		row := hs.c.fileRow(hs.c.s.entries[0])
 		widget.SetParents(hs.c.ui.list, row)
 		cells := treetest.WithClass(row, "file-chooser-cell")
 		layAt := func(w int) {
@@ -1087,7 +1087,7 @@ func TestHiddenColumnsPaintNothing(t *testing.T) {
 	var atWide, atNarrow []uint8
 	var cells []widget.Widget
 	hs.run(func() {
-		row := rows{hs.c, false}.Row(0)
+		row := hs.c.fileRow(hs.c.s.entries[0])
 		widget.SetParents(hs.c.ui.list, row)
 		cells = treetest.WithClass(row, "file-chooser-cell")
 		paintAt := func(w int) []uint8 {

@@ -172,9 +172,8 @@ func TestARemoteFolderShowsThumbnailsCountsAndPreviews(t *testing.T) {
 	}
 	hs.do(func() {
 		hs.c.SetGrid(false)
-		list := rows{hs.c, false}
-		for i := range list.Len() {
-			list.Row(i)
+		for _, e := range hs.c.s.entries {
+			hs.c.fileRow(e)
 		}
 	})
 	hs.settle()

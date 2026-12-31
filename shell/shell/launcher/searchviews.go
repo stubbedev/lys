@@ -339,6 +339,8 @@ type searchList struct {
 	laid     render.Rect
 	laidOff  int
 	laidRows bool
+	// shifting is that a scroll carries the pixels of the rows on show.
+	shifting bool
 	loader   *iconLoader
 	// scale is the device scale icons are decoded for, its window's;
 	// its Num is 0 until the window exists.
@@ -415,25 +417,31 @@ func (l *searchList) scrollTo(y float64) {
 }
 
 // setRows swaps the list. The scroll goes back to the top for a new
-// list, except when the selected row stays in view.
+// list, except when the selected row stays in view; one that reads as the
+// last stays where it is.
 func (l *searchList) setRows(rows []search.Row, selected int) {
-	l.rows = rows
-	clear(l.bound)
-	for _, row := range l.pool {
-		row.index = -1
-	}
+	same := search.SameRows(l.rows, rows)
+	l.rows, l.selected = rows, selected
 	l.laidRows = false
-	l.selected = selected
-	l.scroll.Snap(0)
+	if !same {
+		l.scroll.Snap(0)
+	}
 	l.reveal(selected)
-	l.InvalidateLayout()
+	l.rebind()
 }
 
+// setSelected flips the two rows the selection left and reached.
 func (l *searchList) setSelected(i int) {
 	l.selected = i
+	for at, row := range l.bound {
+		row.SetState(widget.StateSelected, at == i)
+	}
 	l.reveal(i)
-	l.InvalidateLayout()
 }
+
+// rebind has the rows in view show what they are now: only what differs
+// repaints.
+func (l *searchList) rebind() { widget.Rearrange(l) }
 
 // reveal scrolls row i into view, a heading above it too.
 func (l *searchList) reveal(i int) {
@@ -495,7 +503,7 @@ func (l *searchList) Arrange(r render.Rect) {
 // not yet laid out wait for the next layout.
 func (l *searchList) follow() {
 	if !l.laidRows {
-		l.InvalidateLayout()
+		l.rebind()
 		return
 	}
 	off := l.gridOffset()
@@ -504,7 +512,9 @@ func (l *searchList) follow() {
 	}
 	dy := l.laidOff - off
 	l.laidOff = off
+	l.shifting = true
 	l.ScrollShift(0, dy, l.layoutRows)
+	l.shifting = false
 }
 
 // gridOffset is the scroll offset in whole logical pixels on the device
@@ -521,7 +531,8 @@ func (l *searchList) gridOffset() int {
 }
 
 // layoutRows binds the rows in view at laidOff, each to the pool row it
-// had while it stays in view, and lays them out.
+// had while it stays in view, and lays them out. A row that comes or goes
+// other than by a scroll repaints where it lies.
 func (l *searchList) layoutRows() {
 	r, off := l.laid, l.laidOff
 	first, last := -1, -1
@@ -540,6 +551,9 @@ func (l *searchList) layoutRows() {
 		if i < first || i >= last {
 			delete(l.bound, i)
 			row.index = -1
+			if !l.shifting {
+				l.InvalidateRect(row.Bounds())
+			}
 		}
 	}
 	l.shown = l.shown[:0]
@@ -552,6 +566,7 @@ func (l *searchList) layoutRows() {
 				number++
 			}
 			row := l.rowFor(i)
+			comes := row.index != i
 			st := rowState{selected: i == l.selected, number: number}
 			if p := l.v.p; p != nil {
 				st.ballot = p.ballotOf(l.rows[i])
@@ -559,6 +574,9 @@ func (l *searchList) layoutRows() {
 			row.bind(i, l.rows[i], st)
 			widget.SetParents(l, row)
 			widget.ArrangeOwn(row, l.margin.Shrink(render.Rect{X: r.X, Y: r.Y + y - off, W: r.W, H: h}))
+			if comes && !l.shifting {
+				row.Invalidate()
+			}
 			l.shown = append(l.shown, row)
 		}
 		y += h

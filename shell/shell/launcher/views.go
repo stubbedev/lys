@@ -33,7 +33,8 @@ func (s *Surface) buildViews(a *active) *views {
 	v := &views{pane: newPreviewPane(s.d, px, s.work.Go)}
 	v.Session = launcherview.NewSession(launcherview.Spec{
 		Font: s.d.Font, Variants: s.d.Variants, Config: cfg, Look: look, Side: v.pane.box,
-		Row: func(pos int) widget.Widget { return s.makeRow(a, pos, st) },
+		Row:   func(pos int) widget.Widget { return s.makeRow(a, pos, st) },
+		Shows: s.shownRow,
 	})
 	v.Entry.SetText(deref(ui.filter, ""))
 	if a.act != nil {
@@ -77,23 +78,29 @@ func (s *Surface) buildViews(a *active) *views {
 	return v
 }
 
-// makeRow is the row factory for list position pos; a thumbnail still
-// being made lands on the row if it is still showing that file.
-func (s *Surface) makeRow(a *active, pos int, st launcherview.RowStyle) widget.Widget {
-	it := s.model.item(pos)
+// shownRow is what the row at list position pos shows.
+func (s *Surface) shownRow(pos int) launcherview.Row {
 	index, _ := s.model.itemIndex(pos)
-	row := launcherview.NewRow(viewRow(it, s.multi.ballot(index), s.d.MIME), pos == s.sel, st)
+	return viewRow(s.model.item(pos), s.multi.ballot(index), s.d.MIME)
+}
+
+// makeRow is the row factory for list position pos; a thumbnail still
+// being made lands on the row if it is still in view.
+func (s *Surface) makeRow(a *active, pos int, st launcherview.RowStyle) widget.Widget {
+	shown := s.shownRow(pos)
+	row := launcherview.NewRow(shown, pos == s.sel, st)
 	row.SetOnPointer(func(e widget.PointerEvent) bool {
-		s.rowPressed(pos, e)
+		if at, ok := a.views.List.Position(row); ok {
+			s.rowPressed(at, e)
+		}
 		return true
 	})
-	if path := thumbnailPending(it.Icon); path != "" && st.ShowIcons {
-		a.generateThumbnail(s.work.Go, path, func(made string) {
+	if shown.Thumbnail != "" && st.ShowIcons {
+		a.generateThumbnail(s.work.Go, shown.Thumbnail, func(made string) {
 			s.d.Invoke(func() {
-				if shown, ok := a.views.List.Row(pos); s.cur != a || !ok || shown != widget.Widget(row) {
-					return
+				if _, ok := a.views.List.Position(row); s.cur == a && ok {
+					row.ShowIcon(launcherview.IconFile(made))
 				}
-				row.ShowIcon(launcherview.IconFile(made))
 			})
 		})
 	}

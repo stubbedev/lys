@@ -435,20 +435,21 @@ func (c *Browser) disconnect(m vfs.Mount) {
 	})
 }
 
-// networkRows are the Locations rows of the network: each location
+// networkPlaces are the Locations rows of the network: each location
 // mounted, opening where it was connected to with a disconnect button,
 // then Connect to Server.
-func (c *Browser) networkRows(mounted []vfs.Mount) []widget.Widget {
-	var rows []widget.Widget
+func (c *Browser) networkPlaces(mounted []vfs.Mount) []sidebarPlace {
+	var rows []sidebarPlace
 	for _, m := range mounted {
 		if m.Server.Scheme == vfs.MTP {
 			continue
 		}
-		rows = append(rows, c.placeRow(Place{Label: m.Label, Path: m.Home, Icon: symbolic.Server}, func() { c.goTo(m.Home) },
-			placeAction{icon: symbolic.Eject, item: widget.MenuItem{Label: shelllocale.T("file-chooser-disconnect", i18n.Str("server", m.Label)), OnClick: func() { c.disconnect(m) }}}))
+		row := c.folderPlace(Place{Label: m.Label, Path: m.Home, Icon: symbolic.Server})
+		row.actions = []placeAction{{icon: symbolic.Eject, label: shelllocale.T("file-chooser-disconnect", i18n.Str("server", m.Label)), do: func() { c.disconnect(m) }}}
+		rows = append(rows, row)
 	}
 	if c.d.Network != nil {
-		rows = append(rows, c.placeRow(Place{Label: shelllocale.T("file-chooser-connect-server"), Icon: symbolic.Globe}, func() { c.ShowConnect("") }))
+		rows = append(rows, sidebarPlace{Label: shelllocale.T("file-chooser-connect-server"), Icon: symbolic.Globe, open: func() { c.ShowConnect("") }})
 	}
 	return rows
 }

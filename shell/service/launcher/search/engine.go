@@ -1017,7 +1017,7 @@ func (e *Engine) takeBox() *frameBox {
 func (e *Engine) frame(o frameOpts) {
 	st := e.top()
 	rows := e.compute(st, o.late, e.takeRows())
-	if o.late && sameRows(rows, e.rows) {
+	if o.late && SameRows(rows, e.rows) {
 		e.Recycle(rows)
 		return
 	}
@@ -1034,9 +1034,9 @@ func (e *Engine) frame(o frameOpts) {
 	e.deliver(box.run)
 }
 
-// sameRows reports a list that reads as the one showing: rows arriving
+// SameRows reports a list that reads as the one showing: rows arriving
 // late that change nothing on screen are not delivered.
-func sameRows(a, b []Row) bool {
+func SameRows(a, b []Row) bool {
 	return slices.EqualFunc(a, b, func(x, y Row) bool {
 		if x.Header != y.Header || (x.Entry == nil) != (y.Entry == nil) {
 			return false
@@ -1045,7 +1045,8 @@ func sameRows(a, b []Row) bool {
 			return true
 		}
 		ex, ey := x.Entry, y.Entry
-		return ex.ID == ey.ID && ex.Title == ey.Title && ex.Subtitle == ey.Subtitle && ex.Hint == ey.Hint && ex.Glyph == ey.Glyph
+		return ex.ID == ey.ID && ex.Title == ey.Title && ex.Subtitle == ey.Subtitle && ex.Hint == ey.Hint && ex.Glyph == ey.Glyph &&
+			ex.Alert == ey.Alert && ex.Icon == ey.Icon && ex.Tint == ey.Tint && x.quick == y.quick
 	})
 }
 

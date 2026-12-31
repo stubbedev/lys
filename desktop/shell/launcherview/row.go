@@ -39,7 +39,10 @@ type Row struct {
 	// row says about itself besides its name (a file's folder).
 	Secondary string
 	// Icon is nil for none.
-	Icon                         Icon
+	Icon Icon
+	// Thumbnail is the file whose thumbnail Icon stands for until it is
+	// made, "" for none.
+	Thumbnail                    string
 	Urgent, Active, Unselectable bool
 	// Ballot marks a row of a session that takes several, nil otherwise.
 	Ballot *string
@@ -108,7 +111,43 @@ type RowView struct {
 	*widget.Box
 	Content  *widget.Box
 	iconSlot *widget.Box
+	ballot   *widget.Label
+	row      Row
 	style    RowStyle
+}
+
+// showsRow reports a row like the one the view shows.
+func (r *RowView) showsRow(row Row) bool {
+	if (row.Ballot == nil) != (r.row.Ballot == nil) || row.Ballot != nil && *row.Ballot != *r.row.Ballot {
+		return false
+	}
+	return r.differsInBallot(row)
+}
+
+// differsInBallot reports a row that is the one the view shows but for
+// what its ballot says.
+func (r *RowView) differsInBallot(row Row) bool {
+	was := r.row
+	was.Ballot, row.Ballot = nil, nil
+	return was == row
+}
+
+// become has the view show row where only its ballot differs, and reports
+// whether it does.
+func (r *RowView) become(row Row) bool {
+	if (row.Ballot == nil) != (r.ballot == nil) || !r.differsInBallot(row) {
+		return false
+	}
+	r.row = row
+	if r.ballot != nil {
+		r.ballot.SetText(*row.Ballot)
+	}
+	return true
+}
+
+func (r *RowView) setSelected(on bool) {
+	r.SetState(widget.StateSelected, on)
+	r.Content.SetState(widget.StateSelected, on)
 }
 
 // HitTest makes the row the leaf the pointer lands on.
@@ -131,7 +170,6 @@ func NewBallot(font render.Font, ballot string) *widget.Label {
 // NewRow builds row as the list shows it, selected or not.
 func NewRow(row Row, selected bool, st RowStyle) *RowView {
 	content := NewRowBox()
-	content.SetState(widget.StateSelected, selected)
 	for _, flag := range []struct {
 		on    bool
 		class string
@@ -140,10 +178,11 @@ func NewRow(row Row, selected bool, st RowStyle) *RowView {
 			content.AddClass(flag.class)
 		}
 	}
+	r := &RowView{Box: widget.NewBox(widget.Row, 0, 0), Content: content, iconSlot: widget.NewBox(widget.Row, 0, 0), row: row, style: st}
 	if row.Ballot != nil {
-		content.Append(NewBallot(st.Font, *row.Ballot), false)
+		r.ballot = NewBallot(st.Font, *row.Ballot)
+		content.Append(r.ballot, false)
 	}
-	r := &RowView{Box: widget.NewBox(widget.Row, 0, 0), Content: content, iconSlot: widget.NewBox(widget.Row, 0, 0), style: st}
 	if st.ShowIcons {
 		if row.Icon != nil {
 			r.iconSlot.Append(iconWidget(row.Icon, st.IconPx, st.Icons), false)
@@ -157,7 +196,7 @@ func NewRow(row Row, selected bool, st RowStyle) *RowView {
 		content.AppendAligned(secondaryLabel(row.Secondary, st), true, widget.AlignCenter)
 	}
 	r.SetElement("row")
-	r.SetState(widget.StateSelected, selected)
+	r.setSelected(selected)
 	r.Append(content, true)
 	return r
 }

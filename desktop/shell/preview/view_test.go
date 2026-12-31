@@ -608,3 +608,26 @@ func helperThumbnails(helper string, db *mime.Database) *thumbnail.Thumbnailer {
 	cfg.DocumentHelper = helper
 	return thumbnail.New(cfg)
 }
+
+// A box that changes where the picture does not reach costs nothing, and
+// one that changes the picture's size gives it that.
+func TestFitCostsWhatItChanges(t *testing.T) {
+	h := newHarness(t)
+	path := writeFile(t, filepath.Join(t.TempDir(), "wide.png"), pngData(t, gradient(800, 200)))
+	v := h.view(nil)
+	h.show(v, path)
+	lay(v.Root())
+	picture := treetest.All[*widget.ImageView](v.Root())[0]
+	v.Fit(image.Pt(600, 400), image.Pt(600, 400))
+	lay(v.Root())
+	owed := widget.DamageGeneration()
+	v.Fit(image.Pt(600, 500), image.Pt(600, 500))
+	if widget.DamageGeneration() != owed {
+		t.Error("a taller box repaints a picture as wide as it")
+	}
+	v.Fit(image.Pt(400, 500), image.Pt(400, 500))
+	lay(v.Root())
+	if b := picture.Bounds(); widget.DamageGeneration() == owed || b.W != 400 || b.H != 100 {
+		t.Errorf("a narrower box shows the picture at %dx%d, want 400x100", b.W, b.H)
+	}
+}

@@ -141,10 +141,7 @@ func (c *Browser) SyncLook() {
 	u, l := c.ui, c.look
 	u.body.SetPosition(l.sidebarW)
 	u.panes.SetEndSize(l.previewW)
-	if u.colHeader.widths != l.columns {
-		u.colHeader.setWidths(l.columns)
-		u.list.Refresh()
-	}
+	c.layColumns()
 	if u.previewToggle.Active() != l.preview {
 		u.previewToggle.SetActive(l.preview)
 	}

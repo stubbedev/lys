@@ -30,7 +30,7 @@ func (m *multiSelect) ballot(index uint32) *string {
 // found in types.
 func viewRow(it engine.Item, ballot *string, types *mime.Database) launcherview.Row {
 	return launcherview.Row{
-		Text: it.Display, Markup: it.Flags.Has(engine.FlagMarkup), Secondary: it.Secondary, Icon: viewIcon(it.Icon, types),
+		Text: it.Display, Markup: it.Flags.Has(engine.FlagMarkup), Secondary: it.Secondary, Icon: viewIcon(it.Icon, types), Thumbnail: thumbnailPending(it.Icon),
 		Urgent: it.Flags.Has(engine.FlagUrgent), Active: it.Flags.Has(engine.FlagActive),
 		Unselectable: it.Flags.Has(engine.FlagNonselectable), Ballot: ballot,
 	}

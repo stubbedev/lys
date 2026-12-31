@@ -9788,6 +9788,7 @@
     ],
     "external": [
       "log",
+      "slices",
       "strings"
     ],
     "testImports": [
@@ -9840,7 +9841,9 @@
     ],
     "external": [
       "fmt",
+      "maps",
       "math",
+      "slices",
       "strconv",
       "strings"
     ],
@@ -9852,7 +9855,6 @@
     "testExternal": [
       "golang.org/x/sys/unix",
       "path/filepath",
-      "slices",
       "testing",
       "time"
     ]
@@ -28543,6 +28545,7 @@
       "net/url",
       "os",
       "path/filepath",
+      "reflect",
       "slices",
       "strconv",
       "strings",
@@ -28565,7 +28568,7 @@
       "shell/shell/dialogsurface/surfacetest"
     ],
     "testExternal": [
-      "reflect",
+      "maps",
       "testing",
       "testing/iotest"
     ]

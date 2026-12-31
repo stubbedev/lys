@@ -2,6 +2,7 @@ package dialoghost
 
 import (
 	"log"
+	"slices"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
@@ -23,6 +24,8 @@ type authDialog struct {
 	// while none waits (ShowAuthentication, or once answered), when the
 	// user's actions go out as signals and the entry takes no answer.
 	reply chan<- portaldialogs.AuthReply
+	// shown is the request the widgets show.
+	shown portaldialogs.AuthRequest
 
 	message  *widget.Label
 	details  *widget.Box
@@ -112,12 +115,15 @@ func (a *authDialog) build() *widget.Card {
 
 // step shows r, prompting for an answer while reply waits for one.
 func (a *authDialog) step(r portaldialogs.AuthRequest, reply chan<- portaldialogs.AuthReply) {
-	a.req, a.reply = r, reply
+	was := a.shown
+	a.req, a.reply, a.shown = r, reply, r
 	h := a.h
 	a.message.SetText(r.Message)
-	a.details.Clear()
-	for _, d := range r.Details {
-		a.details.Append(h.label(shelllocale.T("portal-auth-detail", i18n.Str("label", d.Label), i18n.Str("value", d.Value)), "portal-dialog-auth-detail", css.DimLabel), false)
+	if !slices.Equal(r.Details, was.Details) {
+		a.details.Clear()
+		for _, d := range r.Details {
+			a.details.Append(h.label(shelllocale.T("portal-auth-detail", i18n.Str("label", d.Label), i18n.Str("value", d.Value)), "portal-dialog-auth-detail", css.DimLabel), false)
+		}
 	}
 	names := make([]string, len(r.Identities))
 	selected := 0
@@ -128,13 +134,15 @@ func (a *authDialog) step(r portaldialogs.AuthRequest, reply chan<- portaldialog
 		}
 	}
 	a.identity.SetItems(names, selected)
-	a.notes.Clear()
-	for _, n := range r.Notes {
-		class := "portal-dialog-auth-info"
-		if n.Error {
-			class = "portal-dialog-error"
+	if !slices.Equal(r.Notes, was.Notes) {
+		a.notes.Clear()
+		for _, n := range r.Notes {
+			class := "portal-dialog-auth-info"
+			if n.Error {
+				class = "portal-dialog-error"
+			}
+			a.notes.Append(h.label(n.Text, class), false)
 		}
-		a.notes.Append(h.label(n.Text, class), false)
 	}
 	prompting := reply != nil
 	a.entry.SetText("")

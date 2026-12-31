@@ -121,7 +121,7 @@ func TestPrinterStateIsLive(t *testing.T) {
 	hs.do(func() {
 		copies.SetValue(3)
 		dropdowns[dropPaper].SetSelected(1)
-		detail = hs.h.sheet.details[0]
+		detail = hs.h.sheet.details[hs.h.sheet.queues[0].id()]
 	})
 	srv.SetPrinter("office", ipp.Enum("printer-state", ipp.StateStopped),
 		ipp.String(ipp.TagText, "printer-location", "Hall"),
@@ -132,7 +132,7 @@ func TestPrinterStateIsLive(t *testing.T) {
 		return detail.Text() == i18n.Detail("Hall", shelllocale.T("print-state-paused"), shelllocale.T("print-reason-media-empty"))
 	})
 	hs.do(func() {
-		if copies.Value() != 3 || dropdowns[dropPaper].Selection() != "A5" || hs.h.sheet.details[0] != detail {
+		if copies.Value() != 3 || dropdowns[dropPaper].Selection() != "A5" || hs.h.sheet.details[hs.h.sheet.queues[0].id()] != detail {
 			t.Errorf("the refresh rebuilt the form: %v copies on %q", copies.Value(), dropdowns[dropPaper].Selection())
 		}
 	})

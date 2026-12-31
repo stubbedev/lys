@@ -123,7 +123,7 @@ func (c *Browser) bookmarksChanged(err error) {
 		c.failed(shelllocale.T("file-chooser-bookmarks-failed"), err)
 		return
 	}
-	OffLoop(c, c.d.Places, func(places []Place) { c.fillPlaces(c.ui.favorites, c.favorites(places)) })
+	OffLoop(c, c.d.Places, func(places []Place) { c.ui.favorites.become(c.favorites(places)) })
 }
 
 // droppedOnSidebar bookmarks the first of the folders dropped on the

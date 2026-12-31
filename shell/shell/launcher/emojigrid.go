@@ -3,6 +3,7 @@ package launcher
 import (
 	"log"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -33,15 +34,16 @@ func wantsEmojiGrid(o launcheripc.SessionOptions) bool {
 // configured skin tone, filtered by name and keyword, arrows moving in two
 // dimensions, the selected one's name in the footer.
 type emojiGrid struct {
-	s       *Surface
-	sess    *launcheripc.Session
-	win     Window
-	frame   *panelFrame
-	chrome  *launcherview.Chrome
-	grid    *widget.GridView
-	emojis  []emoji.Emoji
-	hay     [][]rune
-	shown   []int
+	s      *Surface
+	sess   *launcheripc.Session
+	win    Window
+	frame  *panelFrame
+	chrome *launcherview.Chrome
+	grid   *widget.GridView
+	emojis []emoji.Emoji
+	hay    [][]rune
+	// shown are the indexes of the emojis in the grid.
+	shown   *widget.KeyedRows[int, int]
 	tone    emoji.SkinTone
 	query   *launchermatch.FuzzyQuery
 	glyphPx float64
@@ -91,7 +93,7 @@ func (g *emojiGrid) build(cfg *config.Config) {
 	g.chrome = launcherview.NewChrome(g.s.d.Font, g.s.d.Variants, cfg, g.filter)
 	g.chrome.Entry.SetPlaceholder(shelllocale.T("launcher-placeholder-filter"))
 	g.chrome.SetChip(shelllocale.T("launcher-picker-emoji"))
-	g.grid = widget.NewGridView(emojiModel{g}, cell, cell)
+	g.shown, g.grid = widget.NewKeyedGrid(itself, g.cell, cell, cell)
 	g.grid.SetMinColumns(emojiColumns)
 	g.grid.SetMaxColumns(emojiColumns)
 	g.grid.SetMaxHeight(emojiLines * cell)
@@ -123,39 +125,34 @@ func (g *emojiGrid) filter(text string) {
 		return
 	}
 	g.query.Set(text)
-	g.shown = g.shown[:0]
-	for i := range g.emojis {
-		if g.query.Empty() {
-			g.shown = append(g.shown, i)
-			continue
-		}
-		if _, ok := g.query.Score(g.hay[i]); ok {
-			g.shown = append(g.shown, i)
-		}
-	}
-	g.grid.Reset()
+	found := foundBy(g.query, len(g.emojis), func(i int) []rune { return g.hay[i] })
+	same := slices.Equal(found, g.shown.All())
+	g.shown.Become(found)
 	switch {
 	case len(g.emojis) == 0:
 		g.chrome.SetMessage(shelllocale.T("launcher-emoji-none"))
-	case len(g.shown) == 0:
+	case len(found) == 0:
 		g.chrome.SetMessage(shelllocale.T("launcher-emoji-no-match"))
 	default:
 		g.chrome.SetMessage("")
 	}
-	if len(g.shown) == 0 {
+	switch {
+	case len(found) == 0:
 		g.chrome.Notice.SetText("")
-		return
+	case !same:
+		g.grid.Select(0)
+		g.grid.Reveal(0)
+		g.selected(0)
 	}
-	g.grid.Select(0)
-	g.selected(0)
 }
 
 // emoji is the emoji at grid position pos.
 func (g *emojiGrid) emoji(pos int) (emoji.Emoji, bool) {
-	if pos < 0 || pos >= len(g.shown) {
+	i, ok := g.shown.At(pos)
+	if !ok {
 		return emoji.Emoji{}, false
 	}
-	return g.emojis[g.shown[pos]], true
+	return g.emojis[i], true
 }
 
 // selected names the selection in the footer.
@@ -255,14 +252,9 @@ func (g *emojiGrid) teardown() {
 	})
 }
 
-// emojiModel is the grid's cells: the shown emoji, each its glyph.
-type emojiModel struct{ g *emojiGrid }
-
-func (m emojiModel) Len() int { return len(m.g.shown) }
-
-func (m emojiModel) Row(pos int) widget.Widget {
-	g := m.g
-	label := widget.NewLabel(widget.TextFace{Font: g.s.d.Font, Px: g.glyphPx}, g.emojis[g.shown[pos]].WithTone(g.tone), 0)
+// cell is emoji i's cell in the grid, its glyph.
+func (g *emojiGrid) cell(i int) widget.Widget {
+	label := widget.NewLabel(widget.TextFace{Font: g.s.d.Font, Px: g.glyphPx}, g.emojis[i].WithTone(g.tone), 0)
 	label.SetAlignment(render.AlignCenter)
 	label.AddClass("launcher-emoji-cell")
 	return label

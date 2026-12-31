@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/dochelper"
@@ -818,10 +819,7 @@ func (v *View) fail(f Failure, err error) {
 	log.Printf("preview: %s: %v", v.path, err)
 	v.renderer = Failed
 	v.message.SetText(message(f))
-	v.visual.Clear()
-	v.fillAs(widget.AlignCenter)
-	v.visual.Append(widgets.Center(widget.NewThemeIcon(v.iconOf(v.shown.info), v.cfg.IconPx)), false)
-	v.visual.Append(v.message, false)
+	v.showContent(widget.NewThemeIcon(v.iconOf(v.shown.info), v.cfg.IconPx), v.message)
 }
 
 // cutNote is what a view says after the last line or block of a text or
@@ -920,10 +918,22 @@ func (v *View) showIcon(name string) {
 	v.showContent(widget.NewThemeIcon(name, v.cfg.IconPx))
 }
 
-func (v *View) showContent(w widget.Widget) {
-	v.visual.Clear()
+func (v *View) showContent(w widget.Widget, notes ...widget.Widget) {
 	v.fillAs(widget.AlignCenter)
-	v.visual.Append(widgets.Center(w), false)
+	v.hold(widgets.Center(w), false, notes)
+}
+
+// hold has the view show w over notes, which stay where they are when they
+// show already; expand has w take the space there is.
+func (v *View) hold(w widget.Widget, expand bool, notes []widget.Widget) {
+	if held := v.visual.Children(); len(held) == 1+len(notes) && held[0] == w && slices.Equal(held[1:], notes) {
+		return
+	}
+	v.visual.Clear()
+	v.visual.Append(w, expand)
+	for _, note := range notes {
+		v.visual.Append(note, false)
+	}
 }
 
 // Fit sets the boxes pictures, videos and thumbnails fit into and text
@@ -973,44 +983,45 @@ func (v *View) fitPicture() {
 	case v.live.offered():
 		shows = v.live.root
 	}
-	v.fit(shows, render.FitSize(image.Rect(0, 0, w, h), v.boxes.image.X, v.boxes.image.Y))
-	v.notePages()
+	v.fit(shows, render.FitSize(image.Rect(0, 0, w, h), v.boxes.image.X, v.boxes.image.Y), v.pageNotes()...)
 }
 
-// notePages says under a picture of several pages which of them shows,
+// pageNotes say under a picture of several pages which of them shows,
 // and under a picture shown why the pages past those counted do not.
-func (v *View) notePages() {
+func (v *View) pageNotes() []widget.Widget {
+	var notes []widget.Widget
 	if v.picturePages > 1 {
 		v.pageIndicator.SetText(pageOf(shelllocale.Desktop().Integer(int64(v.page+1)), v.picturePages))
-		v.visual.Append(v.pageIndicator, false)
+		notes = append(notes, v.pageIndicator)
 	}
 	if v.shown.pagesErr != nil && v.renderer == Image {
 		v.message.SetText(shelllocale.T("preview-pages-damaged"))
-		v.visual.Append(v.message, false)
+		notes = append(notes, v.message)
 	}
+	return notes
 }
 
 // fitVideo fits the video playing into the Image box, the tags of a
 // sound file under it.
 func (v *View) fitVideo() {
 	w, h := v.stream.DisplaySize()
-	v.fit(v.video, render.FitSize(image.Rect(0, 0, w, h), v.boxes.image.X, v.boxes.image.Y))
+	var notes []widget.Widget
 	if tags := tagLines(v.stream.Tags()); tags != "" {
 		v.message.SetText(tags)
-		v.visual.Append(v.message, false)
+		notes = append(notes, v.message)
 	}
+	v.fit(v.video, render.FitSize(image.Rect(0, 0, w, h), v.boxes.image.X, v.boxes.image.Y), notes...)
 }
 
-// fit shows w, a picture, video or text, size big, or over the whole
-// view when it fills.
-func (v *View) fit(w widget.Widget, size image.Point) {
+// fit shows w, a picture, video or text, over notes: size big, or over the
+// whole view when it fills.
+func (v *View) fit(w widget.Widget, size image.Point, notes ...widget.Widget) {
 	if !v.cfg.Sizing.fills() {
-		v.showContent(widgets.Pin(w, size.X, size.Y))
+		v.showContent(widgets.Pin(w, size.X, size.Y), notes...)
 		return
 	}
-	v.visual.Clear()
 	v.fillAs(widget.AlignFill)
-	v.visual.Append(w, true)
+	v.hold(w, true, notes)
 }
 
 // fillAs sets how what a filling view shows sits in it: a picture,

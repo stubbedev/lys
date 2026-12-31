@@ -67,8 +67,8 @@ func (h *gridHarness) press(spec string) {
 func TestTheEmojiGridMovesInTwoDimensionsAndNamesTheSelection(t *testing.T) {
 	h := newGridHarness(t, config.SkinToneNone)
 	g := h.s.emojiGrid
-	if len(g.shown) != 31 || g.chrome.Notice.Text() != "thumbs up" {
-		t.Fatalf("%d shown, footer %q", len(g.shown), g.chrome.Notice.Text())
+	if len(g.shown.All()) != 31 || g.chrome.Notice.Text() != "thumbs up" {
+		t.Fatalf("%d shown, footer %q", len(g.shown.All()), g.chrome.Notice.Text())
 	}
 	h.press("Right")
 	if g.grid.Selected() != 1 || g.chrome.Notice.Text() != "face 00" {
@@ -88,16 +88,16 @@ func TestTheEmojiGridMovesInTwoDimensionsAndNamesTheSelection(t *testing.T) {
 func TestTheEmojiGridFiltersByKeywordAndTypesThePickInTone(t *testing.T) {
 	h := newGridHarness(t, config.SkinToneMedium)
 	g := h.s.emojiGrid
-	if got := (emojiModel{g}).Row(0); got == nil {
+	if got := g.cell(0); got == nil {
 		t.Fatal("no cell")
 	}
 	g.chrome.Entry.SetText("launch")
-	if len(g.shown) != 1 || g.chrome.Notice.Text() != "rocket" {
-		t.Fatalf("launch shows %d, footer %q", len(g.shown), g.chrome.Notice.Text())
+	if len(g.shown.All()) != 1 || g.chrome.Notice.Text() != "rocket" {
+		t.Fatalf("launch shows %d, footer %q", len(g.shown.All()), g.chrome.Notice.Text())
 	}
 	g.chrome.Entry.SetText("nothing like it")
-	if len(g.shown) != 0 || !g.chrome.Message.Visible() || g.chrome.Notice.Text() != "" {
-		t.Errorf("no match: %d shown, message %v, footer %q", len(g.shown), g.chrome.Message.Visible(), g.chrome.Notice.Text())
+	if len(g.shown.All()) != 0 || !g.chrome.Message.Visible() || g.chrome.Notice.Text() != "" {
+		t.Errorf("no match: %d shown, message %v, footer %q", len(g.shown.All()), g.chrome.Message.Visible(), g.chrome.Notice.Text())
 	}
 	h.press("Return")
 	g.chrome.Entry.SetText("thumbs")

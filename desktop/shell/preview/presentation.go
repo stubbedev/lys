@@ -156,7 +156,9 @@ func landIcon(v *View, c Content, _ string) bool {
 
 func landFailed(v *View, c Content, _ string) bool {
 	v.fail(c.failure, c.err)
-	v.notePages()
+	for _, note := range v.pageNotes() {
+		v.visual.Append(note, false)
+	}
 	return true
 }
 

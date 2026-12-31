@@ -12,7 +12,6 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/vfs"
 	"github.com/stubbedev/lys/desktop/vfs/mtpfs"
-	"github.com/stubbedev/lys/ui/widget"
 )
 
 // Device is a phone or a camera plugged in: the server it mounts as,
@@ -126,18 +125,16 @@ func deviceIcon(d Device) string {
 	return symbolic.Smartphone
 }
 
-// deviceRows are the Locations rows of the devices plugged in: open
+// devicePlaces are the Locations rows of the devices plugged in: open
 // on a click, with an eject button while open.
-func (c *Browser) deviceRows(devices []Device) []widget.Widget {
-	rows := make([]widget.Widget, 0, len(devices))
-	for _, d := range devices {
+func (c *Browser) devicePlaces(devices []Device) []sidebarPlace {
+	rows := make([]sidebarPlace, len(devices))
+	for i, d := range devices {
 		home := d.root()
-		p, open := Place{Label: d.Label, Path: home, Icon: deviceIcon(d)}, func() { c.openDevice(d) }
-		if !c.mounts.Mounted(d.Server) {
-			rows = append(rows, c.placeRow(p, open))
-			continue
+		rows[i] = sidebarPlace{Label: d.Label, Path: home, Icon: deviceIcon(d), open: func() { c.openDevice(d) }}
+		if c.mounts.Mounted(d.Server) {
+			rows[i].actions = []placeAction{{icon: symbolic.Eject, label: shelllocale.T("file-chooser-eject", i18n.Str("volume", d.Label)), do: func() { c.ejectDevice(d, home) }}}
 		}
-		rows = append(rows, c.placeRow(p, open, placeAction{icon: symbolic.Eject, item: widget.MenuItem{Label: shelllocale.T("file-chooser-eject", i18n.Str("volume", d.Label)), OnClick: func() { c.ejectDevice(d, home) }}}))
 	}
 	return rows
 }

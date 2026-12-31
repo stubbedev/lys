@@ -124,8 +124,8 @@ func TestThePickerOffersTheAnimatedIcons(t *testing.T) {
 		}
 	}
 	c.picker.filter("animated")
-	if !slices.Equal(c.picker.shown, animatedIcons) {
-		t.Errorf("searching for animated shows %v, want %v", c.picker.shown, animatedIcons)
+	if !slices.Equal(c.picker.shown.All(), animatedIcons) {
+		t.Errorf("searching for animated shows %v, want %v", c.picker.shown.All(), animatedIcons)
 	}
 	for _, name := range []string{symbolic.Wifi, "no-such-icon-symbolic", ""} {
 		if stateful, err := iconHasStates(icons.Default(), name); err != nil || stateful {

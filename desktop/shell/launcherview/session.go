@@ -1,6 +1,8 @@
 package launcherview
 
 import (
+	"slices"
+
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/lib/render"
@@ -15,6 +17,9 @@ type Spec struct {
 	Look     Look
 	// Row builds the row at a list position as it comes into view.
 	Row func(pos int) widget.Widget
+	// Shows is what that row shows: one it built stays while there is a row
+	// like it. Nil builds every row again at each SetRows.
+	Shows func(pos int) Row
 	// Side sits beside the list, nil for nothing.
 	Side widget.Widget
 	// OnQuery hears every edit of the field.
@@ -31,6 +36,13 @@ type Session struct {
 	Tabs    *widget.Box
 	look    Look
 	font    render.Font
+	tabs    []tab
+}
+
+// tab is one mode's button and what it reads.
+type tab struct {
+	name   string
+	button *widget.Button
 }
 
 // NewSession builds the panel's content for spec, showing no rows.
@@ -39,7 +51,7 @@ func NewSession(spec Spec) *Session {
 	th := widget.Current()
 	s := &Session{Chrome: NewChrome(spec.Font, spec.Variants, spec.Config, spec.OnQuery), look: spec.Look, font: spec.Font}
 	s.SearchIcon.Show(SearchIconName)
-	s.List = NewList(px(SearchRowHeight), RowMargin(px), Rows{Visible: spec.Look.Lines, Fixed: spec.Look.Fixed}, spec.Row)
+	s.List = NewList(px(SearchRowHeight), RowMargin(px), Rows{Visible: spec.Look.Lines, Fixed: spec.Look.Fixed}, spec.Row, spec.Shows)
 	s.Frame = widget.NewBox(widget.Column, 0, 0)
 	s.Frame.AddClass("launcher-list")
 	s.Frame.Append(s.List, true)
@@ -84,15 +96,25 @@ func (s *Session) SetRows(n int) {
 // SetTabs makes one tab per mode, named as names says, the active one
 // marked; pick hears which is clicked.
 func (s *Session) SetTabs(modes []string, names map[string]string, active int, pick func(int)) {
+	named := func(t tab, mode string) bool { return t.name == ModeName(mode, names) }
+	if !slices.EqualFunc(s.tabs, modes, named) {
+		s.makeTabs(modes, names)
+	}
+	for i, t := range s.tabs {
+		t.button.SetClass("active", i == active)
+		t.button.SetState(widget.StateChecked, i == active)
+		t.button.OnClick = func() { pick(i) }
+	}
+}
+
+func (s *Session) makeTabs(modes []string, names map[string]string) {
 	s.Tabs.Clear()
+	s.tabs = make([]tab, len(modes))
 	for i, mode := range modes {
-		b := widget.NewButton(widget.NewLabel(widget.TextFace{Font: s.font, Px: FontPx()}, ModeName(mode, names), 0), 0, 0)
+		name := ModeName(mode, names)
+		b := widget.NewButton(widget.NewLabel(widget.TextFace{Font: s.font, Px: FontPx()}, name, 0), 0, 0)
 		b.AddClass("launcher-tab")
-		if i == active {
-			b.AddClass("active")
-			b.SetState(widget.StateChecked, true)
-		}
-		b.OnClick = func() { pick(i) }
+		s.tabs[i] = tab{name: name, button: b}
 		s.Tabs.Append(b, true)
 	}
 }

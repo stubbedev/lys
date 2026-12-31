@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -140,6 +141,11 @@ func (s *sheet) discovered(svc dnssd.Service) {
 	}
 	if i := slices.IndexFunc(s.network, func(o queue) bool { return o.key == n.key || sameUUID(o.uuid, n.uuid) }); i >= 0 {
 		if strings.HasPrefix(s.network[i].device, "ipps:") && !strings.HasPrefix(n.device, "ipps:") {
+			return
+		}
+		was := s.network[i]
+		was.caps, was.capsRead = n.caps, n.capsRead
+		if reflect.DeepEqual(was, n) {
 			return
 		}
 		s.network[i] = n

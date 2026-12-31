@@ -507,14 +507,14 @@ func (t *crumbTrail) AppendChildren(buf []widget.Widget) []widget.Widget {
 // a large, dim icon over a line saying why, Nautilus's status page.
 type emptyState struct {
 	*widget.Box
-	icon  *widget.Box
+	icon  *widget.Icon
 	label *widget.Label
 }
 
 // newEmptyState is the empty state, hidden.
 func (c *Browser) newEmptyState() *emptyState {
 	th := widget.Current()
-	e := &emptyState{Box: widget.NewBox(widget.Column, th.Spacing, 0), icon: widget.NewBox(widget.Row, 0, 0)}
+	e := &emptyState{Box: widget.NewBox(widget.Column, th.Spacing, 0), icon: widget.NewThemeIcon("", emptyIconPx)}
 	e.AddClass("file-chooser-empty")
 	e.icon.AddClass("file-chooser-empty-icon", css.DimLabel)
 	e.label = c.Label("", "file-chooser-empty-label", css.DimLabel)
@@ -527,10 +527,7 @@ func (c *Browser) newEmptyState() *emptyState {
 
 // show says text under icon, under no icon for "".
 func (e *emptyState) show(icon, text string) {
-	e.icon.Clear()
-	if icon != "" {
-		e.icon.Append(widget.NewThemeIcon(icon, emptyIconPx), false)
-	}
+	e.icon.SetThemeName(icon)
 	e.icon.SetVisible(icon != "")
 	e.label.SetText(text)
 }

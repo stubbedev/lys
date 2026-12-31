@@ -253,3 +253,31 @@ func TestAuthenticateWaitsItsTurn(t *testing.T) {
 	case <-time.After(quietWindow):
 	}
 }
+
+// A step that says the same details and notes keeps their lines.
+func TestAStepKeepsTheLinesThatStay(t *testing.T) {
+	hs := newHarness(t, nil)
+	note := portaldialogs.AuthNote{Text: "Wrong password", Error: true}
+	ch := hs.authenticate(authStep(note))
+	c := hs.open(t)
+	lines := func() []widget.Widget {
+		return append(treetest.WithClass(c.Root, "portal-dialog-auth-detail"), treetest.WithClass(c.Root, "portal-dialog-error")...)
+	}
+	hs.do(func() {
+		a := hs.h.auths[authHandle]
+		was := lines()
+		if len(was) != 2 {
+			t.Fatalf("%d lines, want the detail and the note", len(was))
+		}
+		a.step(authStep(note), a.reply)
+		if !slices.Equal(lines(), was) {
+			t.Error("the same step made its lines again")
+		}
+		a.step(authStep(), a.reply)
+		if now := lines(); len(now) != 1 || now[0] != was[0] {
+			t.Errorf("a step without the note shows %d lines", len(now))
+		}
+		treetest.Button(t, c.Root, shelllocale.T("portal-cancel")).OnClick()
+	})
+	reply(t, ch)
+}

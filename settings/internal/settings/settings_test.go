@@ -1170,8 +1170,8 @@ func TestIconEditorPicks(t *testing.T) {
 		t.Fatal("no picker opened")
 	}
 	p.search.Insert("LD-B")
-	if len(p.shown) != 2 {
-		t.Errorf("filter kept %v, want the two ld-b icons", p.shown)
+	if len(p.shown.All()) != 2 {
+		t.Errorf("filter kept %v, want the two ld-b icons", p.shown.All())
 	}
 	clickIcon(t, p, symbolic.Bell)
 	if v := k.store.value(path); v != symbolic.Bell || f.closed != 1 {

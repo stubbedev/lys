@@ -4,6 +4,7 @@ import (
 	"image"
 	"log"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -67,15 +68,16 @@ type pickerImage struct {
 
 // picker is one wallpaper picker session on the UI loop.
 type picker struct {
-	s       *Surface
-	sess    *launcheripc.Session
-	walls   Wallpapers
-	win     Window
-	frame   *panelFrame
-	chrome  *launcherview.Chrome
-	grid    *widget.GridView
-	images  []pickerImage
-	shown   []int
+	s      *Surface
+	sess   *launcheripc.Session
+	walls  Wallpapers
+	win    Window
+	frame  *panelFrame
+	chrome *launcherview.Chrome
+	grid   *widget.GridView
+	images []pickerImage
+	// shown are the indexes of the images in the grid.
+	shown   *widget.KeyedRows[int, int]
 	query   *launchermatch.FuzzyQuery
 	monitor string
 	// current is what the monitor showed when the picker opened.
@@ -151,7 +153,7 @@ func (p *picker) build(cfg *config.Config) {
 	p.chrome = launcherview.NewChrome(p.s.d.Font, p.s.d.Variants, cfg, p.filter)
 	p.chrome.Entry.SetPlaceholder(shelllocale.T("launcher-wallpaper-placeholder"))
 	p.chrome.SetChip(shelllocale.T("launcher-wallpaper-title"))
-	p.grid = widget.NewGridView(pickerModel{p}, p.cellPx[0], p.cellPx[1])
+	p.shown, p.grid = widget.NewKeyedGrid(itself, p.cell, p.cellPx[0], p.cellPx[1])
 	p.grid.SetMinColumns(pickerColumns)
 	p.grid.SetMaxColumns(pickerColumns)
 	p.grid.SetMaxHeight(pickerLines * p.cellPx[1])
@@ -190,34 +192,43 @@ func (p *picker) filter(text string) {
 		return
 	}
 	p.query.Set(text)
-	p.shown = p.shown[:0]
-	for i, im := range p.images {
-		if p.query.Empty() {
-			p.shown = append(p.shown, i)
-			continue
-		}
-		if _, ok := p.query.Score(im.hay); ok {
-			p.shown = append(p.shown, i)
-		}
-	}
-	p.grid.Reset()
+	found := foundBy(p.query, len(p.images), func(i int) []rune { return p.images[i].hay })
+	same := slices.Equal(found, p.shown.All())
+	p.shown.Become(found)
 	switch {
 	case len(p.images) == 0:
 		p.chrome.SetMessage(shelllocale.T("launcher-wallpaper-none"))
-	case len(p.shown) == 0:
+	case len(found) == 0:
 		p.chrome.SetMessage(shelllocale.T("launcher-wallpaper-no-match"))
 	default:
 		p.chrome.SetMessage("")
 	}
-	if len(p.shown) == 0 {
+	if same || len(found) == 0 {
 		return
 	}
-	p.grid.Select(max(0, p.indexOf(p.current)))
+	at := max(0, p.indexOf(p.current))
+	p.grid.Select(at)
+	p.grid.Reveal(at)
+}
+
+// itself keys the indexes a grid shows by themselves.
+func itself(shown []int) []int { return shown }
+
+// foundBy are the indexes of n things query finds by their haystacks, all
+// of them for an empty one.
+func foundBy(query *launchermatch.FuzzyQuery, n int, hay func(i int) []rune) []int {
+	found := make([]int, 0, n)
+	for i := range n {
+		if _, ok := query.Score(hay(i)); ok || query.Empty() {
+			found = append(found, i)
+		}
+	}
+	return found
 }
 
 // indexOf is the grid position showing path, -1 when it is filtered out.
 func (p *picker) indexOf(path string) int {
-	for pos, i := range p.shown {
+	for pos, i := range p.shown.All() {
 		if p.images[i].path == path {
 			return pos
 		}
@@ -227,10 +238,11 @@ func (p *picker) indexOf(path string) int {
 
 // path is the image at grid position pos.
 func (p *picker) path(pos int) (string, bool) {
-	if pos < 0 || pos >= len(p.shown) {
+	i, ok := p.shown.At(pos)
+	if !ok {
 		return "", false
 	}
-	return p.images[p.shown[pos]].path, true
+	return p.images[i].path, true
 }
 
 // selected previews the selection once it rests.
@@ -421,15 +433,9 @@ func (p *picker) teardown() {
 	p.frame.motion.close(p.s.d.Config().Animations, win.Close)
 }
 
-// pickerModel is the grid's cells: the shown images, each a thumbnail
-// over its name.
-type pickerModel struct{ p *picker }
-
-func (m pickerModel) Len() int { return len(m.p.shown) }
-
-func (m pickerModel) Row(pos int) widget.Widget {
-	p := m.p
-	im := p.images[p.shown[pos]]
+// cell is image i's cell in the grid, its thumbnail over its name.
+func (p *picker) cell(i int) widget.Widget {
+	im := p.images[i]
 	cell := widget.NewBox(widget.Column, 4, 0)
 	cell.AddClass("launcher-wallpaper-cell")
 	pic := widget.NewImage(nil)

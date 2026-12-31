@@ -267,3 +267,26 @@ func TestThumbnailsWithoutForgetImageAreRefused(t *testing.T) {
 	}()
 	New(Deps{Windows: None, Thumbnails: th, Font: treetest.Font(t), Scale: func() float64 { return 1 }})
 }
+
+// The host tells the selection again at each change of its folder: the
+// items the sheet shows already keep their cells and lookups.
+func TestTheSheetKeepsTheCellsOfItemsThatStay(t *testing.T) {
+	h := newHarness(t, options{})
+	items := h.texts("a.txt", "b.txt", "c.txt")
+	w := h.openSelection(items, 1)
+	w.press('2', app.ModCtrl)
+	cells := func() []widget.Widget {
+		h.layOut()
+		return slices.Clone(h.q.sheet.grid.Children())
+	}
+	was, lookups := cells(), h.q.sheet.thumbs
+	owed := widget.DamageGeneration()
+	h.q.ShowSelection(slices.Clone(items), 1)
+	if !slices.Equal(cells(), was) || widget.DamageGeneration() != owed || h.focused() != 1 || h.q.sheet.thumbs != lookups {
+		t.Errorf("the same selection makes the sheet again, at %d", h.focused())
+	}
+	h.q.ShowSelection([]Item{items[0], items[2]}, 1)
+	if now := cells(); !slices.Equal(now, []widget.Widget{was[0], was[2]}) || h.focused() != 1 {
+		t.Errorf("a selection of two of them shows %d cells made again, at %d", len(now), h.focused())
+	}
+}

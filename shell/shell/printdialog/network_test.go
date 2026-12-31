@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"slices"
@@ -252,4 +253,53 @@ func TestANetworkPrinterWhoseCertificateChangedSaysSo(t *testing.T) {
 			<-got
 		})
 	}
+}
+
+// A printer announced again as it was costs nothing, and one that comes
+// makes its own row alone.
+func TestAPrinterAnnouncedAgainChangesNothing(t *testing.T) {
+	hs := newHarness(t)
+	overNetwork(t, hs)
+	got, c := hs.prepare(t)
+	hs.waitLabel(t, c, shelllocale.T("print-to-file"))
+	svc, _ := laser(t)
+	hs.do(func() {
+		s := hs.h.sheet
+		s.discovered(svc)
+		rows := func() []*widget.ListBoxRow {
+			out := make([]*widget.ListBoxRow, s.list.Len())
+			for i := range out {
+				out[i] = s.list.RowAt(i)
+			}
+			return out
+		}
+		was := rows()
+		owed := widget.DamageGeneration()
+		s.discovered(svc)
+		if !slices.Equal(rows(), was) || widget.DamageGeneration() != owed {
+			t.Error("a printer announced again as it was made the list again")
+		}
+		other := svc
+		other.Name, other.TXT = "Other Laser", maps.Clone(svc.TXT)
+		other.TXT["ty"], other.TXT["UUID"] = "Other Laser", "6e0a8f10-1234-4abc-9def-00a0c0ffee02"
+		s.discovered(other)
+		now := rows()
+		if len(now) != len(was)+1 {
+			t.Fatalf("another printer makes %d rows of %d", len(now), len(was))
+		}
+		for _, r := range was {
+			if !slices.Contains(now, r) {
+				t.Error("another printer made a row that stays again")
+			}
+		}
+		moved := svc
+		moved.TXT = maps.Clone(svc.TXT)
+		moved.TXT["note"] = "Attic"
+		s.discovered(moved)
+		if labels := treetest.Labels(c.Root); !slices.Contains(labels, "Attic") || slices.Contains(labels, "Lab") && len(rows()) != len(now) {
+			t.Errorf("a printer that moved reads %q", labels)
+		}
+		treetest.Button(t, c.Root, shelllocale.T("print-cancel")).OnClick()
+	})
+	<-got
 }

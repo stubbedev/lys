@@ -127,20 +127,20 @@ func names(n int) []string {
 func TestPickerListsEveryImageAndTheFilterNarrowsByName(t *testing.T) {
 	h := newPickerHarness(t, "/w/beach.png", "/w/beach-night.png", "/w/forest.jpg")
 	p := h.openPicker()
-	if len(p.shown) != 3 {
-		t.Fatalf("%d images shown, want 3", len(p.shown))
+	if len(p.shown.All()) != 3 {
+		t.Fatalf("%d images shown, want 3", len(p.shown.All()))
 	}
 	p.filter("beach")
-	if got := len(p.shown); got != 2 {
+	if got := len(p.shown.All()); got != 2 {
 		t.Errorf("beach shows %d images, want 2", got)
 	}
 	p.filter("forest")
-	if path, _ := p.path(0); len(p.shown) != 1 || path != "/w/forest.jpg" {
-		t.Errorf("forest shows %v", p.shown)
+	if path, _ := p.path(0); len(p.shown.All()) != 1 || path != "/w/forest.jpg" {
+		t.Errorf("forest shows %v", p.shown.All())
 	}
 	p.filter("nothing-like-it")
-	if len(p.shown) != 0 || !p.chrome.Message.Visible() {
-		t.Errorf("an unmatched filter shows %d images, message %t", len(p.shown), p.chrome.Message.Visible())
+	if len(p.shown.All()) != 0 || !p.chrome.Message.Visible() {
+		t.Errorf("an unmatched filter shows %d images, message %t", len(p.shown.All()), p.chrome.Message.Visible())
 	}
 }
 

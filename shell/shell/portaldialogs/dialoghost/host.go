@@ -683,39 +683,32 @@ func logAcceptPlacement(accepting *widget.Button) {
 // when the app that asked has no window of its own (xdg-open).
 func (h *Dialogs) chooser(answer func(bool, string), ac *appChooser) *widget.Card {
 	contentType := ac.req.ContentType
-	list := widget.NewListBox()
+	apps, list := widget.NewKeyedListBox(widget.KeyedBy(desktopentry.App.AppID), func(a desktopentry.App) *widget.ListBoxRow { return widget.NewListBoxRow(h.appRow(a)) })
 	list.AddClass("portal-dialog-app-list")
-	var apps []desktopentry.App
-	var names []string
 	ac.refresh = func() {
-		selected := ac.req.LastChoice
-		if i := list.Selected(); i >= 0 {
-			selected = apps[i].AppID()
+		_, chosen := apps.Selected()
+		apps.Become(ac.apps)
+		if !chosen {
+			list.Select(slices.IndexFunc(apps.All(), func(a desktopentry.App) bool { return a.AppID() == ac.req.LastChoice }))
 		}
-		for list.Len() > 0 {
-			list.RemoveAt(list.Len() - 1)
-		}
-		apps = ac.apps
-		names = make([]string, len(apps))
-		for i, a := range apps {
-			names[i] = strings.ToLower(a.DisplayName())
-			list.Append(h.appRow(a))
-		}
-		list.Select(slices.IndexFunc(apps, func(a desktopentry.App) bool { return a.AppID() == selected }))
-		list.InvalidateFilter()
 	}
 	remember := widget.NewCheckButton(false)
 	remember.AddClass("portal-dialog-remember")
 	remember.SetChild(h.label(shelllocale.T("portal-open-always"), "portal-dialog-remember-label", css.DimLabel))
 	list.OnActivate = func(i int) {
-		if remember.Checked() && contentType != "" {
-			ac.always = apps[i].ID
+		app, ok := apps.At(i)
+		if !ok {
+			return
 		}
-		answer(true, apps[i].AppID())
+		if remember.Checked() && contentType != "" {
+			ac.always = app.ID
+		}
+		answer(true, app.AppID())
 	}
 	query := ""
 	list.SetFilterFunc(func(r *widget.ListBoxRow) bool {
-		return query == "" || strings.Contains(names[r.Index()], query)
+		app, ok := apps.At(r.Index())
+		return query == "" || ok && strings.Contains(strings.ToLower(app.DisplayName()), query)
 	})
 	ac.refresh()
 	// The list filters on search-changed, after the default delay.

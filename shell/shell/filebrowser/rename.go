@@ -45,10 +45,13 @@ func (c *Browser) Rename(path string, done func(name string)) bool {
 		c.EndRename()
 		return true
 	}
+	if c.renaming != nil {
+		c.stopRenaming()
+	}
 	c.renaming = &rename{path: path, entry: entry}
 	view := c.activeView()
 	view.Select(i)
-	view.Refresh()
+	c.renamedChanged(path)
 	widget.ArrangeOwn(view, view.Bounds())
 	c.Focus(entry)
 	return true
@@ -68,9 +71,20 @@ func (c *Browser) EndRename() {
 	if c.renaming == nil {
 		return
 	}
-	c.renaming = nil
-	c.activeView().Refresh()
+	c.stopRenaming()
 	c.Focus(c.focusView())
+}
+
+// stopRenaming gives the row of the inline rename its name back.
+func (c *Browser) stopRenaming() {
+	path := c.renaming.path
+	c.renaming = nil
+	c.renamedChanged(path)
+}
+
+// renamedChanged has path's row made again, its rename begun or ended.
+func (c *Browser) renamedChanged(path string) {
+	c.rowsChanged(func(e Entry) bool { return e.Path == path })
 }
 
 // stem is the part of a name a rename selects: a file's without its

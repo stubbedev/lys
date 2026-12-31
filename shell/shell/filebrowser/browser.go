@@ -828,20 +828,19 @@ func (c *Browser) requestListing(s *session, dir string) {
 			if c.s != s {
 				return
 			}
-			kept := c.selectedPaths()
 			if !s.setListing(dir, l) {
 				return
 			}
 			if l.err != nil {
 				log.Printf("file browser: read %s: %v", dir, l.err)
 			}
+			show := c.relist
 			if c.reloading {
-				c.reloading = false
-				c.relistKeeping(kept)
-				c.applySelectNext()
-				return
+				c.reloading, show = false, c.follow
 			}
-			c.relist()
+			if !show() {
+				c.selectionChanged()
+			}
 			c.applySelectNext()
 		})
 	})
@@ -894,9 +893,8 @@ func (c *Browser) followWatched(w watchSource, dir string, s *session) {
 				}
 				return
 			}
-			kept := c.selectedPaths()
 			if s.applyChanges(dir, u.changes) {
-				c.relistKeeping(kept)
+				c.follow()
 			}
 		})
 		return ran
@@ -989,12 +987,18 @@ func (c *Browser) unwatch() {
 
 // ui holds the widgets a browse updates.
 type ui struct {
-	header, main       widget.Widget
-	back, forward, up  *widget.Button
-	crumbs             *crumbTrail
-	search             *widget.SearchEntry
-	list               *widget.List
-	grid               *widget.GridView
+	header, main      widget.Widget
+	back, forward, up *widget.Button
+	crumbs            *crumbTrail
+	// crumbsOf is the folder the crumbs lead to.
+	crumbsOf string
+	search   *widget.SearchEntry
+	list     *widget.List
+	grid     *widget.GridView
+	// listed and celled are the entries the list and the grid hold, the one
+	// not showing none; holds is what they are of.
+	listed, celled     *widget.KeyedRows[Entry, string]
+	holds              listingShown
 	listView, gridView *typeAhead
 	colHeader          *columnRow
 	sortButtons        [4]*widget.Button
@@ -1012,7 +1016,7 @@ type ui struct {
 	ql              *quicklook.QuickLook
 	pv              *preview.View
 	viewToggle      *widget.Button
-	viewIcon        *widget.Box
+	viewIcon        *widget.Icon
 	previewToggle   *widget.ToggleButton
 	recursiveToggle *widget.ToggleButton
 	// viewMenu opens the view menu: the layout, the sort, hidden files,
@@ -1036,19 +1040,17 @@ type ui struct {
 	// opens; favorites is its Favorites list.
 	sidebar   widget.Widget
 	places    map[*widget.Button]string
-	favorites *widget.Box
+	favorites *sidebarList
 	// locations is the sidebar's Locations list, unlock the passphrase
 	// prompt of a locked volume under it.
-	locations *widget.Box
+	locations *sidebarList
 	unlock    *unlockRow
 }
 
 // iconToggle is a toggle button with an icon: on starts it
 // active, and onToggled hears every later change.
 func (c *Browser) iconToggle(icon, tooltip string, on bool, onToggled func(bool)) *widget.ToggleButton {
-	holder := widget.NewBox(widget.Row, 0, 0)
-	setIcon(holder, icon)
-	b := widget.NewToggleButton(widgets.Center(holder), 0, 0)
+	b := widget.NewToggleButton(widgets.Center(widget.NewThemeIcon(icon, navIconPx)), 0, 0)
 	b.AddClass("toggle", "file-chooser-nav", css.Ghost, css.Icon, css.Small)
 	b.SetTooltip(tooltip)
 	b.SetActive(on)
@@ -1061,20 +1063,15 @@ func (c *Browser) iconButton(icon, tooltip string, onClick func()) *widget.Butto
 	return b
 }
 
-// swappableIconButton is an icon button whose icon setIcon can swap.
-func (c *Browser) swappableIconButton(icon, tooltip string, onClick func()) (*widget.Button, *widget.Box) {
-	holder := widget.NewBox(widget.Row, 0, 0)
-	setIcon(holder, icon)
-	b := widget.NewButton(widgets.Center(holder), 0, 0)
+// swappableIconButton is an icon button, and its icon to give another
+// name.
+func (c *Browser) swappableIconButton(icon, tooltip string, onClick func()) (*widget.Button, *widget.Icon) {
+	shown := widget.NewThemeIcon(icon, navIconPx)
+	b := widget.NewButton(widgets.Center(shown), 0, 0)
 	b.AddClass("file-chooser-nav", css.Ghost, css.Icon, css.Small)
 	b.SetTooltip(tooltip)
 	b.OnClick = onClick
-	return b, holder
-}
-
-func setIcon(holder *widget.Box, icon string) {
-	holder.Clear()
-	holder.Append(widget.NewThemeIcon(icon, navIconPx), false)
+	return b, shown
 }
 
 func viewIcon(grid bool) string {
@@ -1091,19 +1088,17 @@ func (c *Browser) sidebar(u *ui) widget.Widget {
 	box := &dropZone{Box: widget.NewBox(widget.Column, th.Spacing/4, th.Padding), onDrop: c.droppedOnSidebar}
 	box.AddClass("file-chooser-sidebar")
 	u.sidebar = box
-	section := func(title string, places []Place) *widget.Box {
+	section := func(title string, rows []sidebarPlace) *sidebarList {
 		header := widget.NewBox(widget.Row, 0, 0)
 		header.SetPadding(render.Insets{Top: th.Padding / 2, Right: th.Padding, Bottom: th.Padding / 2, Left: th.Padding})
 		header.Append(c.Label(title, "file-chooser-sidebar-header", css.CaptionHeading, css.DimLabel), true)
 		box.Append(header, false)
-		list := widget.NewBox(widget.Column, 0, 0)
-		list.AddClass("file-chooser-places")
-		c.fillPlaces(list, places)
-		box.Append(list, false)
+		list := c.newSidebarList()
+		list.become(rows)
+		box.Append(list.Box, false)
 		return list
 	}
-	favorites := c.favorites(nil)
-	u.favorites = section(shelllocale.T("file-chooser-section-favorites"), favorites)
+	u.favorites = section(shelllocale.T("file-chooser-section-favorites"), c.favorites(nil))
 	u.locations = section(shelllocale.T("file-chooser-section-locations"), nil)
 	u.unlock = c.newUnlockRow()
 	box.Append(u.unlock.box, false)
@@ -1113,7 +1108,7 @@ func (c *Browser) sidebar(u *ui) widget.Widget {
 			if c.ui != u {
 				return
 			}
-			c.fillPlaces(u.favorites, c.favorites(places))
+			u.favorites.become(c.favorites(places))
 			c.fillLocations(locations)
 		})
 	})
@@ -1127,8 +1122,8 @@ func (c *Browser) sidebar(u *ui) widget.Widget {
 	return scroll
 }
 
-// favorites is the Favorites list around the user's places.
-func (c *Browser) favorites(places []Place) []Place {
+// favorites are the rows of the Favorites list around the user's places.
+func (c *Browser) favorites(places []Place) []sidebarPlace {
 	var favorites []Place
 	if c.d.RecentFile != "" && c.o.Gathered {
 		favorites = append(favorites, Place{Label: shelllocale.T("file-chooser-place-recent"), Path: recentLocation, Icon: symbolic.History})
@@ -1137,7 +1132,110 @@ func (c *Browser) favorites(places []Place) []Place {
 	if c.d.TrashDirs != nil && c.o.Gathered {
 		favorites = append(favorites, Place{Label: shelllocale.T("file-chooser-place-trash"), Path: TrashLocation, Icon: symbolic.Delete})
 	}
-	return favorites
+	rows := make([]sidebarPlace, len(favorites))
+	for i, p := range favorites {
+		rows[i] = c.folderPlace(p)
+		if p.Bookmark && c.d.BookmarksFile != "" {
+			rows[i].actions = []placeAction{{label: shelllocale.T("file-chooser-remove-bookmark"), do: func() { c.unbookmark(p.Path) }}}
+		}
+	}
+	return rows
+}
+
+// placeAction is what a sidebar row offers besides opening its place:
+// its context menu entry and, with an icon, the button after the row
+// running it.
+type placeAction struct {
+	icon, label string
+	do          func()
+}
+
+// sidebarPlace is a row of the sidebar: its place, what opens it, and what
+// else it offers.
+type sidebarPlace struct {
+	Place
+	open    func()
+	actions []placeAction
+}
+
+// folderPlace is a sidebar row that shows the folder at p.
+func (c *Browser) folderPlace(p Place) sidebarPlace {
+	return sidebarPlace{Place: p, open: func() { c.goTo(p.Path) }}
+}
+
+// placeKey tells the rows of a list of the sidebar apart: nth counts those
+// alike before it.
+type placeKey struct {
+	path, label string
+	nth         int
+}
+
+// shownPlace is a sidebar row as it reads, which its widget follows from;
+// what it does is looked up as it does it, nothing once the row is gone.
+type shownPlace struct {
+	Place
+	key     placeKey
+	actions []shownAction
+}
+
+type shownAction struct{ icon, label string }
+
+// sidebarList is a list of the sidebar.
+type sidebarList struct {
+	*widget.Box
+	rows *widgets.BoxRows[shownPlace, placeKey]
+	held map[placeKey]sidebarPlace
+}
+
+func (c *Browser) newSidebarList() *sidebarList {
+	l := &sidebarList{Box: widget.NewBox(widget.Column, 0, 0)}
+	l.AddClass("file-chooser-places")
+	l.rows = widgets.NewBoxRows(l.Box, func(r shownPlace) placeKey { return r.key }, func(r shownPlace) widget.Widget { return c.placeRow(l, r) })
+	return l
+}
+
+// become has the list hold places: a row that reads as it did stays.
+func (l *sidebarList) become(places []sidebarPlace) {
+	l.held = make(map[placeKey]sidebarPlace, len(places))
+	rows := make([]shownPlace, len(places))
+	for i, p := range places {
+		key := placeKey{path: p.Path, label: p.Label}
+		for _, taken := l.held[key]; taken; _, taken = l.held[key] {
+			key.nth++
+		}
+		l.held[key] = p
+		rows[i] = shownPlace{Place: p.Place, key: key}
+		for _, a := range p.actions {
+			rows[i].actions = append(rows[i].actions, shownAction{a.icon, a.label})
+		}
+	}
+	l.rows.Become(rows)
+}
+
+// placeRow is a sidebar row: the place's button and a button per action
+// with an icon, under a context menu offering to open the place and
+// every action.
+func (c *Browser) placeRow(l *sidebarList, r shownPlace) widget.Widget {
+	open := func() {
+		if p, held := l.held[r.key]; held {
+			p.open()
+		}
+	}
+	items := []widget.MenuItem{{Label: shelllocale.T("file-chooser-button-open"), OnClick: open}}
+	row := widget.NewBox(widget.Row, 0, 0)
+	row.Append(c.placeButton(r.Place, open), true)
+	for i, a := range r.actions {
+		do := func() {
+			if offers := l.held[r.key].actions; i < len(offers) {
+				offers[i].do()
+			}
+		}
+		items = append(items, widget.MenuItem{Label: a.label, OnClick: do})
+		if a.icon != "" {
+			row.AppendAligned(c.iconButton(a.icon, a.label, do), false, widget.AlignCenter)
+		}
+	}
+	return widget.NewContextMenu(c.d.Font, row, items...)
 }
 
 // placeIcon is a place's icon, through GTK's dash fallbacks as the GTK
@@ -1146,42 +1244,6 @@ func placeIcon(p Place) *widget.Icon {
 	icon := widget.NewThemeIconFallback(p.Icon, navIconPx)
 	icon.AddClass("file-chooser-place-icon")
 	return icon
-}
-
-// fillPlaces lists places in list, a button each.
-func (c *Browser) fillPlaces(list *widget.Box, places []Place) {
-	list.Clear()
-	for _, p := range places {
-		var actions []placeAction
-		if p.Bookmark && c.d.BookmarksFile != "" {
-			actions = append(actions, placeAction{item: widget.MenuItem{Label: shelllocale.T("file-chooser-remove-bookmark"), OnClick: func() { c.unbookmark(p.Path) }}})
-		}
-		list.Append(c.placeRow(p, func() { c.goTo(p.Path) }, actions...), false)
-	}
-}
-
-// placeAction is what a sidebar row offers besides opening its place:
-// its context menu entry and, with an icon, the button after the row
-// running it.
-type placeAction struct {
-	icon string
-	item widget.MenuItem
-}
-
-// placeRow is a sidebar row: the place's button and a button per action
-// with an icon, under a context menu offering to open the place and
-// every action.
-func (c *Browser) placeRow(p Place, open func(), actions ...placeAction) widget.Widget {
-	items := []widget.MenuItem{{Label: shelllocale.T("file-chooser-button-open"), OnClick: open}}
-	row := widget.NewBox(widget.Row, 0, 0)
-	row.Append(c.placeButton(p, open), true)
-	for _, a := range actions {
-		items = append(items, a.item)
-		if a.icon != "" {
-			row.AppendAligned(c.iconButton(a.icon, a.item.Label, a.item.OnClick), false, widget.AlignCenter)
-		}
-	}
-	return widget.NewContextMenu(c.d.Font, row, items...)
 }
 
 // placeButton is a sidebar row: the place's icon and label, open on a
@@ -1227,10 +1289,10 @@ func (c *Browser) views(u *ui) widget.Widget {
 	u.columns = cols
 	u.colHeader = newColumnRow("file-chooser-colheader", rowShape{pad: viewsInset() + th.Padding, spacing: columnGap(), overhang: headerPad()}, rowCells{lead: lead, cols: cols, gaps: grips}, c.look.columns)
 
-	u.list = widget.NewList[widget.Widget](rows{c, false}, ListRowH)
+	u.listed, u.list = widget.NewKeyedList(byPath, c.fileRow, ListRowH)
 	u.list.AddClass("file-chooser-list")
 	u.list.DragContent = c.dragOut
-	u.grid = c.newGrid()
+	u.celled, u.grid = c.newGrid()
 	u.listView, u.gridView = &typeAhead{List: u.list, typed: c.typeAhead}, &typeAhead{List: &u.grid.List, typed: c.typeAhead}
 	for _, l := range []*widget.List{u.list, &u.grid.List} {
 		l.SetSelectionMode(c.o.Selection)
@@ -1346,16 +1408,16 @@ func cellAlignment(col SortColumn) render.Alignment {
 
 // newGrid is the virtualized grid of cells over the entries, a gap
 // apart and as many columns as the width fits.
-func (c *Browser) newGrid() *widget.GridView {
+func (c *Browser) newGrid() (*widget.KeyedRows[Entry, string], *widget.GridView) {
 	gap := widget.Current().Spacing
 	w, h := gridCell(c.look.icon)
-	g := widget.NewGridView[widget.Widget](rows{c, true}, w, h)
+	cells, g := widget.NewKeyedGrid(byPath, c.gridCell, w, h)
 	g.AddClass("file-chooser-grid")
 	g.DragContent = c.dragOut
 	g.SetColumnSpacing(gap)
 	g.SetRowSpacing(gap)
 	g.SetMaxColumns(0)
-	return g
+	return cells, g
 }
 
 // columnGrip resizes column i (size, modified, kind) by dragging its
@@ -1369,25 +1431,22 @@ func (c *Browser) columnGrip(i int) widget.Widget {
 		c.look.columns[i] = max(min(base-dx, maxColumnW, c.ui.colHeader.room(i)), minColumnW)
 		c.ui.colHeader.setWidths(c.look.columns)
 	}
-	g.onEnd = func() { c.look.save(); c.ui.list.Refresh() }
+	g.onEnd = func() { c.look.save(); c.layColumns() }
 	return g
 }
 
-// rows is a List model over the session's entries: list rows, or grid
-// cells.
-type rows struct {
-	c    *Browser
-	grid bool
-}
+// byPath keys the entries of a view.
+var byPath = widget.KeyedBy(func(e Entry) string { return e.Path })
 
-func (m rows) Len() int { return len(m.c.s.entries) }
-
-func (m rows) Row(i int) widget.Widget {
-	e := m.c.s.entries[i]
-	if m.grid {
-		return m.c.gridCell(e)
-	}
-	return m.c.fileRow(e)
+// layColumns has the header and the rows there are lay their columns as
+// the look has them.
+func (c *Browser) layColumns() {
+	c.ui.colHeader.setWidths(c.look.columns)
+	c.ui.list.EachRow(func(w widget.Widget) {
+		if r, ok := w.(*columnRow); ok {
+			r.setWidths(c.look.columns)
+		}
+	})
 }
 
 // fileRow is the name (icon and label) with the size, modified and
@@ -1570,9 +1629,8 @@ func (c *Browser) landItems(set *itemSet, key itemKey, n int) {
 		}
 	}
 	if c.s.view.order.column == SortSize && len(set.waiting) == 0 && !c.s.searching() {
-		kept := c.selectedPaths()
 		c.s.resort()
-		c.relistKeeping(kept)
+		c.follow()
 	}
 }
 
@@ -1630,13 +1688,67 @@ func (c *Browser) focusView() widget.Widget {
 	return c.ui.listView
 }
 
-// relist repaints after the entries changed: the breadcrumbs, both
-// views from the top, the empty label, the preview; an inline rename
-// ends.
-func (c *Browser) relist() {
+// listingShown is what the entries of the view showing are of: another
+// folder or layout starts at its top.
+type listingShown struct {
+	dir  string
+	grid bool
+	// matches has the names read as paths below dir, and the date is the one
+	// modification times are told from: every row reads anew with either.
+	matches   bool
+	year, day int
+	month     time.Month
+}
+
+// showEntries has the view showing hold the entries, and reports whether
+// it held others: those that stay keep their rows, the scroll and the
+// selection.
+func (c *Browser) showEntries() bool {
+	u := c.ui
+	was := u.holds
+	u.holds = listingShown{dir: c.s.dir, grid: c.s.view.grid, matches: c.s.searching()}
+	u.holds.year, u.holds.month, u.holds.day = c.d.Now().Date()
+	shows, hidden := u.listed, u.celled
+	if u.holds.grid {
+		shows, hidden = hidden, shows
+	}
+	if was.dir != u.holds.dir || was.grid != u.holds.grid {
+		if len(hidden.All()) > 0 {
+			hidden.Reset(nil)
+		}
+		shows.Reset(slices.Clone(c.s.entries))
+		return true
+	}
+	differ, reread := !slices.Equal(c.s.entries, shows.All()), was != u.holds && len(c.s.entries) > 0
+	if differ {
+		shows.Become(slices.Clone(c.s.entries))
+	}
+	if reread {
+		c.activeView().Refresh()
+	}
+	return differ || reread
+}
+
+// rowsChanged has the rows of the entries stale reports made again.
+func (c *Browser) rowsChanged(stale func(Entry) bool) {
+	shows := c.ui.listed
+	if c.s.view.grid {
+		shows = c.ui.celled
+	}
+	c.activeView().RowsChanged(func(i int) bool {
+		e, ok := shows.At(i)
+		return ok && stale(e)
+	})
+}
+
+// relist shows the entries after what lists them changed: the
+// breadcrumbs, the view from its selection or its top when it holds others,
+// the empty label, the preview; an inline rename ends. It reports whether
+// the view held others.
+func (c *Browser) relist() bool {
 	u := c.ui
 	if c.renaming != nil {
-		c.renaming = nil
+		c.stopRenaming()
 		defer c.Focus(c.focusView())
 	}
 	c.fillCrumbs()
@@ -1647,28 +1759,63 @@ func (c *Browser) relist() {
 	u.colHeader.SetVisible(!grid)
 	u.list.SetVisible(!grid)
 	u.grid.SetVisible(grid)
-	u.list.Reset()
-	u.grid.Reset()
+	changed := c.showEntries()
+	if changed {
+		view := c.activeView()
+		if at := view.Selected(); at >= 0 {
+			view.RevealRow(at)
+		} else {
+			view.SetAxisOffset(widget.Column, 0)
+		}
+		c.closeQuicklook()
+	}
+	c.entriesShown(changed)
+	return changed
+}
+
+// follow shows a listing that changed where it stands: the scroll stays,
+// and so do the entries selected, those still listed. An inline rename of
+// a path no longer listed ends. It reports whether the view held others.
+func (c *Browser) follow() bool {
+	if r := c.renaming; r != nil && !slices.ContainsFunc(c.s.entries, func(e Entry) bool { return e.Path == r.path }) {
+		c.renaming = nil
+		defer c.Focus(c.focusView())
+	}
+	changed := c.showEntries()
+	c.entriesShown(changed)
+	return changed
+}
+
+// entriesShown says why there are no entries when there are none and,
+// changed, shows and tells the selection of those there are.
+func (c *Browser) entriesShown(changed bool) {
+	empty := c.ui.empty
 	switch {
 	case c.s.loading:
-		u.empty.show("", shelllocale.T("file-chooser-loading"))
+		empty.show("", shelllocale.T("file-chooser-loading"))
 	case c.s.listErr != nil && !c.s.searching():
-		u.empty.show(symbolic.Lock, shelllocale.T("file-chooser-unreadable"))
+		empty.show(symbolic.Lock, shelllocale.T("file-chooser-unreadable"))
 	case c.s.search != "":
-		u.empty.show(symbolic.FolderSearch, shelllocale.T("file-chooser-no-results"))
+		empty.show(symbolic.FolderSearch, shelllocale.T("file-chooser-no-results"))
 	default:
-		u.empty.show(symbolic.Folder, shelllocale.T("file-chooser-empty-folder"))
+		empty.show(symbolic.Folder, shelllocale.T("file-chooser-empty-folder"))
 	}
-	u.empty.SetVisible(len(c.s.entries) == 0)
-	c.closeQuicklook()
-	c.refreshPreview()
-	c.selectionChanged()
+	empty.SetVisible(len(c.s.entries) == 0)
+	if changed {
+		c.refreshPreview()
+		c.selectionChanged()
+	}
 	c.countFolders()
 }
 
-// fillCrumbs lays the folder shown's breadcrumbs into the trail, each
-// opening its folder on a click or from its context menu.
+// fillCrumbs lays the folder shown's breadcrumbs into the trail, unless
+// they are there, each opening its folder on a click or from its context
+// menu.
 func (c *Browser) fillCrumbs() {
+	if c.ui.crumbsOf == c.s.dir {
+		return
+	}
+	c.ui.crumbsOf = c.s.dir
 	var crumbs, seps []widget.Widget
 	for i, cr := range Crumbs(c.s.dir, c.d.Home) {
 		if i > 0 {
@@ -1688,35 +1835,6 @@ func (c *Browser) fillCrumbs() {
 		crumbs = append(crumbs, widget.NewContextMenu(c.d.Font, b, open))
 	}
 	c.ui.crumbs.set(crumbs, seps)
-}
-
-// relistKeeping repaints a listing read again where it stands: the
-// scroll stays, and so do the entries selected, those still listed.
-// kept are the paths selected before the listing changed. An inline
-// rename of a path no longer listed ends.
-func (c *Browser) relistKeeping(kept []string) {
-	u := c.ui
-	if r := c.renaming; r != nil && !slices.ContainsFunc(c.s.entries, func(e Entry) bool { return e.Path == r.path }) {
-		c.renaming = nil
-		defer c.Focus(c.focusView())
-	}
-	u.list.Refresh()
-	u.grid.Refresh()
-	u.empty.SetVisible(len(c.s.entries) == 0)
-	c.selectPaths(kept)
-	c.refreshPreview()
-	c.selectionChanged()
-	c.countFolders()
-}
-
-// selectedPaths are the paths of the entries selected.
-func (c *Browser) selectedPaths() []string {
-	sel := c.Selected()
-	paths := make([]string, len(sel))
-	for i, e := range sel {
-		paths[i] = e.Path
-	}
-	return paths
 }
 
 func (c *Browser) goTo(dir string) {
@@ -1939,7 +2057,7 @@ func (c *Browser) setSearch(query string) {
 			ranked := rankMatches(found, root, query)
 			c.d.Invoke(func() {
 				if ctx.Err() == nil && c.s == s && s.addFound(query, ranked) {
-					c.relist()
+					c.follow()
 				}
 			})
 		})
@@ -1978,7 +2096,7 @@ func (c *Browser) toggleRecursive(on bool) {
 func (c *Browser) toggleView() {
 	c.s.view.grid = !c.s.view.grid
 	c.saveView()
-	setIcon(c.ui.viewIcon, viewIcon(c.s.view.grid))
+	c.ui.viewIcon.SetThemeName(viewIcon(c.s.view.grid))
 	c.relist()
 	c.Focus(c.focusView())
 }

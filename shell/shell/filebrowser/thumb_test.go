@@ -150,9 +150,8 @@ func TestClosingFreesEveryThumbnailAndReopeningMakesThemAgain(t *testing.T) {
 	}
 	drawn := 0
 	hs.run(func() {
-		list := rows{hs.c, false}
-		for i := range list.Len() {
-			for _, img := range treetest.All[*thumbset.Picture](list.Row(i)) {
+		for _, e := range hs.c.s.entries {
+			for _, img := range treetest.All[*thumbset.Picture](hs.c.fileRow(e)) {
 				if img.Loaded() {
 					drawn++
 				}

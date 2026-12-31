@@ -103,23 +103,22 @@ func (c *Browser) refreshLocations(l locations) {
 // fillLocations lists the places, a mounted volume in place of the
 // mount it is, and then the volumes not mounted, to mount on a click.
 func (c *Browser) fillLocations(l locations) {
-	list := c.ui.locations
-	list.Clear()
 	byMount := map[string]udisks.Volume{}
 	for _, v := range l.volumes {
 		for _, mp := range v.MountPoints {
 			byMount[mp] = v
 		}
 	}
+	var rows []sidebarPlace
 	shown := map[dbus.ObjectPath]bool{}
 	for _, p := range l.places {
 		v, ok := byMount[p.Path]
 		if !ok {
-			list.Append(c.placeRow(p, func() { c.goTo(p.Path) }), false)
+			rows = append(rows, c.folderPlace(p))
 			continue
 		}
 		shown[v.Object] = true
-		list.Append(c.volumeRow(v, Place{Label: p.Label, Path: p.Path, Icon: volumeIcon(v)}), false)
+		rows = append(rows, c.volumePlace(v, Place{Label: p.Label, Path: p.Path, Icon: volumeIcon(v)}))
 	}
 	for _, v := range l.volumes {
 		if shown[v.Object] {
@@ -129,14 +128,10 @@ func (c *Browser) fillLocations(l locations) {
 		if v.Mounted() {
 			at = v.MountPoints[0]
 		}
-		list.Append(c.volumeRow(v, Place{Label: v.Label, Path: at, Icon: volumeIcon(v)}), false)
+		rows = append(rows, c.volumePlace(v, Place{Label: v.Label, Path: at, Icon: volumeIcon(v)}))
 	}
-	for _, row := range c.deviceRows(l.devices) {
-		list.Append(row, false)
-	}
-	for _, row := range c.networkRows(l.mounted) {
-		list.Append(row, false)
-	}
+	rows = append(rows, c.devicePlaces(l.devices)...)
+	c.ui.locations.become(append(rows, c.networkPlaces(l.mounted)...))
 }
 
 // volumeIcon is the icon UDisks2 hints for v, else the drive's kind.
@@ -152,23 +147,23 @@ func volumeIcon(v udisks.Volume) string {
 	return symbolic.HardDrive
 }
 
-// volumeRow is a volume's sidebar row: mounted, it opens where and, on
+// volumePlace is a volume's sidebar row: mounted, it opens where and, on
 // a removable drive, has an eject button; not mounted, it mounts it,
 // asking for the passphrase of a locked one first.
-func (c *Browser) volumeRow(v udisks.Volume, p Place) widget.Widget {
-	var open func()
+func (c *Browser) volumePlace(v udisks.Volume, p Place) sidebarPlace {
+	row := sidebarPlace{Place: p}
 	switch {
 	case v.Mounted():
-		open = func() { c.goTo(p.Path) }
+		row.open = func() { c.goTo(p.Path) }
 	case v.Locked:
-		open = func() { c.askPassphrase(v) }
+		row.open = func() { c.askPassphrase(v) }
 	default:
-		open = func() { c.mountVolume(v.Object, v.Label) }
+		row.open = func() { c.mountVolume(v.Object, v.Label) }
 	}
-	if !v.Mounted() || !v.Removable {
-		return c.placeRow(p, open)
+	if v.Mounted() && v.Removable {
+		row.actions = []placeAction{{icon: symbolic.Eject, label: shelllocale.T("file-chooser-eject", i18n.Str("volume", p.Label)), do: func() { c.ejectVolume(v, p.Label) }}}
 	}
-	return c.placeRow(p, open, placeAction{icon: symbolic.Eject, item: widget.MenuItem{Label: shelllocale.T("file-chooser-eject", i18n.Str("volume", p.Label)), OnClick: func() { c.ejectVolume(v, p.Label) }}})
+	return row
 }
 
 // mountVolume mounts the filesystem on object off the loop and opens

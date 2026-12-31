@@ -142,6 +142,14 @@ type queue struct {
 	capsRead     bool
 }
 
+// queueID tells the queues listed apart.
+type queueID struct {
+	kind      queueKind
+	name, key string
+}
+
+func (q queue) id() queueID { return queueID{q.kind, q.name, q.key} }
+
 // prepared is a confirmed form stashed under its token until Print,
 // for the app that prepared it until it expires; device is a network
 // printer's URI, which a temporary queue is made for.
@@ -384,13 +392,13 @@ func labelsOf[T comparable](items []T, label func(T) string) []string {
 // printerRow is the name over the location and status as
 // a dim caption, inset by the theme's padding; the caption hides while
 // there is nothing to say.
-func (h *Dialog) printerRow(q queue) (widget.Widget, *widget.Label) {
+func (h *Dialog) printerRow(label string) (widget.Widget, *widget.Label) {
 	th := widget.Current()
 	row := widget.NewBox(widget.Column, 0, 0)
 	row.SetMargin(render.Insets{Top: th.Padding, Right: th.Padding + th.Padding/2, Bottom: th.Padding, Left: th.Padding + th.Padding/2})
-	row.Append(h.label(q.label, "print-printer-name"), false)
-	detail := h.label(q.detail, "print-printer-detail", css.Caption, css.DimLabel)
-	detail.SetVisible(q.detail != "")
+	row.Append(h.label(label, "print-printer-name"), false)
+	detail := h.label("", "print-printer-detail", css.Caption, css.DimLabel)
+	detail.SetVisible(false)
 	row.Append(detail, false)
 	return row, detail
 }
