@@ -134,7 +134,7 @@ func newLayoutEditor(k *kit, s slot[[]config.BarLayout]) *layoutEditor {
 	tabRow.AppendAligned(add, false, widget.AlignCenter)
 	c.header = newReflow(widget.Current().Spacing)
 	c.header.AddClass("layout-card-header")
-	c.preview = newLivePreview(k, "settings-bar-preview", func(k *kit, cfg *config.Config, font render.Font) widget.Widget {
+	c.preview = newLivePreview(k, "settings-bar-preview", []string{"bar", "modules", "thresholds"}, func(k *kit, cfg *config.Config, font render.Font) widget.Widget {
 		return drawBarOnScreen(k, cfg, font, c.shownMonitor())
 	})
 	c.body = newReflow(widget.Current().Spacing)
@@ -160,8 +160,10 @@ func (c *layoutEditor) shownMonitor() string {
 // owns.
 func layoutSlot(s store, at valuePlace) slot[[]config.BarLayout] {
 	return slot[[]config.BarLayout]{
-		at:    at,
-		read:  func() ([]config.BarLayout, bool, error) { return cloneLayouts(s.svc.Config().Bar.Layout), true, nil },
+		at: at,
+		read: func() ([]config.BarLayout, bool, error) {
+			return cloneLayouts(s.config(barLayoutPath).Bar.Layout), true, nil
+		},
 		write: func(layouts []config.BarLayout) error { return at.set(config.Encode(layouts)) },
 	}
 }
@@ -643,7 +645,7 @@ func (c *layoutEditor) moduleNames() []string {
 	for _, m := range config.BuiltinModules {
 		names = append(names, string(m))
 	}
-	for _, m := range c.k.store.svc.Config().Custom {
+	for _, m := range c.k.store.config(customModulesPath).Custom {
 		names = append(names, string(config.CustomModule(m.Id)))
 	}
 	return names

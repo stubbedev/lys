@@ -123,11 +123,14 @@ type idleTimelineLine struct {
 // show draws times on the line, or says they could not be read, err
 // why.
 func (line *idleTimelineLine) show(times map[idleStage]idleTime, err error) {
-	line.bar.marks = nil
+	var marks []idleMark
 	if err == nil {
-		line.bar.marks = idleSequence(times)
+		marks = idleSequence(times)
 	}
-	line.bar.Invalidate()
+	if !slices.Equal(marks, line.bar.marks) {
+		line.bar.marks = marks
+		line.bar.Invalidate()
+	}
 	if err != nil {
 		line.text.Note(locale.T().Get("settings-idle-times-unreadable"), err)
 		return
@@ -181,7 +184,7 @@ func idleTimelinePreview(k *kit) widget.Widget {
 }
 
 func (tl *idleTimeline) configChanged() {
-	on := tl.k.store.svc.Config().Idle.Enable
+	on := tl.k.store.config(idleEnablePath).Idle.Enable
 	tl.off.SetVisible(!on)
 	shown := make([][]idleMark, 0, len(tl.lines))
 	for _, line := range tl.lines {
@@ -193,6 +196,9 @@ func (tl *idleTimeline) configChanged() {
 	}
 	span := idleSpan(shown...)
 	for _, line := range tl.lines {
-		line.bar.span = span
+		if line.bar.span != span {
+			line.bar.span = span
+			line.bar.Invalidate()
+		}
 	}
 }

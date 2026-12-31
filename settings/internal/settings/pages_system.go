@@ -30,7 +30,7 @@ func fontsPage(*config.Config) pageSpec {
 		header: "settings-page-fonts",
 		sections: []sectionSpec{
 			{title: "settings-section-fonts", rows: []rowSpec{field("general.font-sans", fontRow), field("general.font-mono", monoFontRow)}},
-			{title: "settings-section-scale-rounding", rows: []rowSpec{field("styling.scale", scaleChips()), field("styling.rounding", roundingChoice)}},
+			{title: "settings-section-scale-rounding", rows: []rowSpec{field(stylingScalePath, scaleChips()), field("styling.rounding", roundingChoice)}},
 		},
 	}
 }
@@ -189,8 +189,7 @@ func (f *greeterFooter) configChanged() {
 	if pending || err != nil {
 		key, class = greeterPending, css.Warning
 	}
-	f.status.RemoveClass(css.DimLabel, css.Warning)
-	f.status.AddClass(class)
+	f.status.SetOneClass([]string{css.DimLabel, css.Warning}, class)
 	f.status.SetText(locale.T().Get(key))
 }
 
@@ -387,7 +386,7 @@ func idlePage(*config.Config) pageSpec {
 		id: "idle", navKey: "settings-nav-idle", icon: symbolic.Moon,
 		header: "settings-page-idle",
 		sections: []sectionSpec{
-			{title: "settings-section-general", rows: []rowSpec{field("idle.enable"), field("idle.lock-before-sleep", idleEnabled)}},
+			{title: "settings-section-general", rows: []rowSpec{field(idleEnablePath), field("idle.lock-before-sleep", idleEnabled)}},
 			{title: "settings-section-idle-when", preview: idleTimelinePreview, rows: []rowSpec{
 				idleTimesRow(),
 				field("idle.dim-percent", idleEnabled), field("idle.suspend-action", idleEnabled, sleepActionRow),
@@ -398,4 +397,4 @@ func idlePage(*config.Config) pageSpec {
 	}
 }
 
-var idleEnabled = enabledBy("idle.enable")
+var idleEnabled = enabledBy(idleEnablePath)

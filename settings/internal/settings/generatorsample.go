@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -82,6 +83,9 @@ type generatorSample struct {
 	copy    *widget.Button
 	problem *inlineState
 	sample  string
+	// drawn are the rules the sample was drawn from, nil for ones that could
+	// not be read.
+	drawn generatorRules
 }
 
 func newGeneratorSample(k *kit, field func(key string) valuePlace, rules presetRules) *generatorSample {
@@ -91,7 +95,7 @@ func newGeneratorSample(k *kit, field func(key string) valuePlace, rules presetR
 	g.text = k.label("", "generator-sample-text", css.Monospace)
 	g.text.SetEllipsize(widget.EllipsizeMiddle)
 	g.text.SetMaxWidthChars(generatorSampleChars)
-	g.again = k.reloadButton("settings-generator-sample-again", g.refresh)
+	g.again = k.reloadButton("settings-generator-sample-again", g.draw)
 	g.copy = k.copyButton("settings-generator-sample-copy", g.copySample)
 	line := gapBox(widget.Row)
 	line.AppendAligned(g.text, true, widget.AlignCenter)
@@ -99,14 +103,21 @@ func newGeneratorSample(k *kit, field func(key string) valuePlace, rules presetR
 	line.AppendAligned(g.copy, false, widget.AlignCenter)
 	g.root.Append(line, false)
 	g.root.Append(g.problem.widget(), false)
-	g.refresh()
+	g.draw()
 	return g
 }
 
 func (g *generatorSample) refresh() {
-	g.sample = ""
+	if rules, err := g.rules(g.field); err != nil || !reflect.DeepEqual(rules, g.drawn) {
+		g.draw()
+	}
+}
+
+func (g *generatorSample) draw() {
+	g.sample, g.drawn = "", nil
 	rules, err := g.rules(g.field)
 	if err == nil {
+		g.drawn = rules
 		g.sample, err = rules.Generate(rand.Reader)
 	}
 	g.copy.SetEnabled(err == nil)

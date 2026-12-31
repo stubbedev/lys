@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log"
 	"math"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -249,6 +250,9 @@ func newTouchPicture(k *kit) *touchPicture {
 }
 
 func (p *touchPicture) show(item map[string]any) {
+	if reflect.DeepEqual(item, p.item) {
+		return
+	}
 	p.item = item
 	p.root.SetAccessibleName(touchTitle(item, 0))
 	p.root.Invalidate()
@@ -373,10 +377,11 @@ func (c *touchTarget) refresh() {
 	} else if strings.TrimSpace(c.action.shown()) != "" {
 		c.follow = false
 	}
-	c.mode.show(touchRun)
+	mode := touchRun
 	if c.follow {
-		c.mode.show(touchFollow)
+		mode = touchFollow
 	}
+	c.mode.show(mode)
 	c.run.refresh()
 	c.drives.refresh()
 	c.run.root.SetVisible(!c.follow)

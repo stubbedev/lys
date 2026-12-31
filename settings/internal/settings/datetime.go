@@ -284,7 +284,7 @@ func clockTimeFormat(cycle strftime.HourCycle) string {
 }
 
 func clockLayout(s store) (*strftime.Layout, error) {
-	f := s.svc.Config().Clock.Format.String()
+	f := s.config(clockFormatPath).Clock.Format.String()
 	l, err := strftime.Compile(f)
 	if err != nil {
 		return nil, fmt.Errorf("read the clock format %q: %w", f, err)

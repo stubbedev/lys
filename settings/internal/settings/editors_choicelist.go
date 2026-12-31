@@ -169,7 +169,7 @@ func choiceListRow[E comparable](list func(k *kit) lister, shape choiceShape[E])
 }
 
 func launcherModes(k *kit) lister {
-	names := slices.Sorted(maps.Keys(k.store.svc.Config().Launcher.Scripts))
+	names := slices.Sorted(maps.Keys(k.store.config(launcherScriptsPath).Launcher.Scripts))
 	return func() []choice {
 		t := locale.T()
 		out := make([]choice, 0, len(config.LauncherBuiltinModes)+len(names))

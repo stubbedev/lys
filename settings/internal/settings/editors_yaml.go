@@ -14,12 +14,13 @@ import (
 // the view instead of writing.
 type yamlEditor struct {
 	onBox
-	k      *kit
-	slot   slot[any]
-	key    string
-	scroll *widget.Scroll
-	area   *widget.TextArea
-	badge  *widget.Badge
+	k       *kit
+	slot    slot[any]
+	key     string
+	scroll  *widget.Scroll
+	area    *widget.TextArea
+	badge   *widget.Badge
+	palette config.PaletteConfig
 	// shown is the document the stored value last rendered as: a
 	// refresh replaces the text only when the value moved.
 	shown string
@@ -42,8 +43,18 @@ func newYAMLEditor(k *kit, s slot[any], key string) *yamlEditor {
 	apply := k.primaryButton(locale.T().Get("settings-apply"), c.apply)
 	c.root.Append(c.scroll, true)
 	c.root.AppendAligned(apply, false, widget.AlignEnd)
+	c.recolor(c.storedPalette())
 	c.refresh()
 	return c
+}
+
+func (c *yamlEditor) storedPalette() config.PaletteConfig {
+	return c.k.store.config("styling.palette").Styling.Palette
+}
+
+func (c *yamlEditor) recolor(p config.PaletteConfig) {
+	c.palette = p
+	c.area.SetHighlighter(highlight.YAML{}, paletteScheme(p))
 }
 
 func (c *yamlEditor) dirtyBadge() *widget.Badge { return c.badge }
@@ -60,7 +71,9 @@ func (c *yamlEditor) document() string {
 // refresh (on_refresh) shows the stored value when it moved, and
 // recolors from the palette.
 func (c *yamlEditor) refresh() {
-	c.area.SetHighlighter(highlight.YAML{}, paletteScheme(c.k.store.svc.Config().Styling.Palette))
+	if p := c.storedPalette(); p != c.palette {
+		c.recolor(p)
+	}
 	doc := c.document()
 	if doc == c.shown {
 		return

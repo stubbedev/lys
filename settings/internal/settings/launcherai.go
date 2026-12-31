@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,9 +25,10 @@ import (
 )
 
 const (
-	launcherAIPageID          = "launcher-ai"
-	launcherSourcesPageID     = "launcher-sources"
-	launcherAIProviderPath    = "launcher.search.ai.provider"
+	launcherAIPageID       = "launcher-ai"
+	launcherSourcesPageID  = "launcher-sources"
+	launcherAIProviderPath = "launcher.search.ai.provider"
+
 	launcherAIBackendPath     = "launcher.search.ai.backend"
 	launcherAIDefaultModel    = "launcher.search.ai.default-model"
 	launcherAIRecentModels    = "launcher.search.ai.recent-models"
@@ -96,6 +98,7 @@ type aiProviders struct {
 	k       *kit
 	slot    slot[map[string]config.LauncherAIProvider]
 	rows    *widget.ItemGroup
+	shown   map[string]config.LauncherAIProvider
 	state   *cardState
 	add     *widget.Button
 	outcome *inlineState
@@ -109,27 +112,31 @@ func newAIProviders(k *kit, s slot[map[string]config.LauncherAIProvider]) *aiPro
 	a.root.Append(a.rows, false)
 	a.root.Append(a.outcome.widget(), false)
 	a.root.AppendAligned(a.add, false, widget.AlignStart)
-	a.show()
+	a.draw(a.slot.shown())
 	return a
 }
 
-func (a *aiProviders) refresh() { a.show() }
+func (a *aiProviders) refresh() {
+	if providers := a.slot.shown(); !reflect.DeepEqual(providers, a.shown) {
+		a.draw(providers)
+	}
+}
 
 // aiProvidersSlot is the provider registry, at at in s.
 func aiProvidersSlot(s store, at valuePlace) slot[map[string]config.LauncherAIProvider] {
 	return slot[map[string]config.LauncherAIProvider]{
 		at: at,
 		read: func() (map[string]config.LauncherAIProvider, bool, error) {
-			return maps.Clone(s.svc.Config().Launcher.Search.AI.ProviderMap()), true, nil
+			return maps.Clone(s.config(config.AIProvidersPath).Launcher.Search.AI.ProviderMap()), true, nil
 		},
 		write: func(providers map[string]config.LauncherAIProvider) error { return at.set(config.Encode(providers)) },
 	}
 }
 
-func (a *aiProviders) show() {
+func (a *aiProviders) draw(providers map[string]config.LauncherAIProvider) {
 	t := locale.T()
+	a.shown = providers
 	a.rows.Clear()
-	providers := a.slot.shown()
 	if len(providers) == 0 {
 		a.rows.Append(a.state.widget())
 		a.state.Empty(symbolic.MessageCircle, t.Get("settings-launcher-ai-providers-empty"))
@@ -189,7 +196,7 @@ func (a *aiProviders) remove(id string) {
 		return
 	}
 	a.outcome.Clear()
-	a.show()
+	a.refresh()
 	a.forget(id)
 }
 
@@ -235,7 +242,7 @@ func (a *aiProviders) commitProvider(oldID, id string, p config.LauncherAIProvid
 		unrecorded = a.k.recordAIModelUse(id, p.DefaultModel)
 	}
 	a.outcome.Result(locale.T().Get("settings-launcher-ai-model-not-recorded"), unrecorded)
-	a.show()
+	a.refresh()
 	if closeDialog != nil {
 		closeDialog()
 	}

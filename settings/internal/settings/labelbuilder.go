@@ -75,16 +75,18 @@ func joinSegments(segs []segment) string {
 // the format anew.
 type formatParts struct {
 	onOwn[*firstLineRow]
-	k      *kit
-	slot   slot[string]
-	kind   formatKind
-	names  map[string]string
-	segs   []segment
-	chips  *widget.ChipBox
-	empty  *widget.Label
-	add    *widget.Button
-	picker *searchPicker
-	after  func()
+	k     *kit
+	slot  slot[string]
+	kind  formatKind
+	names map[string]string
+	segs  []segment
+	// chipped are the segments the chips read.
+	chipped []segment
+	chips   *widget.ChipBox
+	empty   *widget.Label
+	add     *widget.Button
+	picker  *searchPicker
+	after   func()
 }
 
 func newFormatParts(k *kit, s slot[string], kind formatKind) *formatParts {
@@ -99,6 +101,7 @@ func newFormatParts(k *kit, s slot[string], kind formatKind) *formatParts {
 	p.chips.OnMoved = func(_ *widget.ChipBox, from, to int) {
 		seg := p.segs[from]
 		p.segs = slices.Insert(slices.Delete(p.segs, from, from+1), to, seg)
+		p.clearChips()
 		p.write()
 	}
 	p.empty = k.note(locale.T().Get("settings-format-empty"))
@@ -263,7 +266,24 @@ func (b *formatParts) literalChip(text string) *widget.Chip {
 
 func (b *formatParts) refresh() {
 	b.segs = parseTemplate(b.slot.shown(), b.tokens(), b.kind.escapes)
+	if !slices.Equal(b.segs, b.chipped) {
+		b.drawChips()
+	}
+	b.chips.SetVisible(len(b.segs) > 0)
+	b.empty.SetVisible(len(b.segs) == 0)
+	if b.after != nil {
+		b.after()
+	}
+}
+
+func (b *formatParts) clearChips() {
 	b.chips.Clear()
+	b.chipped = nil
+}
+
+func (b *formatParts) drawChips() {
+	b.clearChips()
+	b.chipped = slices.Clone(b.segs)
 	for i, s := range b.segs {
 		chip := b.tokenChip(b.chipText(s))
 		if s.token == "" {
@@ -271,11 +291,6 @@ func (b *formatParts) refresh() {
 		}
 		chip.SetDismiss(chipRemoveName(locale.T()), func() { b.removeSegment(i) })
 		b.chips.Append(chip)
-	}
-	b.chips.SetVisible(len(b.segs) > 0)
-	b.empty.SetVisible(len(b.segs) == 0)
-	if b.after != nil {
-		b.after()
 	}
 }
 

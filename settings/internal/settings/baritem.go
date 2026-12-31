@@ -165,6 +165,7 @@ type mouseActions struct {
 	mouse    *mouseDrawing
 	title    *widget.Label
 	editor   *widget.Box
+	action   *actionEditor
 	selected int
 }
 
@@ -188,13 +189,13 @@ func (m *mouseActions) choose(i int) {
 	m.selected = i
 	m.title.SetText(locale.T().Get("settings-mouse-" + mouseButtons[i]))
 	m.editor.Clear()
-	ed := newActionEditor(m.k, slotOf[string](m.slots[i]), m.choices)
-	ed.root.SetHAlign(widget.AlignFill)
-	m.editor.Append(ed.widget(), false)
+	m.action = newActionEditor(m.k, slotOf[string](m.slots[i]), m.choices)
+	m.action.root.SetHAlign(widget.AlignFill)
+	m.editor.Append(m.action.widget(), false)
 	m.mouse.Invalidate()
 }
 
-func (m *mouseActions) refresh() { m.choose(m.selected) }
+func (m *mouseActions) refresh() { m.action.refresh() }
 
 type mouseDrawing struct {
 	widget.Base

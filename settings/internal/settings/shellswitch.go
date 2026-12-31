@@ -54,11 +54,13 @@ type shellSwitch[S any] struct {
 	// be read.
 	unclocked bool
 	closed    bool
+	// reads is what notes the config that words reads, whatever says them.
+	reads []reads
 }
 
 func newShellSwitch[S any](k *kit, spec switchSpec[S]) *shellSwitch[S] {
 	t := locale.T()
-	p := &shellSwitch[S]{k: k, spec: spec, toggle: widget.NewSwitch(false), status: k.inlineState()}
+	p := &shellSwitch[S]{k: k, spec: spec, toggle: widget.NewSwitch(false), status: k.inlineState(), reads: k.store.log.held()}
 	p.setRoot(k.row(t.Get(spec.label), ""), p)
 	p.status.Loading(t.Get(spec.loading))
 	p.root.AddDetail(p.status.widget())
@@ -174,7 +176,9 @@ func (p *shellSwitch[S]) show(st S) {
 // describe says the state in the row's description, and on the status
 // when its time cannot be shown as the clock shows times.
 func (p *shellSwitch[S]) describe() {
-	words, err := p.spec.words(p.k, p.state)
+	var words string
+	var err error
+	p.k.store.log.within(p.reads, func() { words, err = p.spec.words(p.k, p.state) })
 	p.root.SetDescription(words)
 	switch {
 	case err != nil:

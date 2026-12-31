@@ -84,6 +84,8 @@ type kit struct {
 	builds     int
 	wmReadIn   int
 	onWMChange func()
+	// wmChanges is what changed in lys-wm's config, or was asked to.
+	wmChanges *config.Journal
 	// background runs blocking work off the loop (a D-Bus query);
 	// nil runs it in place, the tests' synchronous loop.
 	background   func(func())
@@ -208,8 +210,11 @@ func async[T any](k *kit, work func() T, done func(T)) {
 
 // asyncAlways runs work off the loop and hands its result to done on it
 // whatever became of the page that began it: done releases what work
-// opened when the part that asked for it was dropped.
+// opened when the part that asked for it was dropped. What done reads of the
+// config is read for the part that asked.
 func asyncAlways[T any](k *kit, work func() T, done func(T)) {
+	held, land := k.store.log.held(), done
+	done = func(v T) { k.store.log.within(held, func() { land(v) }) }
 	if k.background == nil {
 		done(work())
 		return
@@ -224,7 +229,7 @@ func asyncAlways[T any](k *kit, work func() T, done func(T)) {
 // colors the token swatches show; a provider that fails is logged and
 // leaves the configured palette.
 func (k *kit) palette() colors.Palette {
-	p, err := styling.ConfigPalette(k.store.svc.Config().Styling)
+	p, err := styling.ConfigPalette(k.store.config("styling").Styling)
 	if err != nil {
 		log.Printf("settings: palette: %v", err)
 	}
@@ -234,12 +239,12 @@ func (k *kit) palette() colors.Palette {
 // textPx is the body size at the styling scale, which every label and
 // control of the window takes.
 func (k *kit) textPx() float64 {
-	return widgets.TextPx(styling.Body, float64(k.store.svc.Config().Styling.Scale))
+	return widgets.TextPx(styling.Body, float64(k.store.config(stylingScalePath).Styling.Scale))
 }
 
 // px is n logical pixels at the styling scale.
 func (k *kit) px(n int) int {
-	return int(math.Round(float64(n) * float64(k.store.svc.Config().Styling.Scale)))
+	return int(math.Round(float64(n) * float64(k.store.config(stylingScalePath).Styling.Scale)))
 }
 
 // label is a styled label; color, size and weight come from the

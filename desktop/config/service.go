@@ -37,6 +37,8 @@ type Service struct {
 	taken *overlay
 	cur   atomic.Pointer[layers]
 
+	journal Journal
+
 	mu           sync.Mutex
 	subs         []*subscription
 	undelivered  []delivery
@@ -140,30 +142,25 @@ func (s *Service) Dir() string { return s.dir }
 // Config returns the current snapshot. Callers must not mutate it.
 func (s *Service) Config() *Config { return s.cur.Load().cfg }
 
-func leavesDiffer(old, cfg *Config, touched []*table) bool {
-	for _, t := range touched {
-		if containerDiffers(valueOf(old), valueOf(cfg), t) {
-			return true
-		}
-	}
-	return false
-}
-
-func containerDiffers(old, cfg reflect.Value, staged *table) bool {
-	for _, key := range staged.keys {
-		f := mustFieldByKey(old.Type(), key)
-		a, b := old.FieldByIndex(f.index), cfg.FieldByIndex(f.index)
-		if !isContainer(f.typ) {
-			if !reflect.DeepEqual(a.Interface(), b.Interface()) {
-				return true
+// changedLeaves is the leaves to touches whose value differs from old's, and
+// those that hold the same value from another layer.
+func changedLeaves(old layers, to revision) (values, sources []string) {
+	seen := map[string]bool{}
+	for _, touched := range to.touched {
+		for _, path := range stagedPaths(touched, typeOf[Config]()) {
+			if seen[path] {
+				continue
 			}
-			continue
-		}
-		if containerDiffers(a, b, stagedContainer(staged, key)) {
-			return true
+			seen[path] = true
+			switch {
+			case !reflect.DeepEqual(fieldAt(valueOf(old.cfg), path).Interface(), fieldAt(valueOf(to.cfg), path).Interface()):
+				values = append(values, path)
+			case stagedAt(old.staged, path) != stagedAt(to.staged, path) || stagedAt(old.configSet, path) != stagedAt(to.configSet, path):
+				sources = append(sources, path)
+			}
 		}
 	}
-	return false
+	return values, sources
 }
 
 func stagedContainer(staged *table, key string) *table {

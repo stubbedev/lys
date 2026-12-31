@@ -41,6 +41,7 @@ type screenBackdrop struct {
 }
 
 func (k *kit) backdropFor(painter invalidator) screenBackdrop {
+	k.store.config(wallpaperPath)
 	return screenBackdrop{src: k.previewBackdrop(), painter: painter}
 }
 
@@ -91,7 +92,7 @@ func contained(size image.Point, r render.Rect) render.Rect {
 // path not held yet starts loading, the last image showing meanwhile.
 func (p *previewBackdrop) image(painter invalidator) image.Image {
 	p.painters[painter] = struct{}{}
-	path := p.k.store.svc.Config().Wallpaper.Wallpaper
+	path := p.k.store.config(wallpaperPath).Wallpaper.Wallpaper
 	if path == p.want {
 		return p.img
 	}
@@ -104,6 +105,13 @@ func (p *previewBackdrop) image(painter invalidator) image.Image {
 	return p.img
 }
 
+// replaced has every painter paint the wallpaper the config names now.
+func (p *previewBackdrop) replaced() {
+	for w := range p.painters {
+		w.Invalidate()
+	}
+}
+
 func (p *previewBackdrop) loaded(path string, th wallpaperThumb) {
 	if path != p.want {
 		return
@@ -112,9 +120,7 @@ func (p *previewBackdrop) loaded(path string, th wallpaperThumb) {
 		log.Printf("settings: preview backdrop %s: %v", path, th.err)
 	}
 	p.img = th.img
-	for w := range p.painters {
-		w.Invalidate()
-	}
+	p.replaced()
 	clear(p.painters)
 }
 

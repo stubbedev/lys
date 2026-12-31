@@ -75,7 +75,7 @@ func (p *placementRow) place() {
 		return
 	}
 	err := p.k.store.update(barLayoutPath, func() any {
-		return config.Encode(withModuleAdded(p.k.store.svc.Config().Bar.Layout, m))
+		return config.Encode(withModuleAdded(p.k.store.config(barLayoutPath).Bar.Layout, m))
 	})
 	p.problem.Result(locale.T().Get("settings-bar-placement-failed"), err)
 	if err == nil {
@@ -89,7 +89,7 @@ func (p *placementRow) refresh() {
 	if !ok {
 		return
 	}
-	in := layoutsHold(p.k.store.svc.Config().Bar.Layout, m)
+	in := layoutsHold(p.k.store.config(barLayoutPath).Bar.Layout, m)
 	key := "settings-bar-placement-absent"
 	if in {
 		key = "settings-bar-placement-present"

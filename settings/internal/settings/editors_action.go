@@ -46,6 +46,8 @@ type actionEditor struct {
 	entry   *widget.Entry
 	run     *commandRun
 	custom  bool
+	// refused is whether the command typed last was not taken.
+	refused bool
 	syncing bool
 }
 
@@ -68,7 +70,8 @@ func newCommandMenu(k *kit, s slot[string], choices []actionChoice, menu command
 	c.entry.SetPlaceholder(t.Get("settings-action-placeholder"))
 	c.entry.OnChanged = func(text string) {
 		if c.custom && !c.syncing {
-			c.entry.SetClass(css.Error, c.slot.set(text) != nil)
+			c.refused = c.slot.set(text) != nil
+			c.entry.SetClass(css.Error, c.refused)
 		}
 	}
 	c.pick = newCustomDropdown(k, labels, t.Get("settings-action-custom"), c.entry)
@@ -121,10 +124,11 @@ func (c *actionEditor) selected(i int) {
 }
 
 // refresh is ActionMsg::Refresh: a preset or empty command leaves
-// custom mode (unless custom was just chosen with nothing typed yet).
+// custom mode, unless nothing is typed yet or what is was refused.
 func (c *actionEditor) refresh() {
 	command := c.command()
-	if (c.choiceIndex(command) >= 0 || command == "") && (!c.custom || command != "") {
+	untyped := command == "" && (c.entry.Text() == "" || c.refused)
+	if (c.choiceIndex(command) >= 0 || command == "") && (!c.custom || !untyped) {
 		c.custom = false
 	}
 	i := c.choiceIndex(command)

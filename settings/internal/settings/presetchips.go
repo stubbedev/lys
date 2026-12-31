@@ -350,9 +350,5 @@ func (d *presetDropdown) refresh() {
 			labels = slices.Insert(labels, at, d.words(stored))
 		}
 	}
-	if !slices.Equal(labels, d.pick.labels) {
-		d.pick.setLabels(labels, at)
-		return
-	}
-	d.pick.show(at)
+	d.pick.setLabels(labels, at)
 }

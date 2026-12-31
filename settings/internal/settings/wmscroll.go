@@ -178,6 +178,9 @@ func (c *columnPresets) refresh() {
 	if err != nil {
 		return
 	}
+	if slices.Equal(widths, c.widths) {
+		return
+	}
 	c.widths = widths
 	c.cards.Clear()
 	c.removes = c.removes[:0]

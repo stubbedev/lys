@@ -243,6 +243,9 @@ type fieldRow struct {
 	reset resetButton
 	// action is the row's RowBehavior::Action.
 	action bool
+	// reads is what the row read of the configs, nil for a row nested in
+	// another, which refreshes it.
+	reads reads
 	// unread is why the control could not show the value held, until it is
 	// read again.
 	unread error
@@ -358,10 +361,7 @@ func (src sourceInfo) showOn(badge *widget.Badge) {
 	badge.SetVisible(src.badge)
 	badge.SetText(src.label)
 	badge.SetTooltip(src.tooltip)
-	badge.RemoveClass(badgeStatuses...)
-	if src.class != "" {
-		badge.AddClass(src.class)
-	}
+	badge.SetOneClass(badgeStatuses, src.class)
 }
 
 // pixelsDescription is the attribute describing a size shown in pixels,

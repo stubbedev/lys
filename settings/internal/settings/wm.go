@@ -3,11 +3,13 @@ package settings
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"reflect"
 	"slices"
 	"strings"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/settings/internal/wmconfig"
 )
@@ -83,8 +85,9 @@ var errWMOpening = errors.New("settings: lys-wm's config is still being read")
 // not change under a running window. Until it lands the answer is
 // errWMOpening, and the page being built is marked to be built again. The
 // files are read again once per page build, and parsed only when they
-// changed since.
+// changed since. A part of a page that asks for it follows the whole of it.
 func (k *kit) wmBackend() (*wmBackend, error) {
+	k.store.log.note(wmConfig, "")
 	if k.wm == nil && k.wmErr == nil {
 		k.openWM()
 	}
@@ -200,6 +203,8 @@ func (w *wmBackend) take(r wmRead) {
 		return
 	}
 	if r.fresh {
+		opening, before, over := w.merged == nil, w.base(), w.overrides
+		existed := w.exists
 		w.tree, w.exists, w.overrides = r.tree, r.exists, r.overrides
 		w.merged = wmconfig.Merge(w.base(), w.overrides)
 		clear(w.normals)
@@ -207,13 +212,59 @@ func (w *wmBackend) take(r wmRead) {
 		w.read, w.readOK = r.stamp, r.stamped
 		w.readOnly = r.readOnly
 		w.parses++
+		switch {
+		case opening:
+		case existed != w.exists:
+			w.k.wmChanges.Add(config.ChangesOf(""))
+		default:
+			w.k.wmChanges.Add(config.ChangesOf(changedPaths(changedPaths(nil, "", before, w.base()), "", over, w.overrides)...))
+		}
 	}
 	if w.readOnly != nil {
 		w.show(wmNotice{kind: stateUnavailable, summary: t.Get("wm-status-read-only"), err: w.readOnly})
 	}
 }
 
-func (w *wmBackend) show(n wmNotice) { w.notice = n }
+// changedPaths is paths and the dot path, under at, of every value that is not
+// the same in was and in now.
+func changedPaths(paths []string, at string, was, now map[string]any) []string {
+	both := maps.Clone(was)
+	if both == nil {
+		both = map[string]any{}
+	}
+	maps.Copy(both, now)
+	for key := range both {
+		path := key
+		if at != "" {
+			path = at + "." + key
+		}
+		before, held := was[key]
+		after, holds := now[key]
+		beforeTable, wasTable := before.(map[string]any)
+		afterTable, isTable := after.(map[string]any)
+		switch {
+		case wasTable && isTable:
+			paths = changedPaths(paths, path, beforeTable, afterTable)
+		case held != holds || !reflect.DeepEqual(before, after):
+			paths = append(paths, path)
+		}
+	}
+	return paths
+}
+
+// wmNoticePath stands among the paths of lys-wm's config for the notice,
+// which a part that shows it reads.
+const wmNoticePath = "notice of the last change"
+
+func (w *wmBackend) show(n wmNotice) {
+	w.notice = n
+	w.k.wmChanges.Add(config.ChangesOf(wmNoticePath))
+}
+
+func (w *wmBackend) shownNotice() wmNotice {
+	w.k.store.log.note(wmConfig, wmNoticePath)
+	return w.notice
+}
 
 // notApplied says an edit lys-wm's config did not take, err why; nothing
 // for nil.
@@ -254,6 +305,9 @@ func (w *wmBackend) flush() {
 		w.pending = slices.DeleteFunc(w.pending, func(e wmconfig.Edit) bool {
 			return slices.ContainsFunc(batch, func(b wmconfig.Edit) bool { return reflect.DeepEqual(b, e) })
 		})
+		for _, e := range batch {
+			w.k.wmChanges.Add(config.ChangesOf(strings.Join(e.Path, ".")))
+		}
 		w.settled(r.applied, r.err, r.read)
 		w.flush()
 	})
@@ -292,7 +346,7 @@ func newWMStatus(k *kit, w *wmBackend) *wmStatus {
 	return s
 }
 
-func (s *wmStatus) refresh() { s.w.notice.showOn(s.stateParts) }
+func (s *wmStatus) refresh() { s.w.shownNotice().showOn(s.stateParts) }
 
 // checker asks lys-wm whether it would take path set to a value
 // over the overrides and the edits still queued, without writing it: the

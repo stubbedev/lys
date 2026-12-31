@@ -2,6 +2,7 @@ package settings
 
 import (
 	"math"
+	"reflect"
 	"strconv"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -41,8 +42,17 @@ type levelScale struct {
 type levelBands struct {
 	k     *kit
 	scale levelScale
+	shown levelLook
 	icons []*widget.Icon
 	muted *widget.Icon
+	floor float64
+}
+
+// levelLook is what the bands are drawn from.
+type levelLook struct {
+	names []string
+	bands []config.IconChoice
+	muted string
 	floor float64
 }
 
@@ -55,14 +65,26 @@ func levelThresholdList(scale levelScale) rowOpt {
 	}
 }
 
-func (l *levelBands) refresh() {
-	names := slotAt[[]string](l.k.store, l.scale.icons).shown()
+// refresh shows the module's icons and floor, and is whether they changed.
+func (l *levelBands) refresh() bool {
+	look := levelLook{names: slotAt[[]string](l.k.store, l.scale.icons).shown()}
+	look.bands = l.bands(look.names)
+	if l.scale.muted != "" {
+		look.muted = slotAt[string](l.k.store, l.scale.muted).shown()
+	}
+	if l.scale.floor != "" {
+		look.floor = slotAt[float64](l.k.store, l.scale.floor).shown()
+	}
+	if reflect.DeepEqual(look, l.shown) {
+		return false
+	}
+	l.shown, l.floor = look, look.floor
 	l.icons = l.icons[:0]
-	for i, band := range l.bands(names) {
+	for i, band := range look.bands {
 		icon := widget.NewThemeIcon(band.Name, levelIconPx)
 		icon.SetIconState(string(band.State))
-		lo, hi := levelBand(i, len(names))
-		if len(names) == 1 {
+		lo, hi := levelBand(i, len(look.names))
+		if len(look.names) == 1 {
 			lo, hi = levelBand(i, len(l.scale.levels))
 		}
 		icon.SetTooltip(locale.T().Get("settings-level-band", i18n.Int("from", int64(math.Round(lo))), i18n.Int("to", int64(math.Round(hi)))))
@@ -70,14 +92,11 @@ func (l *levelBands) refresh() {
 	}
 	l.muted = nil
 	if l.scale.muted != "" {
-		l.muted = widget.NewThemeIcon(slotAt[string](l.k.store, l.scale.muted).shown(), levelIconPx)
+		l.muted = widget.NewThemeIcon(look.muted, levelIconPx)
 		l.muted.SetIconState(string(l.scale.mutedState))
 		l.muted.SetTooltip(locale.T().Get("settings-level-muted"))
 	}
-	l.floor = 0
-	if l.scale.floor != "" {
-		l.floor = slotAt[float64](l.k.store, l.scale.floor).shown()
-	}
+	return true
 }
 
 // bands are the icons the level list divides 0–100 % among: each name

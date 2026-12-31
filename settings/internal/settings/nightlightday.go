@@ -3,6 +3,7 @@ package settings
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -76,15 +77,17 @@ func nightlightDayPreview(k *kit) widget.Widget {
 }
 
 func (d *nightlightDay) configChanged() {
-	cfg := d.k.store.svc.Config().Nightlight
+	cfg := d.k.store.config(nightlightPath).Nightlight
 	d.root.SetVisible(cfg.AutoSchedule)
 	if !cfg.AutoSchedule {
 		return
 	}
 	text, tints, now, err := nightDay(d.k, cfg, d.k.clock.Now())
-	d.strip.tints, d.strip.now = tints, now
+	if now != d.strip.now || !slices.Equal(tints, d.strip.tints) {
+		d.strip.tints, d.strip.now = tints, now
+		d.strip.Invalidate()
+	}
 	d.strip.SetVisible(tints != nil)
-	d.strip.Invalidate()
 	d.text.Note(text, err)
 }
 

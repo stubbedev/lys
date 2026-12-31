@@ -53,7 +53,7 @@ func newSteppedPreview(k *kit, module config.BarModule, read barStates, captionK
 	p.picker = k.captioned(locale.T().Get(captionKey), p.chips)
 	p.problem = k.inlineState()
 	p.readStates()
-	p.shown = newLivePreview(k, "settings-bar-item-preview", p.draw)
+	p.shown = newLivePreview(k, "settings-bar-item-preview", moduleSettings(module), p.draw)
 	p.root.Append(p.shown.widget(), false)
 	p.root.Append(p.picker, false)
 	p.root.Append(p.problem.widget(), false)
@@ -73,19 +73,27 @@ func (p *steppedPreview) readStates() {
 	if p.at < len(p.states) {
 		held = p.states[p.at].name
 	}
-	states, err := p.read(p.k, p.k.store.svc.Config())
-	p.problem.Clear()
+	states, err := p.read(p.k, p.k.store.config(p.module.Path()))
 	if err != nil {
 		p.problem.Unavailable("", locale.T().Get("settings-bar-states-unread"), err)
+	} else {
+		p.problem.Clear()
 	}
+	shown := stateNames(p.states)
 	p.states, p.at = states, max(0, slices.IndexFunc(states, func(s barState) bool { return s.name == held }))
+	if names := stateNames(states); !slices.Equal(names, shown) {
+		setChips(p.k, p.chips, names)
+	}
+	p.picker.SetVisible(len(states) > 1)
+	p.mark()
+}
+
+func stateNames(states []barState) []string {
 	names := make([]string, len(states))
 	for i, s := range states {
 		names[i] = s.name
 	}
-	setChips(p.k, p.chips, names)
-	p.picker.SetVisible(len(states) > 1)
-	p.mark()
+	return names
 }
 
 func (p *steppedPreview) mark() {

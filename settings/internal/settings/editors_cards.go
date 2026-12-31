@@ -166,6 +166,8 @@ type cardList struct {
 	// spins are the spin widths of the page the list was built on, which
 	// a card built later joins too.
 	spins *spinWidths
+	// reads is what notes the config a card built later reads.
+	reads []reads
 	slot  slot[[]map[string]any]
 	spec  cardSpec
 	list  *widget.Box
@@ -243,7 +245,7 @@ type card struct {
 }
 
 func newCardList(k *kit, s slot[[]map[string]any], spec cardSpec) *cardList {
-	c := &cardList{k: k, page: k.page, spins: k.spins, slot: s, spec: spec}
+	c := &cardList{k: k, page: k.page, spins: k.spins, reads: k.store.log.held(), slot: s, spec: spec}
 	c.root = rootBox{gapBox(widget.Column), owned{c}}
 	c.root.AddClass(append([]string{spec.look().editor}, spec.classes...)...)
 	switch {
@@ -484,19 +486,21 @@ func (c *cardList) refresh() {
 	c.drafting = false
 	c.draft.Clear()
 	stored := c.slot.shown()
-	var kept []int
-	for i, m := range c.local {
-		if c.spec.keep == nil || c.spec.keep(m) {
-			kept = append(kept, i)
+	if !reflect.DeepEqual(stored, c.local) {
+		var kept []int
+		for i, m := range c.local {
+			if c.spec.keep == nil || c.spec.keep(m) {
+				kept = append(kept, i)
+			}
 		}
-	}
-	if len(kept) != len(stored) {
-		c.local = stored
-		c.rebuild()
-		return
-	}
-	for j, i := range kept {
-		c.local[i] = stored[j]
+		if len(kept) != len(stored) {
+			c.local = stored
+			c.rebuild()
+			return
+		}
+		for j, i := range kept {
+			c.local[i] = stored[j]
+		}
 	}
 	for i, cd := range c.cards {
 		if cd.root == nil {

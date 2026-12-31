@@ -150,6 +150,7 @@ func (c *cardList) appendCard(i int) {
 	cd.place = widget.NewDeferred(func() widget.Widget {
 		defer c.k.buildingOn(c.spins)()
 		defer buildingPage(c.k, c.page)()
+		defer c.k.store.log.enter(c.reads)()
 		root := c.buildCard(cd, i)
 		c.markCard(cd, i)
 		return root

@@ -220,7 +220,7 @@ func nightlightNow(k *kit) rowPart { return newShellSwitch(k, nightlightSwitch) 
 // of the night.
 func nightlightWords(k *kit, on bool, now time.Time) (string, error) {
 	t := locale.T()
-	cfg := k.store.svc.Config().Nightlight
+	cfg := k.store.config(nightlightPath).Nightlight
 	switch {
 	case !cfg.AutoSchedule && on:
 		return t.Get("settings-nightlight-is-on"), nil

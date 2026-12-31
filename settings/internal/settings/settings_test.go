@@ -84,6 +84,7 @@ func testKit(t *testing.T, configYAML string) *kit {
 		face:              face,
 		mono:              face,
 		store:             s,
+		wmChanges:         &config.Journal{},
 		parts:             bothParts,
 		invoke:            func(fn func()) { fn() },
 		fileIcons:         widgets.NewFileIcons(func(fn func()) { fn() }),

@@ -109,7 +109,7 @@ func (c *sourceSwatches) refresh() {
 	if c.shown != nil {
 		c.shown.refresh()
 	}
-	cfg := c.k.store.svc.Config()
+	cfg := c.k.store.config("wallpaper", themingMonitorPath)
 	inputs := sourceInputs{wallpaper: cfg.Wallpaper, theming: cfg.Styling.ColorExtractor.ThemingMonitor}
 	if c.read && reflect.DeepEqual(inputs, c.inputs) {
 		return

@@ -47,7 +47,7 @@ var lockPreviewModes = [...]struct {
 func lockPreview(k *kit) widget.Widget {
 	bg := k.lockBackdrop()
 	mode := lockview.Lock
-	p := newLivePreview(k, "settings-lock-preview", func(k *kit, cfg *config.Config, font render.Font) widget.Widget {
+	p := newLivePreview(k, "settings-lock-preview", []string{"login", wallpaperPath, "modules.battery"}, func(k *kit, cfg *config.Config, font render.Font) widget.Widget {
 		return drawLockOnScreen(k, cfg, font, bg, mode)
 	})
 	bg.redraw = p.configChanged

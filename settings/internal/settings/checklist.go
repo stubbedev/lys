@@ -50,6 +50,14 @@ type checklist struct {
 	slot    slot[[]string]
 	spec    checklistSpec
 	listing *checkListing
+	items   []*checkRow
+	syncing bool
+}
+
+// checkRow is an item's row and the switch that checks it.
+type checkRow struct {
+	checkItem
+	sw *widget.Switch
 }
 
 func (c *checklist) load() {
@@ -78,15 +86,27 @@ func (c *checklist) refresh() {
 	}
 	t := locale.T()
 	chosen := c.slot.shown()
-	c.clearRows()
+	var items []checkItem
 	for _, v := range chosen {
 		if !slices.ContainsFunc(c.listing.items, func(it checkItem) bool { return it.value == v }) {
-			c.rows.Append(c.itemRow(checkItem{value: v, detail: t.Get(c.spec.missingKey)}, chosen))
+			items = append(items, checkItem{value: v, detail: t.Get(c.spec.missingKey)})
 		}
 	}
-	for _, it := range c.listing.items {
-		c.rows.Append(c.itemRow(it, chosen))
+	items = append(items, c.listing.items...)
+	if !slices.EqualFunc(items, c.items, func(it checkItem, shown *checkRow) bool { return it == shown.checkItem }) {
+		c.clearRows()
+		c.items = make([]*checkRow, len(items))
+		for i, it := range items {
+			c.items[i] = c.addRow(it)
+		}
 	}
+	c.syncing = true
+	for _, it := range c.items {
+		on := slices.Contains(chosen, it.value)
+		it.sw.SetOn(on)
+		it.sw.SetEnabled(!on || !c.spec.keepOne || len(chosen) > 1)
+	}
+	c.syncing = false
 	switch {
 	case c.listing.failure != "":
 		c.state.Unavailable(c.spec.icon, c.listing.failure, c.listing.err)
@@ -97,8 +117,7 @@ func (c *checklist) refresh() {
 	}
 }
 
-func (c *checklist) itemRow(it checkItem, chosen []string) *settingRow {
-	on := slices.Contains(chosen, it.value)
+func (c *checklist) addRow(it checkItem) *checkRow {
 	title, detail := c.title(it.value), it.detail
 	if detail == "" && title != it.value {
 		detail = it.value
@@ -106,12 +125,15 @@ func (c *checklist) itemRow(it checkItem, chosen []string) *settingRow {
 	row := c.k.row(title, detail)
 	row.AddClass("checklist-item")
 	row.SetMedia(c.k.icon(c.spec.icon), widget.MediaTile)
-	sw := widget.NewSwitch(on)
+	sw := widget.NewSwitch(false)
 	sw.SetAccessibleName(title)
-	sw.SetEnabled(!on || !c.spec.keepOne || len(chosen) > 1)
-	sw.OnChanged = func(on bool) { c.choose(it.value, on) }
-	row.withControl(sw)
-	return row
+	sw.OnChanged = func(on bool) {
+		if !c.syncing {
+			c.choose(it.value, on)
+		}
+	}
+	c.rows.Append(row.withControl(sw))
+	return &checkRow{checkItem: it, sw: sw}
 }
 
 func (c *checklist) choose(value string, on bool) {

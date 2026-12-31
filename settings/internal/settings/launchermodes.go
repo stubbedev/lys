@@ -92,12 +92,27 @@ type launcherModeList struct {
 	groups   [][]*fieldRow
 	built    []bool
 	rows     []*fieldRow
-	syncing  bool
+	// listed are the rows of the modes the list shows, by mode, and order
+	// the modes as they stand.
+	listed map[string]*launcherModeRow
+	order  []string
+	// held is what the list's row reads, which the options built later are
+	// read for.
+	held    []reads
+	syncing bool
+}
+
+// launcherModeRow is a mode's row in the list, with the controls that say
+// whether it is on and where it can move.
+type launcherModeRow struct {
+	row      *settingRow
+	sw       *widget.Switch
+	up, down *widget.Button
 }
 
 func newLauncherModeList(k *kit, modes slot[[]string], names slot[map[string]string]) *launcherModeList {
 	t := locale.T()
-	c := &launcherModeList{k: k, modes: modes, names: names}
+	c := &launcherModeList{k: k, modes: modes, names: names, listed: map[string]*launcherModeRow{}, held: k.store.log.held()}
 	c.root = rootBox{widget.NewBox(widget.Column, sectionGap(), 0), owned{c}}
 	c.list = widget.NewItemGroup()
 	c.list.AddClass("launcher-mode-list")
@@ -162,9 +177,11 @@ func (c *launcherModeList) build(g int) {
 		return
 	}
 	rows := make([]*fieldRow, len(launcherModeOptions[g].rows))
-	for i, rs := range launcherModeOptions[g].rows {
-		rows[i] = newFieldRow(c.k, c.k.store, rs)
-	}
+	c.k.store.log.within(c.held, func() {
+		for i, rs := range launcherModeOptions[g].rows {
+			rows[i] = newFieldRow(c.k, c.k.store, rs)
+		}
+	})
 	c.groups[g], c.built[g] = rows, true
 	for _, row := range rows {
 		c.options.Append(row.widget(), false)
@@ -219,12 +236,12 @@ func (c *launcherModeList) entries() []launcherModeEntry {
 }
 
 func (c *launcherModeList) refresh() {
-	entries := c.refreshList()
+	entries := c.entries()
 	at := slices.IndexFunc(entries, func(e launcherModeEntry) bool { return e.value == c.selected })
 	if at < 0 {
 		at, c.selected = 0, entries[0].value
-		entries = c.refreshList()
 	}
+	c.showList(entries)
 	if g := groupOf(c.selected); g >= 0 {
 		c.build(g)
 	}
@@ -255,37 +272,49 @@ func (c *launcherModeList) refresh() {
 	}
 }
 
-// modeRow is mode e's row: activating it selects the mode, its moves
+// modeRow is mode's row: activating it selects the mode, its moves
 // stand ahead of its switch, which ends on the control edge as every
 // switch of the card does.
-func (c *launcherModeList) modeRow(e launcherModeEntry, names map[string]string, on []string) *settingRow {
-	t := locale.T()
+func (c *launcherModeList) modeRow(mode string) *launcherModeRow {
+	r := &launcherModeRow{row: c.k.row("", ""), sw: widget.NewSwitch(false)}
+	r.row.AddClass("launcher-mode")
+	r.row.SetLines(0, rowDescriptionLines)
+	r.row.opens(func() {
+		c.selected = mode
+		c.refresh()
+	})
+	r.sw.OnChanged = func(on bool) {
+		if !c.syncing {
+			c.turn(mode, on)
+		}
+	}
+	r.up, r.down = c.k.moveButtons(func(by int) { c.move(mode, by) })
+	r.row.withActions(r.up, r.down).withControl(r.sw)
+	return r
+}
+
+// showMode has e's row read e, the modes in on turned on in that order.
+func (c *launcherModeList) showMode(r *launcherModeRow, e launcherModeEntry, name string, on []string) {
 	detail := e.group
 	if e.group == e.value {
 		detail = ""
 	}
-	if name := names[e.value]; name != "" {
-		detail = t.Get("settings-launcher-mode-shown-as", i18n.Str("name", name))
+	if name != "" {
+		detail = locale.T().Get("settings-launcher-mode-shown-as", i18n.Str("name", name))
 	}
-	row := c.k.row(e.label, detail)
-	row.AddClass("launcher-mode")
-	row.SetLines(0, rowDescriptionLines)
+	r.row.SetTitle(e.label)
+	r.row.SetDescription(detail)
+	variant := widget.ItemDefault
 	if e.value == c.selected {
-		row.SetVariant(widget.ItemMuted)
+		variant = widget.ItemMuted
 	}
-	row.opens(func() {
-		c.selected = e.value
-		c.refresh()
-	})
-	sw := widget.NewSwitch(e.on)
-	sw.SetAccessibleName(e.label)
-	sw.SetEnabled(!e.on || len(on) > 1)
-	sw.OnChanged = func(turnOn bool) { c.turn(e.value, turnOn) }
+	r.row.SetVariant(variant)
+	r.sw.SetAccessibleName(e.label)
+	r.sw.SetOn(e.on)
+	r.sw.SetEnabled(!e.on || len(on) > 1)
 	at := slices.Index(on, e.value)
-	up, down := c.k.moveButtons(func(by int) { c.move(e.value, by) })
-	up.SetEnabled(e.on && at > 0)
-	down.SetEnabled(e.on && at < len(on)-1)
-	return row.withActions(up, down).withControl(sw)
+	r.up.SetEnabled(e.on && at > 0)
+	r.down.SetEnabled(e.on && at < len(on)-1)
 }
 
 // turn adds mode to the end of the tabs, or takes it off them; the last
@@ -323,18 +352,29 @@ func (c *launcherModeList) rename(name string) {
 		delete(names, c.selected)
 		return names
 	})
-	c.refreshList()
+	c.showList(c.entries())
 }
 
-// refreshList redraws the modes alone, so typing a name keeps its field,
-// and returns them.
-func (c *launcherModeList) refreshList() []launcherModeEntry {
-	names := c.names.shown()
-	on := c.modes.shown()
-	entries := c.entries()
-	c.list.Clear()
-	for _, e := range entries {
-		c.list.Append(c.modeRow(e, names, on))
+// showList shows entries in the list alone, so typing a name keeps its
+// field: each mode keeps its row.
+func (c *launcherModeList) showList(entries []launcherModeEntry) {
+	names, on := c.names.shown(), c.modes.shown()
+	listed := make(map[string]*launcherModeRow, len(entries))
+	order := make([]string, len(entries))
+	rows := make([]widget.Widget, len(entries))
+	c.syncing = true
+	for i, e := range entries {
+		row, ok := c.listed[e.value]
+		if !ok {
+			row = c.modeRow(e.value)
+		}
+		c.showMode(row, e, names[e.value], on)
+		listed[e.value], order[i], rows[i] = row, e.value, row.row.widget()
 	}
-	return entries
+	c.syncing = false
+	c.listed = listed
+	if !slices.Equal(order, c.order) {
+		c.order = order
+		c.list.SetItems(rows...)
+	}
 }

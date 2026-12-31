@@ -116,7 +116,11 @@ func balancedColumns(n, fit int) int {
 }
 
 func (c *choiceCards) refresh() {
-	c.current = c.slot.shown()
+	current := c.slot.shown()
+	if current == c.current {
+		return
+	}
+	c.current = current
 	for _, card := range c.cards {
 		card.Invalidate()
 	}

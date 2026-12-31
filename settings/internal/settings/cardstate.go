@@ -51,9 +51,11 @@ type stateFace interface {
 // out of sight until the disclosure opens it, and the action a state
 // may offer: a failure's retry, or what fills an empty card.
 type stateParts struct {
-	k       *kit
-	face    stateFace
-	kind    cardStateKind
+	k    *kit
+	face stateFace
+	kind cardStateKind
+	// shown is the state as it shows, nil before the first.
+	shown   *stateView
 	glyph   *widget.Icon
 	spinner *widget.Spinner
 	detail  *widget.Label
@@ -285,7 +287,26 @@ func (s *stateParts) offer(a stateAction) {
 	s.wear(a)
 }
 
+// reads is whether v reads as was does, whatever their actions run.
+func (v stateView) reads(was stateView) bool {
+	if v.kind != was.kind || v.icon != was.icon || v.summary != was.summary || (v.detail == nil) != (was.detail == nil) || errText(v.detail) != errText(was.detail) {
+		return false
+	}
+	if v.act == nil || was.act == nil {
+		return v.act == was.act
+	}
+	return v.act.icon == was.act.icon && v.act.label == was.act.label
+}
+
 func (s *stateParts) show(v stateView) {
+	if s.shown != nil && v.reads(*s.shown) {
+		if v.act != nil {
+			s.onAction = v.act.run
+		}
+		s.shown = &v
+		return
+	}
+	s.shown = &v
 	s.kind = v.kind
 	s.face.showState(v.kind.shown())
 	s.face.setSummary(v.kind, v.summary)

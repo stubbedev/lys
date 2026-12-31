@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -42,8 +43,10 @@ type settingsPage struct {
 	sections  []*sectionCondition
 	advanced  []*foldedSection
 	dependent []dependentRow
-	extras    []configWatcher
-	pointers  *pointerStrip
+	extras    []pageExtra
+	// followed is how far the page has shown what changed in each config.
+	followed [configFiles]config.Cursor
+	pointers *pointerStrip
 	// widths is the page's shared item widths, which the rows of every
 	// section join, built now or later.
 	widths *widget.ItemWidths
@@ -116,6 +119,7 @@ func buildPageIn(k *kit, spec pageSpec, landing pageLanding) *settingsPage {
 	content.Append(header, false)
 	content.Append(widget.NewSeparator(widget.Horizontal), false)
 	p := &settingsPage{k: k, widths: widget.NewItemWidths(), spins: k.spins, landing: landing}
+	p.followed = [configFiles]config.Cursor{shellConfig: k.store.svc.Changes(), wmConfig: k.wmChanges.Cursor()}
 	defer buildingPage(k, p)()
 	var be backend = k.store
 	if spec.wm || spec.wmLead {
@@ -140,7 +144,7 @@ func buildPageIn(k *kit, spec pageSpec, landing pageLanding) *settingsPage {
 		}
 	}
 	if spec.lead != nil {
-		content.Append(p.place(func(box *widget.Box) { box.Append(p.own(p.extra(spec.lead(k))), false) }), false)
+		content.Append(p.place(func(box *widget.Box) { box.Append(p.own(p.extra(func() widget.Widget { return spec.lead(k) })), false) }), false)
 	}
 	conditional := p.edited
 	for _, s := range spec.sections {
@@ -157,7 +161,9 @@ func buildPageIn(k *kit, spec pageSpec, landing pageLanding) *settingsPage {
 		p.pointers.load(p.showSections)
 	}
 	if spec.footer != nil {
-		content.Append(p.place(func(box *widget.Box) { box.Append(p.own(p.extra(spec.footer(k))), false) }), false)
+		content.Append(p.place(func(box *widget.Box) {
+			box.Append(p.own(p.extra(func() widget.Widget { return spec.footer(k) })), false)
+		}), false)
 	}
 	if groups := spec.relatedGroups(); len(groups) > 0 {
 		content.Append(p.place(func(box *widget.Box) {
@@ -212,10 +218,10 @@ func (p *settingsPage) buildSection(plan sectionPlan, box shownBox) *widget.Box 
 		section, group = newSectionParts(k, s.title, rows)
 	}
 	if s.preview != nil {
-		section.InsertAt(len(section.Children())-1, p.own(p.extra(s.preview(k))), false)
+		section.InsertAt(len(section.Children())-1, p.own(p.extra(func() widget.Widget { return s.preview(k) })), false)
 	}
 	if s.lead != nil {
-		rows.Append(p.own(p.extra(s.lead(k).widget())))
+		rows.Append(p.own(p.extra(func() widget.Widget { return s.lead(k).widget() })))
 	}
 	linked := 0
 	for _, l := range s.links {
@@ -301,7 +307,10 @@ func (p *settingsPage) buildRows(plan sectionPlan, rows *widget.ItemGroup, first
 			}
 			rowBackend = notifyingBackend{w, plan.conditional}
 		}
-		row := newFieldRow(k, rowBackend, rs)
+		read := reads{}
+		var row *fieldRow
+		k.store.log.during(read, func() { row = newFieldRow(k, rowBackend, rs) })
+		row.reads = read
 		p.follow(row, rowBackend, rs.enabledWhen, unmetDisables)
 		p.follow(row, rowBackend, rs.shownWhen, unmetHides)
 		p.own(row.ctl.widget())
@@ -314,24 +323,45 @@ func (p *settingsPage) buildRows(plan sectionPlan, rows *widget.ItemGroup, first
 	}
 }
 
-func (p *settingsPage) extra(w widget.Widget) widget.Widget {
+// pageExtra is a part of the page beside its rows that follows the config,
+// and what it read of it.
+type pageExtra struct {
+	configWatcher
+	reads reads
+}
+
+func (p *settingsPage) extra(build func() widget.Widget) widget.Widget {
+	read := reads{}
+	var w widget.Widget
+	p.k.store.log.during(read, func() { w = build() })
 	if r, ok := partAt[configWatcher](w); ok {
-		p.extras = append(p.extras, r)
+		p.extras = append(p.extras, pageExtra{r, read})
 	}
 	return w
 }
 
-// refresh re-reads every row.
+// refresh shows what changed in the configs since the page last did: the
+// rows and the extras that read none of it stay as they are.
 func (p *settingsPage) refresh() {
+	var changed changes
+	for file := range p.followed {
+		changed[file] = p.followed[file].Next()
+	}
+	if changed[shellConfig].Touch(wallpaperPath) {
+		p.k.previewBackdrop().replaced()
+	}
+	log := p.k.store.log
 	for _, r := range p.rows {
-		r.refresh()
+		if r.reads.touchedBy(changed) {
+			log.during(r.reads, r.refresh)
+		}
 	}
 	for _, e := range p.extras {
-		e.configChanged()
+		if e.reads.touchedBy(changed) {
+			log.during(e.reads, e.configChanged)
+		}
 	}
-	if p.k != nil {
-		p.showSections()
-	}
+	p.showSections()
 	if p.status != nil {
 		p.status.refresh()
 	}
@@ -353,7 +383,7 @@ func (k *kit) pageScroll(content widget.Widget) *widget.Scroll {
 
 // pageColumn centres a page's content at its capped width.
 func (k *kit) pageColumn(content widget.Widget) widget.Widget {
-	return widget.NewClamp(int(math.Round(pageMaxWidth*float64(k.store.svc.Config().Styling.Scale))), content)
+	return widget.NewClamp(int(math.Round(pageMaxWidth*float64(k.store.config(stylingScalePath).Styling.Scale))), content)
 }
 
 // Arrange lays the page out, then brings a pending reveal into view.

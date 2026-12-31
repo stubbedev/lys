@@ -296,3 +296,92 @@ func TestSubscribingAndCancellingDuringADelivery(t *testing.T) {
 		t.Errorf("a cancelled one was handed %v", cancelled)
 	}
 }
+
+func TestAChangeTouchesTheSettingWhatIsUnderItAndWhatItIsUnder(t *testing.T) {
+	for _, c := range []struct {
+		changed, path string
+		want          bool
+	}{
+		{"bar.scale", "bar.scale", true},
+		{"bar.scale", "bar", true},
+		{"bar", "bar.scale", true},
+		{"bar.scale", "", true},
+		{"", "bar.scale", true},
+		{"bar.scale", "bar.location", false},
+		{"bar.scale", "ba", false},
+		{"bar.scale", "bar.scale-too", false},
+		{"bar.scale-too", "bar.scale", false},
+	} {
+		if got := ChangesOf(c.changed).Touch(c.path); got != c.want {
+			t.Errorf("a change of %q touches %q: %v, want %v", c.changed, c.path, got, c.want)
+		}
+	}
+	if (Changes{}).Touch("") {
+		t.Error("no change touches the config")
+	}
+}
+
+func TestEachReaderFollowsTheJournalAtItsOwnPace(t *testing.T) {
+	var j Journal
+	early := j.Cursor()
+	j.Add(ChangesOf("a"))
+	late := j.Cursor()
+	j.Add(ChangesOf())
+	j.Add(ChangesOf("b", "c"))
+	if got := early.Next().paths; !slices.Equal(got, []string{"a", "b", "c"}) {
+		t.Errorf("the reader from the start reads %q", got)
+	}
+	if got := late.Next().paths; !slices.Equal(got, []string{"b", "c"}) {
+		t.Errorf("the reader after the first change reads %q", got)
+	}
+	if early.Next().Any() || late.Next().Any() {
+		t.Error("a change is read twice")
+	}
+}
+
+func TestAPublishSaysWhichSettingsItChanged(t *testing.T) {
+	dir := t.TempDir()
+	mainPath := filepath.Join(dir, "config.yaml")
+	writeMain := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(mainPath, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeMain("bar:\n  scale: 1.5\n")
+	s := Load(dir, DiscardDiagnostics)
+	defer s.Close()
+	at := s.Changes()
+	set := func(path string, v any) func() error { return func() error { return s.SetByPath(path, v) } }
+	for _, step := range []struct {
+		name string
+		do   func() error
+		want []string
+	}{
+		{"a set", set("bar.scale", 2.0), []string{"bar.scale"}},
+		{"the same set again", set("bar.scale", 2.0), nil},
+		{"a refused set", func() error {
+			if s.SetByPath("bar.scale", "wide") == nil {
+				t.Error("a scale of words is taken")
+			}
+			return nil
+		}, nil},
+		{"a set of a value struct's field", set("animations.osd", map[string]any{"enter": "fade"}), []string{"animations.osd"}},
+		{"a reset", func() error { _, err := s.ResetByPath("bar.scale"); return err }, []string{"bar.scale"}},
+		{"an edit of the file", func() error {
+			writeMain("bar:\n  scale: 1.75\n  location: bottom\n")
+			return s.reloadMain()
+		}, []string{"bar.location", "bar.scale"}},
+		{"the same file again", s.reloadMain, nil},
+		{"an override of what the file says", set("bar.scale", 1.75), []string{"bar.scale"}},
+		{"a reset of everything", s.ResetAllRuntime, []string{"animations.osd", "bar.scale"}},
+	} {
+		if err := step.do(); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		got := slices.Compact(slices.Sorted(slices.Values(at.Next().paths)))
+		if !slices.Equal(got, step.want) {
+			t.Errorf("%s changed %q, want %q", step.name, got, step.want)
+		}
+	}
+}

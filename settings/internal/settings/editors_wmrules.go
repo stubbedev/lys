@@ -314,6 +314,7 @@ type ruleChips struct {
 	onFlow
 	k     *kit
 	parts ruleParts
+	shown []string
 }
 
 func newRuleChips(k *kit, parts ruleParts) *ruleChips {
@@ -324,11 +325,19 @@ func newRuleChips(k *kit, parts ruleParts) *ruleChips {
 }
 
 func (c *ruleChips) show(item map[string]any) {
-	c.root.Clear()
+	var effects []string
 	for _, key := range c.parts.effects {
 		if item[key] != nil {
-			c.root.Append(widget.NewChip(c.k.face, effectLabel(key)))
+			effects = append(effects, key)
 		}
+	}
+	if slices.Equal(effects, c.shown) {
+		return
+	}
+	c.shown = effects
+	c.root.Clear()
+	for _, key := range effects {
+		c.root.Append(widget.NewChip(c.k.face, effectLabel(key)))
 	}
 }
 

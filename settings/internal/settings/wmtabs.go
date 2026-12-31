@@ -2,6 +2,7 @@ package settings
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/render"
@@ -84,6 +85,7 @@ type tabPreview struct {
 	state  *widget.Label
 	look   tabLook
 	bad    *unreadableValue
+	drawn  bool
 	titles [tabStates]string
 }
 
@@ -110,7 +112,11 @@ func newTabPreview(k *kit) widget.Widget {
 }
 
 func (p *tabPreview) configChanged() {
-	p.look, p.bad = readTabLook(p.k.wm.value, func(text string) (render.Color, bool) { return wmColorRGB(p.k, text) })
+	look, bad := readTabLook(p.k.wm.value, func(text string) (render.Color, bool) { return wmColorRGB(p.k, text) })
+	if p.drawn && look == p.look && reflect.DeepEqual(bad, p.bad) {
+		return
+	}
+	p.look, p.bad, p.drawn = look, bad, true
 	if p.bad != nil {
 		t := locale.T()
 		p.state.SetText(t.Get("wm-preview-unreadable", i18n.Str("setting", t.Get(wmKey(p.bad.path))), i18n.Str("value", fmt.Sprint(p.bad.value))))

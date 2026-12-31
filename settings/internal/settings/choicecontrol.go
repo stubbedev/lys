@@ -59,14 +59,13 @@ type choicePick struct {
 
 // newChoicePick is the choice over labels, selected the one shown.
 func newChoicePick(k *kit, labels []string, selected int) *choicePick {
-	p := dropdownPick(k, labels, selected)
-	if !fitsSegments(labels) {
-		return p
+	p := dropdownPick(k)
+	if fitsSegments(labels) {
+		p.segments = widget.NewToggleGroup()
+		p.segments.OnChanged = p.picked
+		p.Append(p.segments, false)
+		p.drop.SetVisible(false)
 	}
-	p.segments = widget.NewToggleGroup()
-	p.segments.OnChanged = p.picked
-	p.Append(p.segments, false)
-	p.drop.SetVisible(false)
 	p.setLabels(labels, selected)
 	return p
 }
@@ -75,17 +74,17 @@ func newChoicePick(k *kit, labels []string, selected int) *choicePick {
 // number: a list read from the system, which can grow and shrink while
 // the window is open.
 func newDropdownPick(k *kit, labels []string, selected int) *choicePick {
-	p := dropdownPick(k, labels, selected)
+	p := dropdownPick(k)
 	p.live = true
+	p.setLabels(labels, selected)
 	return p
 }
 
-// dropdownPick is the choice over labels as a dropdown.
-func dropdownPick(k *kit, labels []string, selected int) *choicePick {
+// dropdownPick is a choice over no labels yet, as a dropdown.
+func dropdownPick(k *kit) *choicePick {
 	p := &choicePick{Box: widget.NewBox(widget.Row, 0, 0), k: k, drop: widget.NewDropdown(widget.TextFace{Font: k.face, Px: k.textPx()}, nil, -1)}
 	p.drop.OnSelect = p.picked
 	p.AppendAligned(p.drop, true, widget.AlignCenter)
-	p.setLabels(labels, selected)
 	return p
 }
 
@@ -162,6 +161,9 @@ func (p *choicePick) show(i int) {
 	if n := len(p.labels); i < 0 || i >= n {
 		log.Panicf("settings: choice %d shown out of %d", i, n)
 	}
+	if p.drop.Selected() == i && (p.segments == nil || p.segments.Active() == i) {
+		return
+	}
 	p.showing = true
 	defer func() { p.showing = false }()
 	p.drop.SetSelected(i)
@@ -174,8 +176,13 @@ func (p *choicePick) show(i int) {
 // setLabels replaces the labels, selected the one shown, without
 // OnSelect hearing it. No labels leave nothing to choose: the pick shows
 // none, disabled, as a field with nothing to offer is (a city list not
-// read yet), and selected is not read; labels given again enable it.
+// read yet), and selected is not read; labels given again enable it. The
+// labels it has already stay, an open list over them with them.
 func (p *choicePick) setLabels(labels []string, selected int) {
+	if len(labels) > 0 && slices.Equal(labels, p.labels) {
+		p.show(selected)
+		return
+	}
 	p.labels = slices.Clone(labels)
 	p.showing = true
 	p.drop.SetItems(labels, -1)

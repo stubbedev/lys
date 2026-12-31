@@ -262,7 +262,7 @@ func newAccelCanvas(bounds accelBounds, set func([]float64)) *accelCanvas {
 }
 
 func (c *accelCanvas) show(curve accelCurve) {
-	if c.drag >= 0 {
+	if c.drag >= 0 || curve.step == c.curve.step && slices.Equal(curve.points, c.curve.points) {
 		return
 	}
 	c.curve = accelCurve{step: curve.step, points: slices.Clone(curve.points)}

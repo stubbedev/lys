@@ -165,6 +165,8 @@ func (w *wmBackend) defaultAt(keys []string) (any, bool) {
 	return nil, false
 }
 
+func (w *wmBackend) noteRead(keys []string) { w.k.store.log.note(wmConfig, strings.Join(keys, ".")) }
+
 func (w *wmBackend) base() map[string]any {
 	if w.exists {
 		return w.tree
@@ -177,6 +179,7 @@ func (w *wmBackend) base() map[string]any {
 func (w *wmBackend) baseValue(path string) any { return w.baseAt(wmPath(path)) }
 
 func (w *wmBackend) baseAt(keys []string) any {
+	w.noteRead(keys)
 	v, _ := wmconfig.Lookup(w.base(), keys)
 	return v
 }
@@ -210,6 +213,7 @@ func (w *wmBackend) valueAt(keys []string) any { return wmconfig.Copy(w.heldAt(k
 func (w *wmBackend) held(path string) any { return w.heldAt(wmPath(path)) }
 
 func (w *wmBackend) heldAt(keys []string) any {
+	w.noteRead(keys)
 	for _, e := range slices.Backward(w.pending) {
 		if slices.Equal(e.Path, keys) {
 			if !e.Unset {
@@ -250,6 +254,7 @@ func (w *wmBackend) normal(keys []string, v any) any {
 
 func (w *wmBackend) place(path string) valuePlace {
 	keys := wmPath(path)
+	w.noteRead(keys)
 	raw := wmKeyPlace{w: w, keys: keys}
 	f, ok := w.fieldOf(path)
 	if !ok {
@@ -423,6 +428,7 @@ func (w *wmBackend) source(path string) sourceInfo {
 func (w *wmBackend) badge(path string) sourceInfo { return w.badgeAt(wmPath(path)) }
 
 func (w *wmBackend) badgeAt(keys []string) sourceInfo {
+	w.noteRead(keys)
 	v, inConfig := wmconfig.Lookup(w.tree, keys)
 	inConfig = inConfig && w.exists
 	if wmconfig.Overridden(w.overrides, keys) {

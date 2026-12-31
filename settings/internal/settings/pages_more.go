@@ -220,14 +220,14 @@ func launcherModesPage(*config.Config) pageSpec {
 			field("launcher.search.previews"),
 			field("launcher.search.quicklinks", cardRow(quicklinkCards)),
 			field("launcher.search.snippets", cardRow(snippetCards)),
-			field("launcher.search.focus-profiles", cardRow(focusProfileCards)),
+			field(focusProfilesPath, cardRow(focusProfileCards)),
 			field(config.LauncherHotkeysPath, launcherHotkeysRow, shownWhen(config.LauncherHotkeysPath, holdsItems)),
 			field("launcher.search.spelling-languages", spellDictionariesRow),
 			field("launcher.search.translate.url"),
 			field("launcher.search.translate.api-key"),
 		}},
 		{title: "settings-section-launcher-scripts", rows: []rowSpec{
-			field("launcher.scripts", scriptsRow),
+			field(launcherScriptsPath, scriptsRow),
 		}},
 	}, related: linksTo(pageLink{launcherSourcesPageID, "settings-launcher-link-sources"}, pageLink{launcherAIPageID, "settings-launcher-link-ai"})}
 }
@@ -253,7 +253,7 @@ func themePage(*config.Config) pageSpec {
 			field("styling.reduce-transparency"),
 			field("styling.icon-weight"),
 			field("styling.theme-provider", pictureChoice(themeProviderPictures)),
-			field("styling.theming-monitor", monitorChoiceRow(firstMonitor)),
+			field(themingMonitorPath, monitorChoiceRow(firstMonitor)),
 		}},
 		{title: "settings-section-palette", when: themeProviderIs(config.ThemeProviderLysShell), rows: []rowSpec{
 			themePreset(),
@@ -300,7 +300,7 @@ func themeProviderIs(provider config.ThemeProvider) func(store) bool {
 
 func wallpaperPage(*config.Config) pageSpec {
 	return pageSpec{id: "wallpaper", navKey: "settings-nav-wallpaper", icon: symbolic.Image, header: "settings-page-wallpaper", sections: []sectionSpec{
-		{title: "settings-section-general", rows: []rowSpec{field("wallpaper.wallpaper", wallpaperGridRow), field("wallpaper.fit-mode", pictureChoice(fitPictures)), field("wallpaper.picker-directories", folderList), field("wallpaper.oled-dim")}},
+		{title: "settings-section-general", rows: []rowSpec{field(wallpaperPath, wallpaperGridRow), field("wallpaper.fit-mode", pictureChoice(fitPictures)), field("wallpaper.picker-directories", folderList), field("wallpaper.oled-dim")}},
 		{title: "settings-section-cycling", rows: []rowSpec{
 			field("wallpaper.cycling-directory"),
 			cyclingReveal("wallpaper.cycling-directory",

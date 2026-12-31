@@ -268,11 +268,8 @@ func TestTheLoginScreenSaysWhetherItsSettingsWereApplied(t *testing.T) {
 	}
 	dir, daemon := serveFakeDaemon(t, dmsocket.Answer("/etc/lys-shell/runtime.yaml", nil))
 	k.greeter.runtimeDir = dir
-	if err := applyGreeter(k.host, k.store, k.greeter); err != nil {
-		t.Fatal(err)
-	}
+	greeterApplyButton(t, f.root.Box).ClickAt(widget.Point{})
 	daemon.Next(t)
-	p.refresh()
 	if got := f.status.Text(); got != tr.Get(greeterApplied) {
 		t.Fatalf("after applying, the footer says %q", got)
 	}

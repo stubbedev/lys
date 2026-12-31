@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 )
 
 // Change is a change of one runtime override.
@@ -23,6 +24,75 @@ type Change struct {
 func Set(path string, value any) Change {
 	return Change{Path: path, To: func(*Config) (any, bool) { return value, true }}
 }
+
+// Changes are the settings a publish changed: the dot path of each whose
+// value differs, or the layer its value comes from.
+type Changes struct{ paths []string }
+
+// ChangesOf is a change of the settings at paths; "" is all of them.
+func ChangesOf(paths ...string) Changes { return Changes{paths} }
+
+// Any reports whether anything changed.
+func (c Changes) Any() bool { return len(c.paths) > 0 }
+
+// Touch reports whether the setting at path changed, one under it, or one
+// it is under; "" is the whole config.
+func (c Changes) Touch(path string) bool {
+	return slices.ContainsFunc(c.paths, func(changed string) bool { return holdsPath(changed, path) || holdsPath(path, changed) })
+}
+
+// holdsPath reports whether path is at or under the setting at above.
+func holdsPath(above, path string) bool {
+	rest, ok := strings.CutPrefix(path, above)
+	return ok && (rest == "" || above == "" || rest[0] == '.')
+}
+
+// Journal is the changes published to a config, in order, for readers that
+// each follow them at their own pace. One goroutine at a time adds to it.
+type Journal struct{ last atomic.Pointer[journalEntry] }
+
+type journalEntry struct {
+	changes Changes
+	next    atomic.Pointer[journalEntry]
+}
+
+func (j *Journal) head() *journalEntry {
+	if j.last.Load() == nil {
+		j.last.CompareAndSwap(nil, &journalEntry{})
+	}
+	return j.last.Load()
+}
+
+// Add publishes c, none for one that changed nothing.
+func (j *Journal) Add(c Changes) {
+	if !c.Any() {
+		return
+	}
+	before, added := j.head(), &journalEntry{changes: c}
+	j.last.Store(added)
+	before.next.Store(added)
+}
+
+// Cursor is a reader's place after everything published so far.
+func (j *Journal) Cursor() Cursor { return Cursor{j.head()} }
+
+// Cursor is how far a reader has followed a Journal.
+type Cursor struct{ at *journalEntry }
+
+// Next is what was published since the cursor was taken, or Next last
+// called.
+func (c *Cursor) Next() Changes {
+	var since Changes
+	for next := c.at.next.Load(); next != nil; next = c.at.next.Load() {
+		c.at = next
+		since.paths = append(since.paths, next.changes.paths...)
+	}
+	return since
+}
+
+// Changes is a reader's place after what is published so far. A change its
+// Next names is in effect by then: Config has it.
+func (s *Service) Changes() Cursor { return s.journal.Cursor() }
 
 // change has work make changes to the config, and what it reports and
 // publishes told once work holds no lock any more: a sink or a subscriber
@@ -69,7 +139,12 @@ func (s *Service) adopt(report DiagnosticSink, to revision) {
 	old := *s.cur.Load()
 	to.cfg.Animations.session = s.session
 	s.cur.Store(&to.layers)
-	if old.cfg.Animations.session != to.cfg.Animations.session || leavesDiffer(old.cfg, to.cfg, to.touched) {
+	values, sources := changedLeaves(old, to)
+	if old.cfg.Animations.session != to.cfg.Animations.session {
+		values = append(values, reducedMotionKey)
+	}
+	s.journal.Add(ChangesOf(slices.Concat(values, sources)...))
+	if len(values) > 0 {
 		for _, sub := range s.subs {
 			s.undelivered = append(s.undelivered, delivery{to.cfg, sub})
 		}

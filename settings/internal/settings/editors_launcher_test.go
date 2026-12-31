@@ -10,9 +10,8 @@ import (
 )
 
 const (
-	quicklinksPath    = "launcher.search.quicklinks"
-	snippetsPath      = "launcher.search.snippets"
-	focusProfilesPath = "launcher.search.focus-profiles"
+	quicklinksPath = "launcher.search.quicklinks"
+	snippetsPath   = "launcher.search.snippets"
 )
 
 func cardsAt(t *testing.T, k *kit, page, path string) *cardList {

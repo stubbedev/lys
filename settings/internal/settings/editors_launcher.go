@@ -118,7 +118,7 @@ type focusProfileChoice struct {
 func (c *focusProfileChoice) refresh() { c.setOptions(focusProfileChoices(c.k)) }
 
 func focusProfileChoices(k *kit) []choice {
-	profiles := k.store.svc.Config().Launcher.Search.FocusProfiles
+	profiles := k.store.config(focusProfilesPath).Launcher.Search.FocusProfiles
 	out := make([]choice, len(profiles))
 	for i, p := range profiles {
 		out[i] = choice{value: p.Name, label: p.Name}

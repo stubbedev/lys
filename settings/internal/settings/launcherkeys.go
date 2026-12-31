@@ -112,13 +112,18 @@ func (b *launcherBindings) row(d config.LauncherBinding) widget.Widget {
 	row := b.k.row(launcherActionLabel(d.Action), "").withActions(reset.button).withControl(editor)
 	also := gapBox(widget.Row)
 	row.AddDetail(also)
+	shown := ""
+	also.SetVisible(false)
 	refresh := func() {
 		stored, overridden := b.keys(d)
 		first, rest, more := strings.Cut(stored, launcherKeySeparator)
-		also.Clear()
-		also.SetVisible(more)
-		if more {
-			b.showAlso(also, strings.Split(rest, launcherKeySeparator))
+		if rest != shown {
+			shown = rest
+			also.Clear()
+			also.SetVisible(more)
+			if more {
+				b.showAlso(also, strings.Split(rest, launcherKeySeparator))
+			}
 		}
 		reset.show(overridden)
 		sync(strings.TrimSpace(first))

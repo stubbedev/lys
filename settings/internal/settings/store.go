@@ -11,20 +11,148 @@ import (
 	"fmt"
 	"log"
 	"reflect"
+	"slices"
+	"sync"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/settings/internal/locale"
+)
+
+const (
+	stylingScalePath    = "styling.scale"
+	themingMonitorPath  = "styling.theming-monitor"
+	wallpaperPath       = "wallpaper.wallpaper"
+	nightlightPath      = "modules.nightlight"
+	idleEnablePath      = "idle.enable"
+	launcherScriptsPath = "launcher.scripts"
+	focusProfilesPath   = "launcher.search.focus-profiles"
 )
 
 // store is the config the window edits. Every write is a runtime
 // override in effect at once and saved off the UI loop. A path inside a
 // value struct (animations.osd.enter) edits that field of its leaf.
 type store struct {
-	svc    *config.Service
+	svc    notedConfig
 	writer *config.Writer
+	log    *readLog
 }
 
-func newStore(svc *config.Service) store { return store{svc: svc, writer: config.NewWriter(svc)} }
+func newStore(svc *config.Service) store {
+	log := &readLog{}
+	return store{svc: notedConfig{svc, log}, writer: config.NewWriter(svc), log: log}
+}
+
+// configFile is which of the two configs a setting is in.
+type configFile uint8
+
+const (
+	shellConfig configFile = iota
+	wmConfig
+	configFiles
+)
+
+// changes are what changed in each config.
+type changes [configFiles]config.Changes
+
+type configKey struct {
+	file configFile
+	path string
+}
+
+// reads is what a part of a page read of the configs: a change that touches
+// none of it leaves the part as it is.
+type reads map[configKey]struct{}
+
+func (r reads) touchedBy(c changes) bool {
+	for key := range r {
+		if c[key.file].Touch(key.path) {
+			return true
+		}
+	}
+	return false
+}
+
+// readLog notes what is read of the configs for the parts being built or
+// refreshed. A read for no part is not noted.
+type readLog struct {
+	mu   sync.Mutex
+	open []reads
+}
+
+func (l *readLog) note(file configFile, paths ...string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, r := range l.open {
+		for _, path := range paths {
+			r[configKey{file, path}] = struct{}{}
+		}
+	}
+}
+
+// during runs fn, noting what it reads in r too.
+func (l *readLog) during(r reads, fn func()) { l.within(append(l.held(), r), fn) }
+
+// held is what the parts being built or refreshed now read, for what they
+// leave to run later to run within.
+func (l *readLog) held() []reads {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.open)
+}
+
+// within runs fn, noting what it reads in held alone.
+func (l *readLog) within(held []reads, fn func()) {
+	defer l.enter(held)()
+	fn()
+}
+
+// enter has what is read noted in held alone until the returned restore.
+func (l *readLog) enter(held []reads) (restore func()) {
+	before := l.swap(held)
+	return func() { l.swap(before) }
+}
+
+func (l *readLog) swap(open []reads) (before []reads) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	before, l.open = l.open, open
+	return before
+}
+
+// notedConfig is lys-shell's config with every read of it noted.
+type notedConfig struct {
+	*config.Service
+	log *readLog
+}
+
+// Config is the whole config, noted as read whole: store.config names what is
+// read of it.
+func (c notedConfig) Config() *config.Config {
+	c.log.note(shellConfig, "")
+	return c.Service.Config()
+}
+
+func (c notedConfig) GetByPath(path string) (any, error) {
+	c.log.note(shellConfig, path)
+	return c.Service.GetByPath(path)
+}
+
+func (c notedConfig) Source(path string) config.ValueSource {
+	c.log.note(shellConfig, path)
+	return c.Service.Source(path)
+}
+
+func (c notedConfig) ConfigValue(path string) (any, bool) {
+	c.log.note(shellConfig, path)
+	return c.Service.ConfigValue(path)
+}
+
+// config is the config for a reader of the settings at paths, and of nothing
+// else in it.
+func (s store) config(paths ...string) *config.Config {
+	s.log.note(shellConfig, paths...)
+	return s.svc.Service.Config()
+}
 
 // read is the effective value at path, plain; nil for an unset
 // optional.
@@ -228,6 +356,7 @@ func (s store) defaultOf(path string) (any, bool) {
 func (s store) field(path string) (config.FieldMeta, bool) { return config.Field(path) }
 
 func (s store) place(path string) valuePlace {
+	s.log.note(shellConfig, path)
 	return storePlace{store: s, path: path}
 }
 

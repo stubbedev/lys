@@ -63,8 +63,14 @@ func (p *webcamPlacer) refresh() {
 	if p.gesture != webcamIdle {
 		return
 	}
-	p.placed = webcamframe.Placement{X: slotPercent(p.x), Y: slotPercent(p.y), Size: slotPercent(p.size)}
-	p.Invalidate()
+	if stored := p.stored(); stored != p.placed {
+		p.placed = stored
+		p.Invalidate()
+	}
+}
+
+func (p *webcamPlacer) stored() webcamframe.Placement {
+	return webcamframe.Placement{X: slotPercent(p.x), Y: slotPercent(p.y), Size: slotPercent(p.size)}
 }
 
 func (p *webcamPlacer) screen() render.Rect {
@@ -103,7 +109,7 @@ func (p *webcamPlacer) placeAt(f render.Rect) {
 }
 
 func (p *webcamPlacer) commit() {
-	stored := webcamframe.Placement{X: slotPercent(p.x), Y: slotPercent(p.y), Size: slotPercent(p.size)}
+	stored := p.stored()
 	for _, w := range []struct {
 		s         slot[int64]
 		was, want uint32

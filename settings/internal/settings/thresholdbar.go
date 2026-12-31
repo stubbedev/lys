@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"reflect"
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -51,15 +52,39 @@ func newThresholdBar(k *kit, s slot[[]map[string]any], levels *levelBands) *thre
 }
 
 func (b *thresholdBar) refresh() {
-	b.items = b.slot.shown()
-	b.max = thresholdScaleMax
-	for _, m := range b.items {
+	items := b.slot.shown()
+	moved := !reflect.DeepEqual(items, b.items)
+	if moved {
+		b.items = items
+		b.placeStops()
+	}
+	scaled := b.scaleTo(items)
+	leveled := b.levels != nil && b.levels.refresh()
+	if !moved && !scaled && !leveled {
+		return
+	}
+	widget.SetParents(b, b.Children()...)
+	b.InvalidateLayout()
+	b.Invalidate()
+}
+
+// scaleTo has the bar end past items' values, and is whether that moved its
+// end.
+func (b *thresholdBar) scaleTo(items []map[string]any) bool {
+	end := thresholdScaleMax
+	for _, m := range items {
 		for _, key := range []string{"above", "below"} {
-			if v, ok := numeric(m[key]); ok && v > b.max {
-				b.max = math.Ceil(float64(v*1.2)/10) * 10
+			if v, ok := numeric(m[key]); ok && v > end {
+				end = math.Ceil(float64(v*1.2)/10) * 10
 			}
 		}
 	}
+	moved := end != b.max
+	b.max = end
+	return moved
+}
+
+func (b *thresholdBar) placeStops() {
 	b.stops = b.stops[:0]
 	t := locale.T()
 	for i, m := range b.items {
@@ -71,12 +96,6 @@ func (b *thresholdBar) refresh() {
 			}
 		}
 	}
-	if b.levels != nil {
-		b.levels.refresh()
-	}
-	widget.SetParents(b, b.Children()...)
-	b.InvalidateLayout()
-	b.Invalidate()
 }
 
 func (b *thresholdBar) track() render.Rect {
@@ -279,13 +298,12 @@ func (b *thresholdBar) move(s *thresholdStop, v float64) {
 	items := slices.Clone(b.items)
 	items[s.entry] = maps.Clone(items[s.entry])
 	items[s.entry][s.key] = v
-	was := s.value
-	s.value = v
+	was, held := s.value, b.items
+	s.value, b.items = v, items
 	if b.slot.set(items) != nil {
-		s.value = was
+		s.value, b.items = was, held
 		return
 	}
-	b.items = items
 	b.InvalidateLayout()
 	b.Invalidate()
 }

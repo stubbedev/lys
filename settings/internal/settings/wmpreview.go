@@ -3,6 +3,7 @@ package settings
 import (
 	"fmt"
 	"math"
+	"reflect"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/lib/render"
@@ -393,6 +394,7 @@ type windowPreview struct {
 	state *widget.Label
 	look  windowLook
 	bad   *unreadableValue
+	drawn bool
 }
 
 func newWindowPreview(k *kit) widget.Widget {
@@ -417,8 +419,11 @@ func newWindowPreview(k *kit) widget.Widget {
 }
 
 func (p *windowPreview) configChanged() {
-	w := p.k.wm
-	p.look, p.bad = readWindowLook(w.value, func(text string) (render.Color, bool) { return wmColorRGB(p.k, text) })
+	look, bad := readWindowLook(p.k.wm.value, func(text string) (render.Color, bool) { return wmColorRGB(p.k, text) })
+	if p.drawn && reflect.DeepEqual(look, p.look) && reflect.DeepEqual(bad, p.bad) {
+		return
+	}
+	p.look, p.bad, p.drawn = look, bad, true
 	if p.bad != nil {
 		t := locale.T()
 		p.state.SetText(t.Get("wm-preview-unreadable", i18n.Str("setting", t.Get(wmKey(p.bad.path))), i18n.Str("value", fmt.Sprint(p.bad.value))))

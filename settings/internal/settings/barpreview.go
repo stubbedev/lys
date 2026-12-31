@@ -2,6 +2,7 @@ package settings
 
 import (
 	"math"
+	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/shell/barview"
@@ -17,15 +18,23 @@ const (
 )
 
 // livePreview is a lys-shell surface drawn from the config the window
-// edits, redrawn whenever that config changes. It only reads the config.
+// edits, redrawn whenever one of the settings it draws changes. It only
+// reads the config.
 type livePreview struct {
 	onBox
-	k    *kit
-	draw func(k *kit, cfg *config.Config, font render.Font) widget.Widget
+	k *kit
+	// drawn are the paths of the settings draw reads, but for those every
+	// surface does.
+	drawn []string
+	draw  func(k *kit, cfg *config.Config, font render.Font) widget.Widget
 }
 
-func newLivePreview(k *kit, name string, draw func(k *kit, cfg *config.Config, font render.Font) widget.Widget) *livePreview {
-	p := &livePreview{k: k, draw: draw}
+// surfaceSettings are the settings every surface of lys-shell is drawn from:
+// its font's and its colors'.
+var surfaceSettings = []string{"general", "styling", "bar.scale", "bar.button-label-size"}
+
+func newLivePreview(k *kit, name string, drawn []string, draw func(k *kit, cfg *config.Config, font render.Font) widget.Widget) *livePreview {
+	p := &livePreview{k: k, drawn: append(slices.Clone(surfaceSettings), drawn...), draw: draw}
 	p.root = rootBox{widget.NewBox(widget.Column, 0, 0), owned{p}}
 	p.root.AddClass("settings-live-preview")
 	p.root.SetAccessibleName(locale.T().Get(name))
@@ -35,7 +44,7 @@ func newLivePreview(k *kit, name string, draw func(k *kit, cfg *config.Config, f
 
 func (p *livePreview) configChanged() {
 	p.root.Clear()
-	cfg := p.k.store.svc.Config()
+	cfg := p.k.store.config(p.drawn...)
 	font, err := p.k.barFont(cfg)
 	if err != nil {
 		p.root.Append(previewFailed(p.k, err).widget(), false)
@@ -212,10 +221,20 @@ func moduleSample(s barview.Sampler, module config.BarModule) widget.Widget {
 	return s.Bar(config.BarLayout{Monitor: barview.AllMonitors, Show: true, Center: []config.BarItem{{Module: module}}})
 }
 
+// moduleSettings are the settings module's button is drawn from.
+func moduleSettings(module config.BarModule) []string {
+	section := module.Path()
+	if _, custom := module.CustomID(); custom {
+		section = customModulesPath
+	}
+	return []string{"bar", "thresholds", section}
+}
+
 // barItemPreview is the button of the module that module names, on a
 // strip of the bar as the config sets it; empty while it names none.
 func barItemPreview(k *kit, module barModuleOf) *livePreview {
-	return newLivePreview(k, "settings-bar-item-preview", func(_ *kit, cfg *config.Config, font render.Font) widget.Widget {
+	named, _ := module()
+	return newLivePreview(k, "settings-bar-item-preview", moduleSettings(named), func(_ *kit, cfg *config.Config, font render.Font) widget.Widget {
 		m, ok := module()
 		if !ok {
 			return widget.NewBox(widget.Column, 0, 0)

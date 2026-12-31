@@ -145,6 +145,8 @@ type sizeEditor struct {
 	// hold gives the spin its width again once new digits refit it: the
 	// page's spins' width, or its own widest scale outside a page.
 	hold func()
+	// stepped is the mode the spin is set for, nil before the first.
+	stepped sizeMode
 	// described hears the mode the size is shown in, pixels or not, for
 	// a row whose description follows it; nil while nothing listens.
 	described func(sizeMode)
@@ -242,6 +244,10 @@ func (c *sizeEditor) configure(mode sizeMode, v float64) {
 // step sets the spin's step, digits and unit for a mode: whole pixels,
 // or a scale in hundredths, the spin keeping its width in either.
 func (c *sizeEditor) step(mode sizeMode) {
+	if mode == c.stepped {
+		return
+	}
+	c.stepped = mode
 	defer c.hold()
 	if c.described != nil {
 		defer c.described(mode)
@@ -281,8 +287,11 @@ func (c *sizeEditor) refresh() {
 	switch {
 	case !set:
 		c.mode.show(sizeScale)
-		c.configure(scaleSize{}, 1)
-		c.spin.Clear()
+		c.step(scaleSize{})
+		if !c.spin.Empty() {
+			c.spin.SetValue(1)
+			c.spin.Clear()
+		}
 	case size.Unit == config.SizePixels:
 		c.mode.show(sizePx)
 		c.configure(pixelSize{}, math.Round(float64(size.Value)))

@@ -90,7 +90,7 @@ func Run(page, setting string) error {
 		env:  env,
 		mime: db,
 		face: app.FontFallback(face), mono: app.FontFallback(mono), monoVariants: app.FontVariants(mono),
-		store: edited, invoke: application.Invoke, fileIcons: widgets.NewFileIcons(application.Invoke), parts: installed,
+		store: edited, wmChanges: &config.Journal{}, invoke: application.Invoke, fileIcons: widgets.NewFileIcons(application.Invoke), parts: installed,
 		background:        func(fn func()) { go fn() },
 		wmConfigured:      wmconfig.Over(lysWM),
 		lysWM:             lysWM,

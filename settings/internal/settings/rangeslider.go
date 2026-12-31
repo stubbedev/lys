@@ -115,6 +115,7 @@ type rangeSlider struct {
 	slots  [2]slot[float64]
 	spec   rangeSpec
 	thumbs [2]*rangeThumb
+	shown  [2]float64
 	drag   *rangeThumb
 	look   *widget.SliderLook
 }
@@ -137,7 +138,7 @@ func newRangeSlider(k *kit, slots [2]slot[float64], spec rangeSpec) *rangeSlider
 		s.thumbs[i] = &rangeThumb{Base: widget.NewBase(), slider: s, at: i, name: locale.T().Get(spec.names[i])}
 		widget.SetParents(s, s.thumbs[i])
 	}
-	s.refresh()
+	s.show()
 	return s
 }
 
@@ -148,6 +149,13 @@ func (s *rangeSlider) top() float64 { return max(s.spec.axis.hi, s.value(1)) }
 func (s *rangeSlider) widget() widget.Widget { return s }
 
 func (s *rangeSlider) refresh() {
+	if s.shown != [2]float64{s.value(0), s.value(1)} {
+		s.show()
+	}
+}
+
+func (s *rangeSlider) show() {
+	s.shown = [2]float64{s.value(0), s.value(1)}
 	for _, t := range s.thumbs {
 		t.SetAccessibleName(fmt.Sprintf("%s: %s", t.name, s.reading(s.value(t.at))))
 	}

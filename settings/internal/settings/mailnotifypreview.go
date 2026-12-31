@@ -21,7 +21,7 @@ const (
 // its popup on; with mail notifications off, that screen says so as an
 // off surface's does.
 func mailNotificationPreview(k *kit) widget.Widget {
-	return newLivePreview(k, "settings-mail-notification-preview", drawMailNotification).widget()
+	return newLivePreview(k, "settings-mail-notification-preview", []string{"modules.mail", "modules.notifications"}, drawMailNotification).widget()
 }
 
 func drawMailNotification(k *kit, cfg *config.Config, font render.Font) widget.Widget {

@@ -97,8 +97,8 @@ func TestSavesOfTwoServicesKeepEachOthersChanges(t *testing.T) {
 					t.Errorf("the %s service ends with\n%s, want\n%s", name, got, tc.want)
 				}
 			}
-			if leavesDiffer(one.Config(), other.Config(), []*table{one.cur.Load().staged, other.cur.Load().staged}) {
-				t.Error("the services end with different configs")
+			if differ, _ := changedLeaves(*one.cur.Load(), revision{layers: *other.cur.Load(), touched: []*table{one.cur.Load().staged, other.cur.Load().staged}}); len(differ) > 0 {
+				t.Errorf("the services end with different configs at %v", differ)
 			}
 		})
 	}

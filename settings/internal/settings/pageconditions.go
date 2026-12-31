@@ -17,8 +17,8 @@ type draftWatcher interface{ draftChanged() }
 func (p *settingsPage) edited() {
 	p.showSections()
 	for _, e := range p.extras {
-		if d, ok := e.(draftWatcher); ok {
-			d.draftChanged()
+		if d, ok := e.configWatcher.(draftWatcher); ok {
+			p.k.store.log.during(e.reads, d.draftChanged)
 		}
 	}
 }
@@ -89,9 +89,12 @@ func (p *settingsPage) showSections() {
 	}
 }
 
+// inEffect is whether row shows: what it follows holds, and the row editing
+// that shows too. A row can follow its own field, a list shown while it holds
+// something.
 func (p *settingsPage) inEffect(row *fieldRow) bool {
 	for _, d := range p.dependent {
-		if d.row == row && d.hides() && (!d.holds() || !p.inEffect(d.governing)) {
+		if d.row == row && d.hides() && (!d.holds() || d.governing != row && !p.inEffect(d.governing)) {
 			return false
 		}
 	}
