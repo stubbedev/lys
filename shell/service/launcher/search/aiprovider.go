@@ -43,7 +43,7 @@ type aiProvider interface {
 type modelProvider struct{ client model.Client }
 
 func newModelProvider(cfg config.LauncherAIProvider, silence time.Duration, key func(context.Context) (string, error)) (modelProvider, error) {
-	client, err := model.New(cfg, cfg.Model, model.Options{Key: key, Silence: silence})
+	client, err := model.New(cfg, cfg.DefaultModel, model.Options{Key: key, Silence: silence})
 	return modelProvider{client: client}, err
 }
 

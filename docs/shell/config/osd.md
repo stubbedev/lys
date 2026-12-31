@@ -16,7 +16,7 @@ On-screen display overlay for transient events like volume and brightness.
 | `enabled` | bool | `true` | Show the OSD for volume, brightness, keyboard layout and lock keys. Lock keys need read access to `/dev/input` (the `input` group), except on lys-wm. |
 | `position` | [`ScreenPosition`](/shell/config/types#screen-position) | `"bottom-center"` | Screen anchor position. |
 | `text-align` | [`OsdTextAlign`](/shell/config/types#osd-text-align) | `"center"` | Horizontal alignment of toast and toggle overlay content. Sliders (volume/brightness) keep their own label+value layout. |
-| `duration` | u32 | `2500` | Auto-dismiss delay in milliseconds. |
+| `duration-ms` | u32 | `2500` | Auto-dismiss delay in milliseconds. |
 | `monitor` | [`OsdMonitor`](/shell/config/types#osd-monitor) | `"primary"` | Target monitor: "primary" (lys-wm's primary_output, else the first output) or a connector name like "DP-1". |
 | `margin` | [`Size`](/shell/config/types#size) | `1` | Margin from screen edges: a multiplier of the default 150px (`1.0` = default) or absolute pixels (e.g. `"150px"`). |
 | `border` | bool | `true` | Show a border around the OSD. |
@@ -38,7 +38,7 @@ osd:
   enabled: true
   position: bottom-center
   text-align: center
-  duration: 2500
+  duration-ms: 2500
   monitor: primary
   margin: 1.0
   border: true

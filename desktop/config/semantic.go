@@ -32,7 +32,7 @@ var semanticStrings = lazy.Value[map[string]semanticString]{Make: func() map[str
 		"TempSensor":   {doc: "A temperature sensor label as `sensors` prints it.", variants: []string{Automatic}},
 		"AudioSource":  {doc: "An audio source name.", variants: []string{Automatic}},
 		"PamService":   {doc: "A PAM service name, a file under `/etc/pam.d`."},
-		"Secret":       {doc: "A secret, or `$NAME` to read it from the environment.", secret: true},
+		"Secret":       {doc: "A secret, or `${NAME}` to read it from the environment.", secret: true},
 	}
 }}
 

@@ -46,7 +46,7 @@ settings-modules-notifications-popup-monitor = Monitor de las ventanas emergente
 settings-modules-notifications-popup-layer = Capa de las ventanas emergentes
     .description = Capa de layer-shell en la que se colocan las notificaciones emergentes. El modo de tearing rebaja overlay a top.
 
-settings-modules-notifications-popup-duration = Cierre automático
+settings-modules-notifications-popup-duration-ms = Cierre automático
     .description = Cuánto tiempo permanecen visibles las ventanas emergentes antes de cerrarse
 
 settings-modules-notifications-popup-hover-pause = Pausar al pasar el puntero

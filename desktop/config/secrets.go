@@ -8,12 +8,13 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/stubbedev/lys/lib/envref"
 	"github.com/stubbedev/lys/lib/lazy"
 )
 
 // Secrets from .env files: `.env` and `.*.env` in the config directory
 // load into the environment at startup and on change, and a config
-// value of "$NAME" resolves to that variable. A variable already set in
+// value reads "${NAME}" as that variable. A variable already set in
 // the environment is never overridden.
 
 // isEnvFile reports whether path names a secrets file (".env",
@@ -23,7 +24,8 @@ func isEnvFile(path string) bool {
 	return strings.HasPrefix(name, ".") && strings.HasSuffix(name, ".env")
 }
 
-func envFiles(dir string) []string {
+// EnvFiles are the secrets files of the config directory.
+func EnvFiles(dir string) []string {
 	var files []string
 	if st, err := os.Stat(filepath.Join(dir, ".env")); err == nil && st.Mode().IsRegular() {
 		files = append(files, filepath.Join(dir, ".env"))
@@ -37,7 +39,7 @@ func envFiles(dir string) []string {
 // LoadEnvFiles loads the config directory's .env files, and is how many
 // there were.
 func LoadEnvFiles(dir string) int {
-	files := envFiles(dir)
+	files := EnvFiles(dir)
 	for _, path := range files {
 		if err := loadEnvFile(path); err != nil {
 			log.Printf("config: cannot load env file %s: %v", path, err)
@@ -102,34 +104,25 @@ func parseEnvLine(line string) (key, value string, ok bool) {
 	return key, value, key != ""
 }
 
-var variableReference = lazy.Regexp{Pattern: `^\$[A-Za-z_][A-Za-z0-9_]*$`}
+// formerReference is a variable as a secret named it before "${NAME}".
+var formerReference = lazy.Regexp{Pattern: `^\$([A-Za-z_][A-Za-z0-9_]*)$`}
 
 // UnsetVariable is the name of an environment variable that a secret refers
 // to and that is not set, "" for a secret that resolved.
 type UnsetVariable string
 
-// referredVariable is the environment variable that a secret names, when it is
-// that name as "$NAME" and nothing else.
-func referredVariable(value string) (name string, ok bool) {
-	if !variableReference.Get().MatchString(value) {
-		return "", false
-	}
-	return value[1:], true
-}
-
-// ResolveSecret resolves a "$NAME" config value from the environment;
-// any other value is literal. An unset variable resolves to nothing, and
-// logs a warning without the name, which is a literal secret that happens
-// to start with "$" as often as it is a reference.
+// ResolveSecret is a config value with each "${NAME}" in it read from the
+// environment, and nothing when one is not set. The warnings of the log leave
+// the name out, as a literal secret may look like one.
 func ResolveSecret(value string) (resolved string, unset UnsetVariable) {
-	name, ref := referredVariable(value)
-	if !ref {
-		return value, ""
+	if former := formerReference.Get().FindStringSubmatch(value); former != nil {
+		log.Print("config: deprecated \"$NAME\" in a secret; write \"${NAME}\"")
+		value = "${" + former[1] + "}"
 	}
-	resolved, ok := os.LookupEnv(name)
-	if !ok {
-		log.Print("config: a secret's \"$NAME\" environment variable is not set")
-		return "", UnsetVariable(name)
+	resolved, missing := envref.Expand(value, os.Getenv)
+	if len(missing) > 0 {
+		log.Print("config: a secret's \"${NAME}\" environment variable is not set")
+		return "", UnsetVariable(missing[0])
 	}
 	return resolved, ""
 }

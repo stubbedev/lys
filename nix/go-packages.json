@@ -1690,6 +1690,7 @@
       "desktop/config",
       "desktop/i18n",
       "lib/authchallenge",
+      "lib/envref",
       "lib/jsonrpc",
       "lib/jsontype",
       "lib/mediatype",
@@ -5810,6 +5811,7 @@
       "desktop/tokens",
       "lib/atomicfile",
       "lib/compositor",
+      "lib/envref",
       "lib/hexcolor",
       "lib/intconv",
       "lib/jsontype",
@@ -9384,12 +9386,14 @@
       "lib/dbusx",
       "lib/intconv",
       "lib/isolation",
+      "lib/lazy",
       "lib/systemd1",
       "lib/third_party/godbus"
     ],
     "external": [
       "bytes",
       "context",
+      "encoding/hex",
       "errors",
       "fmt",
       "log",
@@ -11224,6 +11228,18 @@
       "lib/urischeme"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "lib/envref": {
+    "imports": [
+      "lib/lazy"
+    ],
+    "external": [
+      "cmp"
+    ],
+    "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -20355,6 +20371,7 @@
   },
   "polkit/internal/proc": {
     "imports": [
+      "desktop/spawn",
       "lib/kernfs",
       "polkit/internal/polkit"
     ],

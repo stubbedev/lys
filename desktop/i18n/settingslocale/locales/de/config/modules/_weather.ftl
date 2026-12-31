@@ -18,10 +18,10 @@ settings-modules-weather-refresh-interval = Aktualisierungsintervall
     .description = Abfrageintervall in Sekunden
 
 settings-modules-weather-visual-crossing-key = Visual-Crossing-Schlüssel
-    .description = API-Schlüssel für Visual Crossing. Mit $VAR_NAME auf .env-Variablen verweisen
+    .description = API-Schlüssel für Visual Crossing. Mit ${"{"}NAME{"}"} auf .env-Variablen verweisen
 
 settings-modules-weather-weatherapi-key = WeatherAPI-Schlüssel
-    .description = API-Schlüssel für WeatherAPI.com. Mit $VAR_NAME auf .env-Variablen verweisen
+    .description = API-Schlüssel für WeatherAPI.com. Mit ${"{"}NAME{"}"} auf .env-Variablen verweisen
 
 settings-modules-weather-icon-name = Ersatzsymbol
     .description = Symbol, wenn keine Wetterdaten verfügbar sind

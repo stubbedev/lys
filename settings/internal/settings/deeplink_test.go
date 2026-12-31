@@ -253,7 +253,7 @@ func TestASettingOnAnotherPageBelowTheFoldIsScrolledIntoView(t *testing.T) {
 }
 
 func TestANestedSettingIsListedAndOpensItsPage(t *testing.T) {
-	for _, path := range []string{"wallpaper.cycling-mode", "wallpaper.cycling-interval-mins", "wallpaper.cycling-same-image"} {
+	for _, path := range []string{"wallpaper.cycling-mode", "wallpaper.cycling-interval-minutes", "wallpaper.cycling-same-image"} {
 		if err := checkSetting(bothParts, "wallpaper", path); err != nil {
 			t.Errorf("%s: %v", path, err)
 		}

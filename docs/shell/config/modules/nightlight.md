@@ -28,7 +28,7 @@ bar:
 | `auto-schedule` | bool | `false` | Automatically ease the filter on and off on `schedule`: at dusk and dawn, following the sun at the machine's location, or at the custom hours. |
 | `schedule` | [`NightlightSchedule`](/shell/config/types#nightlight-schedule) | `"sunset-to-sunrise"` | What the schedule follows: the sun, from sunset to sunrise, or the custom hours. Only used when `auto-schedule` is on. |
 | `custom-hours` | [`NightlightHours`](/shell/config/types#nightlight-hours) | `{...}` | When the custom schedule turns the filter on (`from`) and off (`to`), as HH:MM: the next day when `to` is not after `from`. Only used when `schedule` is `custom`. |
-| `transition-duration` | [`NightlightTransition`](/shell/config/types#nightlight-transition) | `15` | Length of the transition between day and night, in whole minutes, centered on civil dawn or dusk, or on the custom hours. 0 switches at once. Range: 0-120. |
+| `transition-minutes` | [`NightlightTransition`](/shell/config/types#nightlight-transition) | `15` | Length of the transition between day and night, in whole minutes, centered on civil dawn or dusk, or on the custom hours. 0 switches at once. Range: 0-120. |
 | `location` | [`AutoPlace`](/shell/config/types#auto-place) | `"auto"` | Where the schedule follows the sun: `"auto"` follows the system time zone's place, a place (`name`, `latitude`, `longitude`) pins it. Only used when `auto-schedule` is on and `schedule` is `sunset-to-sunrise`. |
 | `icon-off` | string | `"ld-sun-symbolic"` | Icon when filter is disabled (showing normal daylight colors). |
 | `icon-on` | string | `"ld-moon-symbolic"` | Icon when filter is enabled (showing warm night colors). |
@@ -123,7 +123,7 @@ modules:
     custom-hours:
       from: 21:00
       to: 07:00
-    transition-duration: 15
+    transition-minutes: 15
     location: auto
     icon-off: ld-sun-symbolic
     icon-on: ld-moon-symbolic

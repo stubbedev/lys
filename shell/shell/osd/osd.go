@@ -2,7 +2,7 @@
 // surface on the configured monitor flashing volume, microphone,
 // brightness, and lock-key events and toasts,
 // styled by the stylesheet's .osd rules and dismissed after
-// osd.duration.
+// osd.duration-ms.
 package osd
 
 import (

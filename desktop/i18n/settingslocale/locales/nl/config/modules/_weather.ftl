@@ -14,10 +14,10 @@ settings-modules-weather-refresh-interval = Vernieuwingsinterval
     .description = Pollinginterval in seconden
 
 settings-modules-weather-visual-crossing-key = Visual Crossing-sleutel
-    .description = API-sleutel voor Visual Crossing. Gebruik $VAR_NAME om naar .env-variabelen te verwijzen
+    .description = API-sleutel voor Visual Crossing. Gebruik ${"{"}NAME{"}"} om naar .env-variabelen te verwijzen
 
 settings-modules-weather-weatherapi-key = WeatherAPI-sleutel
-    .description = API-sleutel voor WeatherAPI.com. Gebruik $VAR_NAME om naar .env-variabelen te verwijzen
+    .description = API-sleutel voor WeatherAPI.com. Gebruik ${"{"}NAME{"}"} om naar .env-variabelen te verwijzen
 
 settings-modules-weather-icon-name = Terugvalpictogram
     .description = Pictogram als er geen weergegevens beschikbaar zijn

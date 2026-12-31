@@ -349,7 +349,7 @@ type LauncherTranslateConfig struct {
 	// machine. Empty leaves translation off.
 	URL string `cfg:"url"`
 	// The server's API key, empty for a server that asks for none.
-	// Supports `$VAR_NAME` syntax to reference environment variables from
+	// Supports `${NAME}` syntax to reference environment variables from
 	// `.*.env` files in the config directory.
 	APIKey string `cfg:"api-key,type=Secret"`
 }

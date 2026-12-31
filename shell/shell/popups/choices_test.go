@@ -65,7 +65,7 @@ func TestAPopupStaysWhileOneOfItsChoicesIsMade(t *testing.T) {
 	for name, pause := range map[string]bool{"paused by the hover": true, "counting on": false} {
 		t.Run(name, func(t *testing.T) {
 			cfg := config.DefaultsNotification()
-			cfg.PopupDuration, cfg.PopupHoverPause = 40, pause
+			cfg.PopupDurationMS, cfg.PopupHoverPause = 40, pause
 			s := newSurface(t, cfg)
 			host := &menus{}
 			widget.SetSurfaceHost(s.host, host)
@@ -95,7 +95,7 @@ func TestAPopupStaysWhileOneOfItsChoicesIsMade(t *testing.T) {
 
 func TestAReloadEndsAChoice(t *testing.T) {
 	cfg := config.DefaultsNotification()
-	cfg.PopupDuration = 40
+	cfg.PopupDurationMS = 40
 	s := newSurface(t, cfg)
 	host := &menus{}
 	widget.SetSurfaceHost(s.host, host)

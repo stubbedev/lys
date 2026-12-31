@@ -25,7 +25,7 @@ func TestTheMotionPageAnimatesEverySurfaceInOneTable(t *testing.T) {
 		t.Error("the default enter transition is taken for a surface")
 	}
 	for _, s := range surfaces {
-		for _, leaf := range []string{".enter", ".exit", ".enter-duration", ".exit-duration"} {
+		for _, leaf := range []string{".enter", ".exit", ".enter-duration-ms", ".exit-duration-ms"} {
 			if !slices.Contains(edited, s+leaf) {
 				t.Errorf("the table does not edit %s%s", s, leaf)
 			}
@@ -43,7 +43,7 @@ func TestTheMotionPageAnimatesEverySurfaceInOneTable(t *testing.T) {
 	}
 	tr := locale.T()
 	labels := treetest.Labels(g)
-	for _, key := range []string{"settings-animations-lock", "settings-animations-launcher", "settings-animations-enter-duration"} {
+	for _, key := range []string{"settings-animations-lock", "settings-animations-launcher", "settings-animations-enter-duration-ms"} {
 		if !slices.Contains(labels, tr.Get(key)) {
 			t.Errorf("the table lacks %q: %q", tr.Get(key), labels)
 		}
@@ -88,7 +88,7 @@ func TestEachSurfaceShowsEveryCellsValueWhole(t *testing.T) {
 			layOut(win, windowWidth)
 			var grid *cellGrid
 			for _, g := range treetest.All[*cellGrid](win.page) {
-				if slices.Contains(treetest.Labels(g), locale.T().Get("settings-animations-enter-duration")) {
+				if slices.Contains(treetest.Labels(g), locale.T().Get("settings-animations-enter-duration-ms")) {
 					grid = g
 				}
 			}

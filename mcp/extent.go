@@ -10,13 +10,14 @@ import (
 )
 
 // ownFiles is what a client changes the policy by, or what lys runs, and what
-// the secrets in the settings are in: the files the settings are read from.
+// the secrets in the settings are in: the files the settings are read from, and
+// those of the variables they name.
 func ownFiles(getenv func(string) string) []string {
 	dir, err := config.Dir(getenv)
 	if err != nil {
 		return nil
 	}
-	return config.Files(dir)
+	return append(config.Files(dir), config.EnvFiles(dir)...)
 }
 
 // placesOf is where the file at path is, and where the link leads that it may

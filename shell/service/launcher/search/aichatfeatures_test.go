@@ -433,7 +433,7 @@ func TestAIContextExhaustionIsReportedAndSendsNothing(t *testing.T) {
 	cfg := config.LauncherAIConfig{
 		Provider: "fake",
 		Providers: config.AIProviderList{{
-			Name: "fake", Kind: config.ProviderOllama, Model: "model-1",
+			Name: "fake", Type: config.ProviderOllama, DefaultModel: "model-1",
 			Models: []config.LauncherAIModel{{ID: "model-1", ContextLimit: 200}},
 		}},
 	}
@@ -481,7 +481,7 @@ func TestAIChatTrimsOlderTurnsForTheProviderAndShowsTheBudget(t *testing.T) {
 	cfg := config.LauncherAIConfig{
 		Provider: "fake",
 		Providers: config.AIProviderList{{
-			Name: "fake", Kind: config.ProviderOllama, Model: "model-1",
+			Name: "fake", Type: config.ProviderOllama, DefaultModel: "model-1",
 			Models: []config.LauncherAIModel{{ID: "model-1", ContextLimit: 400}},
 		}},
 	}
@@ -634,7 +634,7 @@ func fakeProviders(t *testing.T, store AIChatStore, tools AITools, names []strin
 	t.Helper()
 	var cfg config.LauncherAIConfig
 	for _, name := range names {
-		cfg.Providers = append(cfg.Providers, config.LauncherAIProvider{Name: name, Kind: config.ProviderOllama, Model: "m"})
+		cfg.Providers = append(cfg.Providers, config.LauncherAIProvider{Name: name, Type: config.ProviderOllama, DefaultModel: "m"})
 	}
 	return testAI(t, cfg, nil, AIDeps{Chats: store, Tools: tools, providerFactory: func(c config.LauncherAIProvider, _ func(context.Context) (string, error), _ time.Duration) (aiProvider, error) {
 		return providers[c.Name], nil

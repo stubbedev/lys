@@ -2,7 +2,7 @@
 
 ## Configuration du module Inhibiteur de veille
 
-settings-modules-idle-inhibit-startup-duration = Durée par défaut
+settings-modules-idle-inhibit-startup-minutes = Durée par défaut
     .description = Combien de temps dure le maintien en éveil une fois activé
 
 settings-modules-idle-inhibit-icon-inactive = Icône inactive

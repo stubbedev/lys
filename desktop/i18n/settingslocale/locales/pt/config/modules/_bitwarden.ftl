@@ -10,7 +10,7 @@ settings-modules-bitwarden-lock-with-session = Bloquear com a sessão
 settings-modules-bitwarden-unlock-with-session = Desbloquear com a sessão
     .description = Desbloquear um cofre bloqueado com a palavra-passe do ecrã de bloqueio, quando esta for a palavra-passe mestra
 
-settings-modules-bitwarden-clipboard-clear = Limpar a área de transferência após
+settings-modules-bitwarden-clipboard-clear-seconds = Limpar a área de transferência após
     .description = Durante quanto tempo um segredo copiado fica na área de transferência, a menos que entretanto tenha sido copiada outra coisa
 
 settings-modules-bitwarden-network-folder = Pasta de redes

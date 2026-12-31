@@ -105,7 +105,7 @@ type NotificationConfig struct {
 	// Maximum popup display duration in milliseconds.
 	//
 	// Applications may request a shorter timeout, which takes precedence.
-	PopupDuration uint32 `cfg:"popup-duration"`
+	PopupDurationMS uint32 `cfg:"popup-duration-ms,deprecated=popup-duration"`
 	// Pause popup auto-dismiss timer on hover.
 	PopupHoverPause bool `cfg:"popup-hover-pause"`
 	// Horizontal margin from screen edges. Accepts a scale multiplier or
@@ -192,7 +192,7 @@ func DefaultsNotification() NotificationConfig {
 		PopupMaxVisible:    5,
 		PopupStackingOrder: StackingOrderNewestFirst,
 		PopupStack:         PopupStackPerApp,
-		PopupDuration:      5000,
+		PopupDurationMS:    5000,
 		PopupHoverPause:    true,
 		PopupMarginX:       Size{Value: 0, Unit: SizeMultiplier},
 		PopupMarginY:       Size{Value: 0, Unit: SizeMultiplier},

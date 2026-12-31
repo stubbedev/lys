@@ -31,7 +31,7 @@ func chatAnswering(t *testing.T, kind config.LauncherProviderType, status int, b
 		_, _ = io.WriteString(w, body)
 	}))
 	defer srv.Close()
-	ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "it", Kind: kind, URL: srv.URL, Model: "m"}}}, AIDeps{
+	ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "it", Type: kind, BaseURL: srv.URL, DefaultModel: "m"}}}, AIDeps{
 		Secrets: &fakeAIKeyring{keys: map[string][]byte{"it": []byte("k")}}, Now: aiNow,
 	})
 	chat := chatOf(ai.Ask("hello").(Push).Level)
@@ -161,7 +161,7 @@ func TestOnlyTheOpenChatRepeatsWhatAnErrorQuotes(t *testing.T) {
 			_, _ = io.WriteString(w, `{"error":{"type":"invalid_request_error","message":"cannot read: `+private+`"}}`)
 		}))
 		defer srv.Close()
-		client, err := newModelProvider(config.LauncherAIProvider{Name: "it", Kind: config.ProviderAnthropic, URL: srv.URL, Model: "m"}, 0, func(context.Context) (string, error) { return "k", nil })
+		client, err := newModelProvider(config.LauncherAIProvider{Name: "it", Type: config.ProviderAnthropic, BaseURL: srv.URL, DefaultModel: "m"}, 0, func(context.Context) (string, error) { return "k", nil })
 		if err != nil {
 			t.Fatal(err)
 		}

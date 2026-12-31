@@ -28,7 +28,7 @@ func reminderRow() rowSpec {
 }
 
 func cyclingRow() rowSpec {
-	return field("wallpaper.cycling-interval-mins", durationChips(inMinutes, after(5*time.Minute), after(15*time.Minute), after(time.Hour)))
+	return field("wallpaper.cycling-interval-minutes", durationChips(inMinutes, after(5*time.Minute), after(15*time.Minute), after(time.Hour)))
 }
 
 func chipLabels[T presetValue](p *presetPicker[T]) []string {
@@ -142,21 +142,21 @@ func TestADayCountOffTheChipsShowsAsCustomDays(t *testing.T) {
 }
 
 func TestMinuteChipsStoreMinutesAndCustomTakesAnyOther(t *testing.T) {
-	k := testKit(t, "wallpaper:\n  cycling-interval-mins: 15\n")
+	k := testKit(t, "wallpaper:\n  cycling-interval-minutes: 15\n")
 	p := pickerOf(t, k, cyclingRow())
 	if p.active() != 1 || p.typed.Visible() {
 		t.Fatalf("15 minutes shows chip %d, custom shown %v", p.active(), p.typed.Visible())
 	}
 	pressChip(p.root.ChoiceChips, 2)
-	if got := k.store.value("wallpaper.cycling-interval-mins"); got != int64(60) {
+	if got := k.store.value("wallpaper.cycling-interval-minutes"); got != int64(60) {
 		t.Errorf("choosing an hour stored %v", got)
 	}
 	pressChip(p.root.ChoiceChips, 3)
 	p.custom.root.OnValueChanged(42)
-	if got := k.store.value("wallpaper.cycling-interval-mins"); got != int64(42) {
+	if got := k.store.value("wallpaper.cycling-interval-minutes"); got != int64(42) {
 		t.Errorf("typing 42 stored %v", got)
 	}
-	k = testKit(t, "wallpaper:\n  cycling-interval-mins: 7\n")
+	k = testKit(t, "wallpaper:\n  cycling-interval-minutes: 7\n")
 	p = pickerOf(t, k, cyclingRow())
 	if p.active() != 3 || !p.typed.Visible() || p.custom.root.Value() != 7 {
 		t.Fatalf("7 minutes shows chip %d, number shown %v at %v", p.active(), p.typed.Visible(), p.custom.root.Value())
@@ -208,8 +208,8 @@ func TestTheTimesThatWereTypedArePickedFromChips(t *testing.T) {
 	for _, c := range []struct{ page, path string }{
 		{passwordsID, repromptPath},
 		{"privacy", "portal.screen-cast.reminder-days"},
-		{"notifications", "modules.notifications.popup-duration"},
-		{"osd", "osd.duration"},
+		{"notifications", "modules.notifications.popup-duration-ms"},
+		{"osd", "osd.duration-ms"},
 		{"lock", "login.lock.grace-period-ms"},
 		{"lock", "login.lock.blank-timeout-ms"},
 		{"cpu", "modules.cpu.poll-interval-ms"},
@@ -375,9 +375,9 @@ func TestModuleDurationsAreChipsInTheirFieldsUnit(t *testing.T) {
 		pick       int
 		stored     int64
 	}{
-		{"bitwarden", "modules.bitwarden.clipboard-clear", tr.Get("settings-duration-seconds", i18n.Int("n", 10)), 2, 60},
-		{"idle-inhibit", "modules.idle-inhibit.startup-duration", tr.Get("settings-duration-minutes", i18n.Int("n", 15)), 3, 120},
-		{displaysID, "modules.nightlight.transition-duration", tr.Get("settings-duration-instant"), 0, 0},
+		{"bitwarden", "modules.bitwarden.clipboard-clear-seconds", tr.Get("settings-duration-seconds", i18n.Int("n", 10)), 2, 60},
+		{"idle-inhibit", "modules.idle-inhibit.startup-minutes", tr.Get("settings-duration-minutes", i18n.Int("n", 15)), 3, 120},
+		{displaysID, "modules.nightlight.transition-minutes", tr.Get("settings-duration-instant"), 0, 0},
 		{"cpu", "modules.cpu.poll-interval-ms", tr.Get("settings-duration-seconds", i18n.Int("n", 1)), 0, 1000},
 		{"ram", "modules.ram.poll-interval-ms", tr.Get("settings-duration-seconds", i18n.Int("n", 1)), 3, 10000},
 	} {
@@ -396,7 +396,7 @@ func TestModuleDurationsAreChipsInTheirFieldsUnit(t *testing.T) {
 func TestZeroReadsAsWhatItMeansOrIsNoChoice(t *testing.T) {
 	tr := locale.T()
 	k := testKit(t, "")
-	labels := chipLabels(pickerOf(t, k, pageRow(t, "idle-inhibit", "modules.idle-inhibit.startup-duration")))
+	labels := chipLabels(pickerOf(t, k, pageRow(t, "idle-inhibit", "modules.idle-inhibit.startup-minutes")))
 	if got := labels[len(labels)-1]; got != tr.Get("settings-duration-until-off") {
 		t.Errorf("an indefinite keep-awake reads %q", got)
 	}

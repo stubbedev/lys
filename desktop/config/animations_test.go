@@ -58,7 +58,7 @@ func TestTheOwningCompositorDecidesAndTheKeySaysItHasNoEffect(t *testing.T) {
 	if len(warnings) != 0 {
 		t.Fatalf("warned with the key unset: %v", warnings)
 	}
-	if err := s.SetByPath("animations.duration", ParseCLIValue("99")); err != nil {
+	if err := s.SetByPath("animations.duration-ms", ParseCLIValue("99")); err != nil {
 		t.Fatal(err)
 	}
 	if !s.Config().Animations.Reduced() {
@@ -75,7 +75,7 @@ func TestTheOwningCompositorDecidesAndTheKeySaysItHasNoEffect(t *testing.T) {
 	if len(warnings) != 1 || warnings[0].Kind != DiagnosticWarning || warnings[0].Field("key") != reducedMotionKey || !strings.Contains(warnings[0].Hint, "animations.reduced_motion") {
 		t.Fatalf("warnings %+v", warnings)
 	}
-	if err := s.SetByPath("animations.duration", ParseCLIValue("98")); err != nil {
+	if err := s.SetByPath("animations.duration-ms", ParseCLIValue("98")); err != nil {
 		t.Fatal(err)
 	}
 	if len(warnings) != 1 {
@@ -112,9 +112,9 @@ func TestMenusAndDropdownsAreInstantUnlessTheirOwnKeysSayOtherwise(t *testing.T)
 	for yaml, transition := range map[string]AnimationType{
 		"{}":                 AnimationFade,
 		"{transition: fade}": AnimationFade,
-		"{transition: zoom, enter: zoom, exit: zoom}":                                                                  AnimationZoom,
-		"{duration: 900, enter-duration: 700, exit-duration: 800}":                                                     AnimationFade,
-		"{enabled: true, reduced-motion: true, duration: 900, transition: slide-down, exit: slide-up, ui-duration: 9}": AnimationFade,
+		"{transition: zoom, enter: zoom, exit: zoom}":                                                                        AnimationZoom,
+		"{duration-ms: 900, enter-duration-ms: 700, exit-duration-ms: 800}":                                                  AnimationFade,
+		"{enabled: true, reduced-motion: true, duration-ms: 900, transition: slide-down, exit: slide-up, ui-duration-ms: 9}": AnimationFade,
 	} {
 		cfg, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", "animations: "+yaml+"\n"))
 		if err != nil {
@@ -139,8 +139,8 @@ func TestMenusAndDropdownsAreInstantUnlessTheirOwnKeysSayOtherwise(t *testing.T)
 	}
 
 	for yaml, want := range map[string]uint32{
-		"{menu: {enter: slide-down}, dropdown: {enter: slide-down}}":                                         uint32(DefaultsAnimations().Duration),
-		"{menu: {enter: slide-down, enter-duration: 90}, dropdown: {enter: slide-down, enter-duration: 90}}": 90,
+		"{menu: {enter: slide-down}, dropdown: {enter: slide-down}}":                                               uint32(DefaultsAnimations().Duration),
+		"{menu: {enter: slide-down, enter-duration-ms: 90}, dropdown: {enter: slide-down, enter-duration-ms: 90}}": 90,
 	} {
 		cfg, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", "animations: "+yaml+"\n"))
 		if err != nil {
@@ -170,9 +170,9 @@ func TestMenusAndDropdownsAreInstantUnlessTheirOwnKeysSayOtherwise(t *testing.T)
 
 func TestAnInvalidMenuAnimationFailsAndKeepsMenusInstant(t *testing.T) {
 	for raw, wantErr := range map[string]string{
-		"{enter-duration: -5}":   "invalid value: integer `-5`, expected u32",
-		"{enter: wobble}":        "unknown variant `wobble`",
-		"{enter-duration: soon}": `invalid type: string "soon", expected u32`,
+		"{enter-duration-ms: -5}":   "invalid value: integer `-5`, expected u32",
+		"{enter: wobble}":           "unknown variant `wobble`",
+		"{enter-duration-ms: soon}": `invalid type: string "soon", expected u32`,
 	} {
 		path := writeFile(t, t.TempDir(), "config.yaml", "animations:\n  menu: "+raw+"\n")
 		cfg, err := LoadFile(path)
@@ -188,8 +188,8 @@ func TestAnInvalidMenuAnimationFailsAndKeepsMenusInstant(t *testing.T) {
 
 func TestAnimationDurationsClampToTheirMaximum(t *testing.T) {
 	cfg, err := LoadFile(writeFile(t, t.TempDir(), "config.yaml", "animations:\n"+
-		"  duration: 4294967295\n  ui-duration: 20000\n  interaction-duration: 5000\n  enter-duration: 10001\n"+
-		"  notifications:\n    exit-duration: 999999\n"))
+		"  duration-ms: 4294967295\n  ui-duration-ms: 20000\n  interaction-duration-ms: 5000\n  enter-duration-ms: 10001\n"+
+		"  notifications:\n    exit-duration-ms: 999999\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,12 +199,12 @@ func TestAnimationDurationsClampToTheirMaximum(t *testing.T) {
 			a.Duration, a.UIDuration, *a.EnterDuration, *a.Notifications.ExitDuration, AnimationMSMax)
 	}
 	if a.InteractionDuration != 5000 {
-		t.Errorf("interaction-duration 5000 became %d", a.InteractionDuration)
+		t.Errorf("interaction-duration-ms 5000 became %d", a.InteractionDuration)
 	}
 }
 
 func TestAnimationDurationFieldsCarryTheirRange(t *testing.T) {
-	for _, path := range []string{"animations.duration", "animations.ui-duration", "animations.interaction-duration", "animations.enter-duration", "animations.osd.exit-duration"} {
+	for _, path := range []string{"animations.duration-ms", "animations.ui-duration-ms", "animations.interaction-duration-ms", "animations.enter-duration-ms", "animations.osd.exit-duration-ms"} {
 		m, ok := Field(path)
 		if !ok || m.Kind != FieldInt || m.Min != 0 || m.Max != float64(AnimationMSMax) {
 			t.Errorf("Field(%s) = %+v %v, want an int from 0 to %d", path, m, ok, AnimationMSMax)

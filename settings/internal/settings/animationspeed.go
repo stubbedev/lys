@@ -22,7 +22,7 @@ type animationSpeed struct {
 var animationSpeeds = []animationSpeed{{"slow", 2}, {"relaxed", 1.5}, {"normal", 1}, {"fast", 0.5}, {"instant", 0}}
 
 // speedDurations are the durations one speed sets together.
-var speedDurations = []string{"animations.duration", "animations.ui-duration", "animations.interaction-duration"}
+var speedDurations = []string{"animations.duration-ms", "animations.ui-duration-ms", "animations.interaction-duration-ms"}
 
 // speedTimes are the durations, in speedDurations' order, factor makes of
 // the defaults.

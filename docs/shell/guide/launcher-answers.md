@@ -149,7 +149,7 @@ launcher:
   search:
     translate:
       url: https://translate.example.org
-      api-key: $LIBRETRANSLATE_KEY   # if the server asks for one
+      api-key: ${LIBRETRANSLATE_KEY}   # if the server asks for one
 ```
 
 The text is sent when you press `Enter`, never while you type. The [key](/shell/guide/editing-config#keep-secrets-out-of-the-config) is read from an environment variable.
@@ -172,7 +172,7 @@ The text is sent when you press `Enter`, never while you type. The [key](/shell/
 
 Verification codes show while the vault is open. The [`bitwarden`](/shell/config/modules/bitwarden) module sets the vault up.
 
-What you copy here is marked secret: the clipboard history does not keep it, and it is cleared after the vault's `clipboard-clear`, a code when it expires.
+What you copy here is marked secret: the clipboard history does not keep it, and it is cleared after the vault's `clipboard-clear-seconds`, a code when it expires.
 
 ::: details Details
 - The logins are those of the Secret Service's login collection, of lys-secrets or gnome-keyring, while it runs. When it is locked, it asks before a password is copied.

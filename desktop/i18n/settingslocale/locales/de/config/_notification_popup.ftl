@@ -46,7 +46,7 @@ settings-modules-notifications-popup-monitor = Popup-Monitor
 settings-modules-notifications-popup-layer = Popup-Ebene
     .description = Layer-Shell-Ebene, auf der Benachrichtigungs-Popups liegen. Der Tearing-Modus stuft overlay auf top zurück.
 
-settings-modules-notifications-popup-duration = Automatisch schließen
+settings-modules-notifications-popup-duration-ms = Automatisch schließen
     .description = Wie lange Popups sichtbar bleiben, bevor sie sich schließen
 
 settings-modules-notifications-popup-hover-pause = Beim Überfahren pausieren

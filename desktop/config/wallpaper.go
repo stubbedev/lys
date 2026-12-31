@@ -29,7 +29,7 @@ type WallpaperConfig struct {
 	// Wallpaper cycling order.
 	CyclingMode wallpapermode.CyclingMode `cfg:"cycling-mode"`
 	// Time between wallpaper changes in minutes.
-	CyclingIntervalMins CyclingInterval `cfg:"cycling-interval-mins"`
+	CyclingIntervalMinutes CyclingInterval `cfg:"cycling-interval-minutes,deprecated=cycling-interval-mins"`
 	// Show the same cycling wallpaper on all monitors. Only affects shuffle
 	// mode since sequential already displays the same image.
 	CyclingSameImage bool `cfg:"cycling-same-image"`
@@ -128,12 +128,12 @@ func (WallpaperWidget) variants() []string {
 // DefaultsWallpaper returns the schema defaults.
 func DefaultsWallpaper() WallpaperConfig {
 	return WallpaperConfig{
-		FitMode:             wallpapermode.FitFill,
-		CyclingMode:         wallpapermode.CyclingSequential,
-		CyclingIntervalMins: CyclingIntervalDefault,
-		PickerDirectories:   []string{},
-		Monitors:            []MonitorWallpaperConfig{},
-		Widgets:             WallpaperWidgetsConfig{Show: []WallpaperWidget{}, Position: ScreenTopRight, Monitors: []string{"*"}},
+		FitMode:                wallpapermode.FitFill,
+		CyclingMode:            wallpapermode.CyclingSequential,
+		CyclingIntervalMinutes: CyclingIntervalDefault,
+		PickerDirectories:      []string{},
+		Monitors:               []MonitorWallpaperConfig{},
+		Widgets:                WallpaperWidgetsConfig{Show: []WallpaperWidget{}, Position: ScreenTopRight, Monitors: []string{"*"}},
 	}
 }
 

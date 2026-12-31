@@ -14,7 +14,7 @@ settings-modules-bitwarden-lock-with-session = Bloquear con la sesión
 settings-modules-bitwarden-unlock-with-session = Desbloquear con la sesión
     .description = Desbloquea una caja fuerte bloqueada con la contraseña de la pantalla de bloqueo, cuando es la contraseña maestra
 
-settings-modules-bitwarden-clipboard-clear = Vaciar el portapapeles tras
+settings-modules-bitwarden-clipboard-clear-seconds = Vaciar el portapapeles tras
     .description = Cuánto tiempo permanece un secreto copiado en el portapapeles, salvo que se haya copiado otra cosa después
 
 settings-modules-bitwarden-network-folder = Carpeta de redes

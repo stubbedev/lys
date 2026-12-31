@@ -7,7 +7,7 @@ settings-osd-presets = Predefinições de avisos
 settings-osd-position = Posição
     .description = Onde o OSD aparece no ecrã
 
-settings-osd-duration = Duração
+settings-osd-duration-ms = Duração
     .description = Quanto tempo o OSD fica visível antes de se dispensar automaticamente
 
 settings-osd-monitor = Monitor

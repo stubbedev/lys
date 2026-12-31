@@ -960,7 +960,7 @@ Its API key is kept in the Secret Service, not here.
 | `type` | Type: `anthropic`, `openai`, Google's `gemini`, Amazon Bedrock (`bedrock`), an OpenAI-compatible endpoint (`openai-compat`) or local Ollama (`ollama`). |
 | `base-url` | Base URL of the endpoint; empty uses the type's default, that of the `region` for `bedrock`. `openai-compat` has none and needs one. |
 | `region` | AWS region that Amazon Bedrock is asked in; `bedrock` needs one, and no other type has any. |
-| `headers` | Extra HTTP headers sent with every request. A value that is `$NAME` alone is read from that environment variable or a `.env` file. |
+| `headers` | Extra HTTP headers sent with every request. `${NAME}` in a value is a variable of the environment or of a `.env` file. |
 | `discover-models` | Discover the provider's models when models are listed. |
 | `models` | Models known for this provider. |
 | `default-model` | Default model id for this provider; empty uses the first. |
@@ -1336,7 +1336,7 @@ is sent until a translation is asked for with Enter.
 | Field | Description |
 |---|---|
 | `url` | The server's address: `https://`, or `http://` for a server on this machine. Empty leaves translation off. |
-| `api-key` | The server's API key, empty for a server that asks for none. Supports `$VAR_NAME` syntax to reference environment variables from `.*.env` files in the config directory. |
+| `api-key` | The server's API key, empty for a server that asks for none. Supports `${NAME}` syntax to reference environment variables from `.*.env` files in the config directory. |
 
 ## LauncherWindowConfig {#launcher-window-config}
 
@@ -1921,7 +1921,7 @@ String.
 
 ## Secret {#secret}
 
-A secret, or `$NAME` to read it from the environment.
+A secret, or `${NAME}` to read it from the environment.
 
 String.
 
@@ -2033,14 +2033,14 @@ String.
 ## SurfaceAnimation {#surface-animation}
 
 Per-surface enter/exit animation override. Any field left unset falls back
-to the global `[animations]` enter/exit, then to `transition`/`duration`.
+to the global `[animations]` enter/exit, then to `transition`/`duration-ms`.
 
 | Field | Description |
 |---|---|
 | `enter` | Enter transition for this surface. Unset → global `enter`, then `transition`. |
 | `exit` | Exit transition for this surface. Unset → global `exit`, then `transition`. |
-| `enter-duration` | Enter duration in ms. Unset → global `enter-duration`, then `duration`. |
-| `exit-duration` | Exit duration in ms. Unset → global `exit-duration`, then `duration`. |
+| `enter-duration-ms` | Enter duration in ms. Unset → global `enter-duration-ms`, then `duration-ms`. |
+| `exit-duration-ms` | Exit duration in ms. Unset → global `exit-duration-ms`, then `duration-ms`. |
 
 ## TempSensor {#temp-sensor}
 

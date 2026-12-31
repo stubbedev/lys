@@ -2,7 +2,7 @@
 
 ## Idle Inhibit Module Configuration
 
-settings-modules-idle-inhibit-startup-duration = Standarddauer
+settings-modules-idle-inhibit-startup-minutes = Standarddauer
     .description = Wie lange das Wachhalten nach dem Einschalten dauert
 
 settings-modules-idle-inhibit-icon-inactive = Symbol für inaktiv

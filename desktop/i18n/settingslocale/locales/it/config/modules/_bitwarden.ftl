@@ -14,7 +14,7 @@ settings-modules-bitwarden-lock-with-session = Blocca con la sessione
 settings-modules-bitwarden-unlock-with-session = Sblocca con la sessione
     .description = Sblocca una cassaforte bloccata con la password della schermata di blocco, quando coincide con la password principale
 
-settings-modules-bitwarden-clipboard-clear = Svuota gli appunti dopo
+settings-modules-bitwarden-clipboard-clear-seconds = Svuota gli appunti dopo
     .description = Per quanto tempo un segreto copiato resta negli appunti, a meno che nel frattempo non sia stato copiato altro
 
 settings-modules-bitwarden-network-folder = Cartella di rete

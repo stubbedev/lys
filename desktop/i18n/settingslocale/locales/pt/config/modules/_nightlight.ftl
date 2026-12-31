@@ -13,7 +13,7 @@ settings-modules-nightlight-schedule = Horário
 settings-modules-nightlight-custom-hours = Horas
     .description = Quando o filtro liga e quando volta a desligar
 
-settings-modules-nightlight-transition-duration = Transição
+settings-modules-nightlight-transition-minutes = Transição
     .description = Duração da transição entre dia e noite em minutos, 0 para uma mudança instantânea (0-120)
 
 settings-modules-nightlight-location = Localização

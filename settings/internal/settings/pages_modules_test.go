@@ -151,7 +151,7 @@ func TestAModuleLinkToAPageNotInstalledIsLeftOut(t *testing.T) {
 func TestSearchFindsKeepAwakeByWhatItDoes(t *testing.T) {
 	index := settingIndex(layout(config.Defaults(), bothParts))
 	hits := newSettingSearch(index).find("keep awake duration")
-	if !slices.ContainsFunc(hits, func(e settingEntry) bool { return e.path == "modules.idle-inhibit.startup-duration" }) {
+	if !slices.ContainsFunc(hits, func(e settingEntry) bool { return e.path == "modules.idle-inhibit.startup-minutes" }) {
 		t.Errorf("searching keep awake does not find its duration: %v", hits)
 	}
 	if got := newSettingSearch(index).find("idle inhibit"); slices.ContainsFunc(got, func(e settingEntry) bool { return e.page == "idle-inhibit" }) {
@@ -217,13 +217,13 @@ func sectionOf(t *testing.T, page, path string) string {
 
 func TestBitwardenSeparatesTheAccountItsSecurityAndItsIntegrations(t *testing.T) {
 	for path, want := range map[string]string{
-		"modules.bitwarden.server":            "settings-section-bitwarden-account",
-		"modules.bitwarden.email":             "settings-section-bitwarden-account",
-		"modules.bitwarden.lock-with-session": "settings-section-bitwarden-security",
-		"modules.bitwarden.clipboard-clear":   "settings-section-bitwarden-security",
-		"modules.bitwarden.network-folder":    "settings-section-bitwarden-integrations",
-		"modules.bitwarden.portal-folder":     "settings-section-bitwarden-integrations",
-		"modules.bitwarden.icon-locked":       "settings-section-icons",
+		"modules.bitwarden.server":                  "settings-section-bitwarden-account",
+		"modules.bitwarden.email":                   "settings-section-bitwarden-account",
+		"modules.bitwarden.lock-with-session":       "settings-section-bitwarden-security",
+		"modules.bitwarden.clipboard-clear-seconds": "settings-section-bitwarden-security",
+		"modules.bitwarden.network-folder":          "settings-section-bitwarden-integrations",
+		"modules.bitwarden.portal-folder":           "settings-section-bitwarden-integrations",
+		"modules.bitwarden.icon-locked":             "settings-section-icons",
 	} {
 		if got := sectionOf(t, "bitwarden", path); got != want {
 			t.Errorf("%s is under %s, want %s", path, got, want)
@@ -246,13 +246,13 @@ func TestTheNightLightScheduleRowsShowOnlyWithTheSchedule(t *testing.T) {
 			}
 		}
 	}
-	shown(map[string]bool{"schedule": false, "custom-hours": false, "transition-duration": false, "location": false})
+	shown(map[string]bool{"schedule": false, "custom-hours": false, "transition-minutes": false, "location": false})
 	setRow(t, p, m+".auto-schedule", true)
-	shown(map[string]bool{"schedule": true, "custom-hours": false, "transition-duration": true, "location": true})
+	shown(map[string]bool{"schedule": true, "custom-hours": false, "transition-minutes": true, "location": true})
 	setRow(t, p, m+".schedule", string(config.NightlightScheduleCustom))
-	shown(map[string]bool{"schedule": true, "custom-hours": true, "transition-duration": true, "location": false})
+	shown(map[string]bool{"schedule": true, "custom-hours": true, "transition-minutes": true, "location": false})
 	setRow(t, p, m+".auto-schedule", false)
-	shown(map[string]bool{"schedule": false, "custom-hours": false, "transition-duration": false, "location": false})
+	shown(map[string]bool{"schedule": false, "custom-hours": false, "transition-minutes": false, "location": false})
 }
 
 func TestRevealingARowHiddenThroughAChainLandsOnTheRowInUse(t *testing.T) {

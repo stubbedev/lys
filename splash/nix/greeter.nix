@@ -36,7 +36,7 @@ in {
       background-mode = "color";
       background-color = "#2a4a3a";
     };
-    settings.animations.lock.enter-duration = 2000;
+    settings.animations.lock.enter-duration-ms = 2000;
     session = {
       dirs = [];
       x11Dirs = [];

@@ -338,7 +338,7 @@ var animationSurfaces = sync.OnceValue(func() []string {
 		if !strings.HasPrefix(p, "animations.") {
 			continue
 		}
-		if _, _, ok := config.LeafPath(p + ".enter-duration"); ok {
+		if _, _, ok := config.LeafPath(p + ".enter-duration-ms"); ok {
 			surfaces = append(surfaces, p)
 		}
 	}
@@ -355,15 +355,15 @@ func surfaceAnimationTable() rowSpec {
 		}
 		rows[i] = gridRow{key: key, cells: surfaceAnimationRows(s)}
 	}
-	return cellGridRow("settings-surface-animations", []string{"settings-animations-enter", "settings-animations-exit", "settings-animations-enter-duration", "settings-animations-exit-duration"}, rows...)
+	return cellGridRow("settings-surface-animations", []string{"settings-animations-enter", "settings-animations-exit", "settings-animations-enter-duration-ms", "settings-animations-exit-duration-ms"}, rows...)
 }
 
 func surfaceAnimationRows(prefix string) []rowSpec {
 	return []rowSpec{
 		field(prefix+".enter", withKey("settings-animations-enter")),
 		field(prefix+".exit", withKey("settings-animations-exit")),
-		field(prefix+".enter-duration", withKey("settings-animations-enter-duration"), animationDuration),
-		field(prefix+".exit-duration", withKey("settings-animations-exit-duration"), animationDuration),
+		field(prefix+".enter-duration-ms", withKey("settings-animations-enter-duration-ms"), animationDuration),
+		field(prefix+".exit-duration-ms", withKey("settings-animations-exit-duration-ms"), animationDuration),
 	}
 }
 

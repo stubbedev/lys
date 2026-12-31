@@ -7,15 +7,15 @@ import (
 
 func TestSourceFollowsTheLayers(t *testing.T) {
 	dir := t.TempDir()
-	writeFile(t, dir, "config.yaml", "bar:\n  location: bottom\nosd:\n  duration: 1500\n")
+	writeFile(t, dir, "config.yaml", "bar:\n  location: bottom\nosd:\n  duration-ms: 1500\n")
 	writeFile(t, dir, "runtime.yaml", "bar:\n  location: left\n")
 	svc := Load(dir, DiscardDiagnostics)
 	for path, want := range map[string]ValueSource{
-		"bar.location": SourceRuntime,
-		"osd.duration": SourceConfig,
-		"osd.enabled":  SourceDefault,
-		"bar":          SourceRuntime, // a container takes its highest leaf
-		"nope.nothing": SourceDefault,
+		"bar.location":    SourceRuntime,
+		"osd.duration-ms": SourceConfig,
+		"osd.enabled":     SourceDefault,
+		"bar":             SourceRuntime, // a container takes its highest leaf
+		"nope.nothing":    SourceDefault,
 	} {
 		if got := svc.Source(path); got != want {
 			t.Errorf("Source(%s) = %v, want %v", path, got, want)
@@ -30,7 +30,7 @@ func TestSourceFollowsTheLayers(t *testing.T) {
 	if _, ok := svc.ConfigValue("osd.enabled"); ok {
 		t.Error("ConfigValue of a field the file does not set")
 	}
-	if _, ok := svc.RuntimeValue("osd.duration"); ok {
+	if _, ok := svc.RuntimeValue("osd.duration-ms"); ok {
 		t.Error("RuntimeValue of a field with no override")
 	}
 	if _, err := svc.ResetByPath("bar.location"); err != nil {

@@ -69,7 +69,7 @@ bar:
 
 ## Keep secrets out of the config
 
-A key of type [`Secret`](/shell/config/types#secret), such as an API key, takes `$NAME` to read an environment variable. Put the variable in a file beside the config:
+A key of type [`Secret`](/shell/config/types#secret), such as an API key, takes `${NAME}` to read an environment variable. Put the variable in a file beside the config:
 
 ```sh
 # ~/.config/lys-shell/.env
@@ -81,7 +81,7 @@ launcher:
   search:
     translate:
       url: https://translate.example.org
-      api-key: $LIBRETRANSLATE_KEY
+      api-key: ${LIBRETRANSLATE_KEY}
 ```
 
 `.env` and every `.*.env` file are read at startup and when they change. A variable already set in the environment is kept.
@@ -116,7 +116,7 @@ Everything is in `$XDG_CONFIG_HOME/lys-shell/`, by default `~/.config/lys-shell/
 | `config.yaml` (or `config.yml`) | you | Your settings. When missing it is made with only the schema line |
 | `runtime.yaml` | `lysctl config`, Settings | Changes on top of `config.yaml` |
 | `schema.json` | the shell, at startup | JSON Schema for editors |
-| `.env`, `.*.env` | you | Variables for `$NAME` secrets |
+| `.env`, `.*.env` | you | Variables for `${NAME}` secrets |
 | `themes/*.yaml` | you | Your [themes](/shell/guide/themes#theme-files) |
 | `styles/index.css` | you | [Custom CSS](/shell/guide/custom-styles) |
 

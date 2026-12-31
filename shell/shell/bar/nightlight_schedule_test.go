@@ -859,7 +859,7 @@ func TestNightlightOnlyAnOverrideSkipsAnEase(t *testing.T) {
 
 func TestNightlightZeroTransitionSwitchesAtOnce(t *testing.T) {
 	path := t.TempDir() + "/config.yaml"
-	if err := osWrite(path, "modules:\n  nightlight:\n    auto-schedule: true\n    latitude: 55.6\n    longitude: 12.5\n    transition-duration: 0\n"); err != nil {
+	if err := osWrite(path, "modules:\n  nightlight:\n    auto-schedule: true\n    latitude: 55.6\n    longitude: 12.5\n    transition-minutes: 0\n"); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := config.LoadFile(path)

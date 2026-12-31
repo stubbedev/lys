@@ -11,7 +11,7 @@ import (
 // Controllable from the CLI: `lysctl idle on|off|toggle|duration|status`.
 type IdleInhibitConfig struct {
 	// Duration in minutes when service starts. 0 means indefinite.
-	StartupDuration IdleInhibitDuration `cfg:"startup-duration"`
+	StartupDuration IdleInhibitDuration `cfg:"startup-minutes,deprecated=startup-duration"`
 	// Icon when idle inhibitor is inactive, put in the `inactive` state.
 	IconInactive string `cfg:"icon-inactive"`
 	// Icon when idle inhibitor is active, put in the `active` state.

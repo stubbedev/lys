@@ -754,9 +754,9 @@
           "$ref": "#/$defs/SurfaceAnimation",
           "default": {
             "enter": null,
-            "enter-duration": null,
+            "enter-duration-ms": null,
             "exit": null,
-            "exit-duration": null
+            "exit-duration-ms": null
           },
           "description": "Per-surface override for portal dialogs (access/account/app-chooser/\nlauncher-install prompts)."
         },
@@ -764,13 +764,13 @@
           "$ref": "#/$defs/SurfaceAnimation",
           "default": {
             "enter": null,
-            "enter-duration": 0,
+            "enter-duration-ms": 0,
             "exit": null,
-            "exit-duration": 0
+            "exit-duration-ms": 0
           },
-          "description": "Animation of dropdowns. Left out, they open and close at once,\nwhatever `duration` says. Set, a duration it leaves out is the global\none."
+          "description": "Animation of dropdowns. Left out, they open and close at once,\nwhatever `duration-ms` says. Set, a duration it leaves out is the global\none."
         },
-        "duration": {
+        "duration-ms": {
           "$ref": "#/$defs/AnimationMS",
           "default": 200,
           "description": "Animation duration in milliseconds."
@@ -785,28 +785,28 @@
           "default": null,
           "description": "Global enter transition. Unset → `transition`."
         },
-        "enter-duration": {
+        "enter-duration-ms": {
           "$ref": "#/$defs/Nullable_AnimationMS",
           "default": null,
-          "description": "Global enter duration in ms. Unset → `duration`."
+          "description": "Global enter duration in ms. Unset → `duration-ms`."
         },
         "exit": {
           "$ref": "#/$defs/Nullable_AnimationType",
           "default": "lift",
           "description": "Global exit transition: `lift` unless set."
         },
-        "exit-duration": {
+        "exit-duration-ms": {
           "$ref": "#/$defs/Nullable_AnimationMS",
           "default": null,
-          "description": "Global exit duration in ms. Unset → `duration`."
+          "description": "Global exit duration in ms. Unset → `duration-ms`."
         },
         "file-chooser": {
           "$ref": "#/$defs/SurfaceAnimation",
           "default": {
             "enter": null,
-            "enter-duration": null,
+            "enter-duration-ms": null,
             "exit": null,
-            "exit-duration": null
+            "exit-duration-ms": null
           },
           "description": "Per-surface override for the portal file-chooser surface."
         },
@@ -815,7 +815,7 @@
           "default": true,
           "description": "Run looping status indicators: spinners, network/bluetooth scan\nanimations, the recording pulse, and the clock blink. Disable (or set\n`enabled: false`) for a fully static UI."
         },
-        "interaction-duration": {
+        "interaction-duration-ms": {
           "$ref": "#/$defs/AnimationMS",
           "default": 150,
           "description": "Duration in ms for in-place dropdown transitions: hover highlights and\nthe page/stack crossfades inside dropdowns. `enabled: false` removes\nthem entirely."
@@ -824,9 +824,9 @@
           "$ref": "#/$defs/SurfaceAnimation",
           "default": {
             "enter": null,
-            "enter-duration": null,
+            "enter-duration-ms": null,
             "exit": null,
-            "exit-duration": null
+            "exit-duration-ms": null
           },
           "description": "Per-surface override for the application launcher."
         },
@@ -834,9 +834,9 @@
           "$ref": "#/$defs/SurfaceAnimation",
           "default": {
             "enter": null,
-            "enter-duration": null,
+            "enter-duration-ms": null,
             "exit": null,
-            "exit-duration": null
+            "exit-duration-ms": null
           },
           "description": "Per-surface override for the lock screen reveal."
         },
@@ -844,19 +844,19 @@
           "$ref": "#/$defs/SurfaceAnimation",
           "default": {
             "enter": null,
-            "enter-duration": 0,
+            "enter-duration-ms": 0,
             "exit": null,
-            "exit-duration": 0
+            "exit-duration-ms": 0
           },
-          "description": "Animation of menus and window previews. Left out, they open and close\nat once, whatever `duration` says. Set, a duration it leaves out is\nthe global one."
+          "description": "Animation of menus and window previews. Left out, they open and close\nat once, whatever `duration-ms` says. Set, a duration it leaves out is\nthe global one."
         },
         "notifications": {
           "$ref": "#/$defs/SurfaceAnimation",
           "default": {
             "enter": "slide-left",
-            "enter-duration": null,
+            "enter-duration-ms": null,
             "exit": null,
-            "exit-duration": null
+            "exit-duration-ms": null
           },
           "description": "Animation of notification popups. They come in with `slide-left` and\nleave with the global `exit`."
         },
@@ -864,9 +864,9 @@
           "$ref": "#/$defs/SurfaceAnimation",
           "default": {
             "enter": null,
-            "enter-duration": null,
+            "enter-duration-ms": null,
             "exit": null,
-            "exit-duration": null
+            "exit-duration-ms": null
           },
           "description": "Per-surface override for the OSD (volume/brightness/toggle/toast)."
         },
@@ -874,9 +874,9 @@
           "$ref": "#/$defs/SurfaceAnimation",
           "default": {
             "enter": null,
-            "enter-duration": null,
+            "enter-duration-ms": null,
             "exit": null,
-            "exit-duration": null
+            "exit-duration-ms": null
           },
           "description": "Per-surface override for the power menu overlay."
         },
@@ -884,9 +884,9 @@
           "$ref": "#/$defs/SurfaceAnimation",
           "default": {
             "enter": null,
-            "enter-duration": null,
+            "enter-duration-ms": null,
             "exit": null,
-            "exit-duration": null
+            "exit-duration-ms": null
           },
           "description": "Per-surface override for the portal print surface."
         },
@@ -899,9 +899,9 @@
           "$ref": "#/$defs/SurfaceAnimation",
           "default": {
             "enter": null,
-            "enter-duration": null,
+            "enter-duration-ms": null,
             "exit": null,
-            "exit-duration": null
+            "exit-duration-ms": null
           },
           "description": "Per-surface override for the screen-share picker overlay."
         },
@@ -910,7 +910,7 @@
           "default": "fade",
           "description": "Transition style used for enter/exit of the OSD, toasts, and\nnotification cards. Base fallback for every surface and direction\n`enter` and `exit` leave unset."
         },
-        "ui-duration": {
+        "ui-duration-ms": {
           "$ref": "#/$defs/AnimationMS",
           "default": 250,
           "description": "Duration of small transitions (hover, focus and colors), in\nmilliseconds. `enabled: false` turns them off."
@@ -919,9 +919,9 @@
           "$ref": "#/$defs/SurfaceAnimation",
           "default": {
             "enter": null,
-            "enter-duration": null,
+            "enter-duration-ms": null,
             "exit": null,
-            "exit-duration": null
+            "exit-duration-ms": null
           },
           "description": "Per-surface override for the wallpaper crossfade between images."
         }
@@ -2017,7 +2017,7 @@
           "default": "bg-surface-elevated",
           "description": "Button background color token."
         },
-        "clipboard-clear": {
+        "clipboard-clear-seconds": {
           "$ref": "#/$defs/uint32",
           "default": 30,
           "description": "Clear a copied secret from the clipboard after this many seconds,\nunless something else was copied since. 0 leaves it there."
@@ -2051,7 +2051,7 @@
               "words": 6
             }
           ],
-          "description": "Passphrase presets the dropdown's generator offers, of words from\nthe EFF large wordlist. Generating copies a new passphrase as a\nsecret, cleared after `clipboard-clear`."
+          "description": "Passphrase presets the dropdown's generator offers, of words from\nthe EFF large wordlist. Generating copies a new passphrase as a\nsecret, cleared after `clipboard-clear-seconds`."
         },
         "generator-passwords": {
           "$ref": "#/$defs/Array_of_BitwardenPasswordPreset",
@@ -2068,7 +2068,7 @@
               "name": "Password"
             }
           ],
-          "description": "Password presets the dropdown's generator offers. Generating\ncopies a new password as a secret, cleared after\n`clipboard-clear`."
+          "description": "Password presets the dropdown's generator offers. Generating\ncopies a new password as a secret, cleared after\n`clipboard-clear-seconds`."
         },
         "icon-bg-color": {
           "$ref": "#/$defs/ColorValue",
@@ -4539,7 +4539,7 @@
           "default": "",
           "description": "Action on scroll up."
         },
-        "startup-duration": {
+        "startup-minutes": {
           "$ref": "#/$defs/IdleInhibitDuration",
           "default": 60,
           "description": "Duration in minutes when service starts. 0 means indefinite."
@@ -5044,7 +5044,7 @@
             "type": "string"
           },
           "default": {},
-          "description": "Extra HTTP headers sent with every request. A value that is `$NAME`\nalone is read from that environment variable or a `.env` file.",
+          "description": "Extra HTTP headers sent with every request. `${NAME}` in a\nvalue is a variable of the environment or of a `.env` file.",
           "type": "object"
         },
         "http1-only": {
@@ -6707,7 +6707,7 @@
         "api-key": {
           "$ref": "#/$defs/Secret",
           "default": "",
-          "description": "The server's API key, empty for a server that asks for none.\nSupports `$VAR_NAME` syntax to reference environment variables from\n`.*.env` files in the config directory."
+          "description": "The server's API key, empty for a server that asks for none.\nSupports `${NAME}` syntax to reference environment variables from\n`.*.env` files in the config directory."
         },
         "url": {
           "$ref": "#/$defs/string",
@@ -7963,7 +7963,7 @@
             "border-color": "blue",
             "border-show": false,
             "button-bg-color": "bg-surface-elevated",
-            "clipboard-clear": 30,
+            "clipboard-clear-seconds": 30,
             "email": "",
             "format": "{{ count }}",
             "generator-passphrases": [
@@ -8241,7 +8241,7 @@
             "right-click": "lysctl idle toggle",
             "scroll-down": "",
             "scroll-up": "",
-            "startup-duration": 60,
+            "startup-minutes": 60,
             "tooltip": true
           },
           "description": "Idle inhibitor module."
@@ -8479,7 +8479,7 @@
             "scroll-up": "",
             "temperature": 5000,
             "tooltip": true,
-            "transition-duration": 15
+            "transition-minutes": 15
           },
           "description": "Night light (blue light filter) module."
         },
@@ -8513,7 +8513,7 @@
             "left-click": "dropdown:notification",
             "middle-click": "",
             "popup-close-behavior": "dismiss",
-            "popup-duration": 5000,
+            "popup-duration-ms": 5000,
             "popup-gap": 1.0,
             "popup-hover-pause": true,
             "popup-layer": "overlay",
@@ -9431,7 +9431,7 @@
           "default": true,
           "description": "Show the module's state in a tooltip on hover."
         },
-        "transition-duration": {
+        "transition-minutes": {
           "$ref": "#/$defs/NightlightTransition",
           "default": 15,
           "description": "Length of the transition between day and night, in whole minutes, centered\non civil dawn or dusk, or on the custom hours. 0 switches at once.\nRange: 0-120."
@@ -9609,7 +9609,7 @@
           "default": "dismiss",
           "description": "What happens when the close button on a popup is clicked."
         },
-        "popup-duration": {
+        "popup-duration-ms": {
           "$ref": "#/$defs/uint32",
           "default": 5000,
           "description": "Maximum popup display duration in milliseconds.\n\nApplications may request a shorter timeout, which takes precedence."
@@ -9866,7 +9866,7 @@
           "default": true,
           "description": "Show a border around the OSD."
         },
-        "duration": {
+        "duration-ms": {
           "$ref": "#/$defs/uint32",
           "default": 2500,
           "description": "Auto-dismiss delay in milliseconds."
@@ -11103,7 +11103,7 @@
       "type": "string"
     },
     "Secret": {
-      "description": "A secret, or `$NAME` to read it from the environment.",
+      "description": "A secret, or `${NAME}` to read it from the environment.",
       "type": "string"
     },
     "SeparatorConfig": {
@@ -11744,7 +11744,7 @@
       "type": "object"
     },
     "SurfaceAnimation": {
-      "description": "Per-surface enter/exit animation override. Any field left unset falls back\nto the global `[animations]` enter/exit, then to `transition`/`duration`.",
+      "description": "Per-surface enter/exit animation override. Any field left unset falls back\nto the global `[animations]` enter/exit, then to `transition`/`duration-ms`.",
       "properties": {
         "enter": {
           "anyOf": [
@@ -11758,7 +11758,7 @@
           "default": null,
           "description": "Enter transition for this surface. Unset → global `enter`, then `transition`."
         },
-        "enter-duration": {
+        "enter-duration-ms": {
           "anyOf": [
             {
               "$ref": "#/$defs/AnimationMS"
@@ -11768,7 +11768,7 @@
             }
           ],
           "default": null,
-          "description": "Enter duration in ms. Unset → global `enter-duration`, then `duration`."
+          "description": "Enter duration in ms. Unset → global `enter-duration-ms`, then `duration-ms`."
         },
         "exit": {
           "anyOf": [
@@ -11782,7 +11782,7 @@
           "default": null,
           "description": "Exit transition for this surface. Unset → global `exit`, then `transition`."
         },
-        "exit-duration": {
+        "exit-duration-ms": {
           "anyOf": [
             {
               "$ref": "#/$defs/AnimationMS"
@@ -11792,7 +11792,7 @@
             }
           ],
           "default": null,
-          "description": "Exit duration in ms. Unset → global `exit-duration`, then `duration`."
+          "description": "Exit duration in ms. Unset → global `exit-duration-ms`, then `duration-ms`."
         }
       },
       "type": "object"
@@ -12483,7 +12483,7 @@
           "default": "",
           "description": "Directory of images to cycle through. Set it to enable cycling; leave\nempty to disable. Takes precedence over the single `wallpaper` image."
         },
-        "cycling-interval-mins": {
+        "cycling-interval-minutes": {
           "$ref": "#/$defs/CyclingInterval",
           "default": 15,
           "description": "Time between wallpaper changes in minutes."
@@ -12942,12 +12942,12 @@
         "visual-crossing-key": {
           "$ref": "#/$defs/Nullable_Secret",
           "default": null,
-          "description": "Visual Crossing API key. Supports `$VAR_NAME` syntax to reference\nenvironment variables from `.*.env` files in the config directory."
+          "description": "Visual Crossing API key. Supports `${NAME}` syntax to reference\nenvironment variables from `.*.env` files in the config directory."
         },
         "weatherapi-key": {
           "$ref": "#/$defs/Nullable_Secret",
           "default": null,
-          "description": "WeatherAPI.com API key. Supports `$VAR_NAME` syntax to reference\nenvironment variables from `.*.env` files in the config directory."
+          "description": "WeatherAPI.com API key. Supports `${NAME}` syntax to reference\nenvironment variables from `.*.env` files in the config directory."
         }
       },
       "type": "object"
@@ -13600,86 +13600,86 @@
       "default": {
         "dialog": {
           "enter": null,
-          "enter-duration": null,
+          "enter-duration-ms": null,
           "exit": null,
-          "exit-duration": null
+          "exit-duration-ms": null
         },
         "dropdown": {
           "enter": null,
-          "enter-duration": 0,
+          "enter-duration-ms": 0,
           "exit": null,
-          "exit-duration": 0
+          "exit-duration-ms": 0
         },
-        "duration": 200,
+        "duration-ms": 200,
         "enabled": true,
         "enter": null,
-        "enter-duration": null,
+        "enter-duration-ms": null,
         "exit": "lift",
-        "exit-duration": null,
+        "exit-duration-ms": null,
         "file-chooser": {
           "enter": null,
-          "enter-duration": null,
+          "enter-duration-ms": null,
           "exit": null,
-          "exit-duration": null
+          "exit-duration-ms": null
         },
         "indicators": true,
-        "interaction-duration": 150,
+        "interaction-duration-ms": 150,
         "launcher": {
           "enter": null,
-          "enter-duration": null,
+          "enter-duration-ms": null,
           "exit": null,
-          "exit-duration": null
+          "exit-duration-ms": null
         },
         "lock": {
           "enter": null,
-          "enter-duration": null,
+          "enter-duration-ms": null,
           "exit": null,
-          "exit-duration": null
+          "exit-duration-ms": null
         },
         "menu": {
           "enter": null,
-          "enter-duration": 0,
+          "enter-duration-ms": 0,
           "exit": null,
-          "exit-duration": 0
+          "exit-duration-ms": 0
         },
         "notifications": {
           "enter": "slide-left",
-          "enter-duration": null,
+          "enter-duration-ms": null,
           "exit": null,
-          "exit-duration": null
+          "exit-duration-ms": null
         },
         "osd": {
           "enter": null,
-          "enter-duration": null,
+          "enter-duration-ms": null,
           "exit": null,
-          "exit-duration": null
+          "exit-duration-ms": null
         },
         "power": {
           "enter": null,
-          "enter-duration": null,
+          "enter-duration-ms": null,
           "exit": null,
-          "exit-duration": null
+          "exit-duration-ms": null
         },
         "print": {
           "enter": null,
-          "enter-duration": null,
+          "enter-duration-ms": null,
           "exit": null,
-          "exit-duration": null
+          "exit-duration-ms": null
         },
         "reduced-motion": false,
         "share-picker": {
           "enter": null,
-          "enter-duration": null,
+          "enter-duration-ms": null,
           "exit": null,
-          "exit-duration": null
+          "exit-duration-ms": null
         },
         "transition": "fade",
-        "ui-duration": 250,
+        "ui-duration-ms": 250,
         "wallpaper": {
           "enter": null,
-          "enter-duration": null,
+          "enter-duration-ms": null,
           "exit": null,
-          "exit-duration": null
+          "exit-duration-ms": null
         }
       },
       "description": "Animation settings."
@@ -14301,7 +14301,7 @@
           "border-color": "blue",
           "border-show": false,
           "button-bg-color": "bg-surface-elevated",
-          "clipboard-clear": 30,
+          "clipboard-clear-seconds": 30,
           "email": "",
           "format": "{{ count }}",
           "generator-passphrases": [
@@ -14539,7 +14539,7 @@
           "right-click": "lysctl idle toggle",
           "scroll-down": "",
           "scroll-up": "",
-          "startup-duration": 60,
+          "startup-minutes": 60,
           "tooltip": true
         },
         "keybind-mode": {
@@ -14741,7 +14741,7 @@
           "scroll-up": "",
           "temperature": 5000,
           "tooltip": true,
-          "transition-duration": 15
+          "transition-minutes": 15
         },
         "notifications": {
           "blocklist": [],
@@ -14771,7 +14771,7 @@
           "left-click": "dropdown:notification",
           "middle-click": "",
           "popup-close-behavior": "dismiss",
-          "popup-duration": 5000,
+          "popup-duration-ms": 5000,
           "popup-gap": 1.0,
           "popup-hover-pause": true,
           "popup-layer": "overlay",
@@ -15127,7 +15127,7 @@
       "$ref": "#/$defs/OsdConfig",
       "default": {
         "border": true,
-        "duration": 2500,
+        "duration-ms": 2500,
         "enabled": true,
         "layer": "overlay",
         "margin": 1.0,
@@ -15316,7 +15316,7 @@
       "$ref": "#/$defs/WallpaperConfig",
       "default": {
         "cycling-directory": "",
-        "cycling-interval-mins": 15,
+        "cycling-interval-minutes": 15,
         "cycling-mode": "sequential",
         "cycling-same-image": false,
         "fit-mode": "fill",

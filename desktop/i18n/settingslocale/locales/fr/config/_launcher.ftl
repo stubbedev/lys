@@ -282,7 +282,7 @@ settings-launcher-translate-url = Serveur de traduction
     .description = Adresse https:// d’un serveur LibreTranslate, ou http:// pour un serveur sur cette machine ; vide laisse la traduction désactivée
 
 settings-launcher-translate-api-key = Clé d’API de traduction
-    .description = La clé d’API du serveur, ou $NAME pour la lire dans l’environnement ; vide pour un serveur qui n’en demande pas
+    .description = La clé d’API du serveur, ou ${"{"}NAME{"}"} pour la lire dans l’environnement ; vide pour un serveur qui n’en demande pas
 
 enum-launcher-search-provider-apps = Applications
 enum-launcher-search-provider-windows = Fenêtres ouvertes

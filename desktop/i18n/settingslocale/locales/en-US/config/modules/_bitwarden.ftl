@@ -14,7 +14,7 @@ settings-modules-bitwarden-lock-with-session = Lock With the Session
 settings-modules-bitwarden-unlock-with-session = Unlock With the Session
     .description = Unlock a locked vault with the lock screen's password, when it is the master password
 
-settings-modules-bitwarden-clipboard-clear = Clear Clipboard After
+settings-modules-bitwarden-clipboard-clear-seconds = Clear Clipboard After
     .description = How long a copied secret stays on the clipboard, unless something else was copied since
 
 settings-modules-bitwarden-network-folder = Network Folder

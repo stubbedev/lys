@@ -1,4 +1,4 @@
-settings-modules-idle-inhibit-startup-duration = Standaardduur
+settings-modules-idle-inhibit-startup-minutes = Standaardduur
     .description = Hoe lang wakker houden duurt nadat het is ingeschakeld
 
 settings-modules-idle-inhibit-icon-inactive = Pictogram inactief

@@ -10,7 +10,7 @@ settings-modules-bitwarden-lock-with-session = Vergrendelen met de sessie
 settings-modules-bitwarden-unlock-with-session = Ontgrendelen met de sessie
     .description = Een vergrendelde kluis ontgrendelen met het wachtwoord van het vergrendelscherm, als dat het hoofdwachtwoord is
 
-settings-modules-bitwarden-clipboard-clear = Klembord wissen na
+settings-modules-bitwarden-clipboard-clear-seconds = Klembord wissen na
     .description = Hoelang een gekopieerd geheim op het klembord blijft, tenzij er sindsdien iets anders is gekopieerd
 
 settings-modules-bitwarden-network-folder = Netwerkmap

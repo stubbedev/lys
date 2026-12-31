@@ -1,7 +1,7 @@
 settings-animations-enabled = Ativadas
     .description = Animar a entrada/saída do OSD, dos avisos e das notificações, e esbater as mudanças de ícone
 
-settings-animations-duration = Duração
+settings-animations-duration-ms = Duração
     .description = Duração da animação em milissegundos
 
 settings-animations-transition = Transição
@@ -13,16 +13,16 @@ settings-animations-enter = Transição de entrada
 settings-animations-exit = Transição de saída
     .description = Transição usada quando as superfícies desaparecem. Se não estiver definida, Elevar
 
-settings-animations-enter-duration = Duração da entrada
+settings-animations-enter-duration-ms = Duração da entrada
     .description = Duração da animação de entrada em milissegundos. Se não estiver definida, usa Duração
 
-settings-animations-exit-duration = Duração da saída
+settings-animations-exit-duration-ms = Duração da saída
     .description = Duração da animação de saída em milissegundos. Se não estiver definida, usa Duração
 
-settings-animations-interaction-duration = Duração da interação
+settings-animations-interaction-duration-ms = Duração da interação
     .description = Duração em ms das transições de passagem do rato e de página dentro dos menus pendentes. Desativar as animações remove-as
 
-settings-animations-ui-duration = Duração da interface
+settings-animations-ui-duration-ms = Duração da interface
     .description = Duração base em ms das microtransições gerais da interface (passagem do rato, foco, esbatimento de cores)
 
 settings-animations-reduced-motion = Movimento reduzido

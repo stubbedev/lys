@@ -58,7 +58,7 @@ type NightlightConfig struct {
 	// Length of the transition between day and night, in whole minutes, centered
 	// on civil dawn or dusk, or on the custom hours. 0 switches at once.
 	// Range: 0-120.
-	TransitionDuration NightlightTransition `cfg:"transition-duration"`
+	TransitionDuration NightlightTransition `cfg:"transition-minutes,deprecated=transition-duration"`
 	// Where the schedule follows the sun: `"auto"` follows the system time
 	// zone's place, a place (`name`, `latitude`, `longitude`) pins it.
 	// Only used when `auto-schedule` is on and `schedule` is

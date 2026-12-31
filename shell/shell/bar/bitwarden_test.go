@@ -482,7 +482,7 @@ func copyAndWait(t *testing.T, view *bitwardenView, it vault.Item, f vault.Field
 }
 
 // A secret is copied marked for clipboard managers and cleared after
-// clipboard-clear; the username is plain text kept; each copy reads the
+// clipboard-clear-seconds; the username is plain text kept; each copy reads the
 // field from the vault.
 func TestBitwardenCopy(t *testing.T) {
 	cfg := config.Defaults()
@@ -504,10 +504,10 @@ func TestBitwardenCopy(t *testing.T) {
 	if b, _ := user.content.Bytes(mediatype.Text); string(b) != "ada" || clipboard.IsSensitive(user.content.Mimes) || user.ttl != 0 {
 		t.Errorf("username copy %q, mimes %v, ttl %v", b, user.content.Mimes, user.ttl)
 	}
-	cfg.Bitwarden.ClipboardClear = 0
+	cfg.Bitwarden.ClipboardClearSeconds = 0
 	copyAndWait(t, view, mail, vault.FieldPassword)
 	if got := (*copies)[2]; got.ttl != 0 || !clipboard.IsSensitive(got.content.Mimes) {
-		t.Errorf("clipboard-clear 0: ttl %v, mimes %v", got.ttl, got.content.Mimes)
+		t.Errorf("clipboard-clear-seconds 0: ttl %v, mimes %v", got.ttl, got.content.Mimes)
 	}
 }
 
@@ -902,10 +902,10 @@ func TestBitwardenSyncNotifies(t *testing.T) {
 }
 
 // A verification code clears from the clipboard when it expires, if
-// that is before clipboard-clear; the other secrets keep the setting.
+// that is before clipboard-clear-seconds; the other secrets keep the setting.
 func TestBitwardenTOTPCopyClearsAtExpiry(t *testing.T) {
 	cfg := config.Defaults()
-	cfg.Bitwarden.ClipboardClear = 30
+	cfg.Bitwarden.ClipboardClearSeconds = 30
 	h := testBitwardenHost(&fakeVault{}, cfg, &[]copied{})
 	at := time.Unix(1_700_000_020, 0)
 	code := vault.Value{Text: "123456", Expires: at.Add(20 * time.Second)}
@@ -913,15 +913,15 @@ func TestBitwardenTOTPCopyClearsAtExpiry(t *testing.T) {
 		t.Errorf("TOTP ttl = %v, %v; want the code's 20 s left", ttl, err)
 	}
 	if ttl, _ := h.copyValue(vault.FieldPassword, vault.Value{Text: "pw"}, at); ttl != 30*time.Second {
-		t.Errorf("password ttl = %v, want clipboard-clear", ttl)
+		t.Errorf("password ttl = %v, want clipboard-clear-seconds", ttl)
 	}
-	cfg.Bitwarden.ClipboardClear = 5
+	cfg.Bitwarden.ClipboardClearSeconds = 5
 	if ttl, _ := h.copyValue(vault.FieldTOTP, code, at); ttl != 5*time.Second {
-		t.Errorf("TOTP ttl with a shorter clipboard-clear = %v", ttl)
+		t.Errorf("TOTP ttl with a shorter clipboard-clear-seconds = %v", ttl)
 	}
-	cfg.Bitwarden.ClipboardClear = 0
+	cfg.Bitwarden.ClipboardClearSeconds = 0
 	if ttl, _ := h.copyValue(vault.FieldTOTP, code, at); ttl != 20*time.Second {
-		t.Errorf("TOTP ttl with clipboard-clear off = %v, want the code's expiry", ttl)
+		t.Errorf("TOTP ttl with clipboard-clear-seconds off = %v, want the code's expiry", ttl)
 	}
 }
 

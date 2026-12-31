@@ -25,11 +25,13 @@ func TestAnUnsetSecretReferenceIsLoggedWithoutItsName(t *testing.T) {
 func TestASecretThatOnlyBeginsWithADollarIsLiteral(t *testing.T) {
 	t.Setenv("LYS_SHELL_TEST_KEY", "resolved")
 	for value, want := range map[string]string{
-		"$LYS_SHELL_TEST_KEY":        "resolved",
-		"$2b$10$abc":                 "$2b$10$abc",
-		"$":                          "$",
-		"Bearer $LYS_SHELL_TEST_KEY": "Bearer $LYS_SHELL_TEST_KEY",
-		"$LYS_SHELL_TEST_KEY x":      "$LYS_SHELL_TEST_KEY x",
+		"$LYS_SHELL_TEST_KEY":          "resolved",
+		"${LYS_SHELL_TEST_KEY}":        "resolved",
+		"Bearer ${LYS_SHELL_TEST_KEY}": "Bearer resolved",
+		"$2b$10$abc":                   "$2b$10$abc",
+		"$":                            "$",
+		"Bearer $LYS_SHELL_TEST_KEY":   "Bearer $LYS_SHELL_TEST_KEY",
+		"$LYS_SHELL_TEST_KEY x":        "$LYS_SHELL_TEST_KEY x",
 	} {
 		if got, unset := ResolveSecret(value); unset != "" || got != want {
 			t.Errorf("%q: got %q, %q unset, want %q", value, got, unset, want)

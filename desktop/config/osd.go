@@ -14,7 +14,7 @@ type OsdConfig struct {
 	// (volume/brightness) keep their own label+value layout.
 	TextAlign OsdTextAlign `cfg:"text-align"`
 	// Auto-dismiss delay in milliseconds.
-	Duration uint32 `cfg:"duration"`
+	DurationMS uint32 `cfg:"duration-ms,deprecated=duration"`
 	// Target monitor: "primary" (lys-wm's primary_output, else the first output) or a connector name like "DP-1".
 	Monitor OsdMonitor `cfg:"monitor"`
 	// Margin from screen edges: a multiplier of the default 150px (`1.0` =
@@ -40,15 +40,15 @@ const OsdMarginBaseRem = 9.375
 // DefaultsOsd returns the schema defaults.
 func DefaultsOsd() OsdConfig {
 	return OsdConfig{
-		Enabled:   true,
-		Position:  ScreenBottomCenter,
-		TextAlign: OsdTextAlignCenter,
-		Duration:  2500,
-		Margin:    Scale(1),
-		Border:    true,
-		Layer:     LayerOverlay,
-		Media:     OsdMediaRequested,
-		Presets:   []ToastPreset{},
+		Enabled:    true,
+		Position:   ScreenBottomCenter,
+		TextAlign:  OsdTextAlignCenter,
+		DurationMS: 2500,
+		Margin:     Scale(1),
+		Border:     true,
+		Layer:      LayerOverlay,
+		Media:      OsdMediaRequested,
+		Presets:    []ToastPreset{},
 	}
 }
 

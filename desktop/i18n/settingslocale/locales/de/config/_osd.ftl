@@ -8,7 +8,7 @@ settings-osd-presets = Toast-Vorlagen
 settings-osd-position = Position
     .description = Wo auf dem Bildschirm das OSD erscheint
 
-settings-osd-duration = Dauer
+settings-osd-duration-ms = Dauer
     .description = Wie lange das OSD sichtbar bleibt, bevor es sich automatisch schließt
 
 settings-osd-monitor = Monitor

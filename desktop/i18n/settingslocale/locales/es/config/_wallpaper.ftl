@@ -19,7 +19,7 @@ settings-wallpaper-cycling-options = Opciones de rotación
 settings-wallpaper-cycling-mode = Modo de rotación
     .description = Orden de rotación de los fondos de escritorio (secuencial o aleatorio)
 
-settings-wallpaper-cycling-interval-mins = Intervalo de rotación
+settings-wallpaper-cycling-interval-minutes = Intervalo de rotación
     .description = Tiempo entre cambios de fondo de escritorio en minutos
 
 settings-wallpaper-cycling-same-image = La misma imagen en todos los monitores

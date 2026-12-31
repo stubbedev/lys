@@ -17,7 +17,7 @@ func TestNightlightTransitionDefaultsToAQuarterHour(t *testing.T) {
 
 func TestNightlightTransitionHoldsItsRange(t *testing.T) {
 	for _, minutes := range []int64{0, 5, nightschedule.MaxTransitionMinutes} {
-		path := writeFile(t, t.TempDir(), "config.yaml", "modules:\n  nightlight:\n    transition-duration: "+strconv.FormatInt(minutes, 10)+"\n")
+		path := writeFile(t, t.TempDir(), "config.yaml", "modules:\n  nightlight:\n    transition-minutes: "+strconv.FormatInt(minutes, 10)+"\n")
 		cfg, err := LoadFile(path)
 		if err != nil {
 			t.Fatalf("%d minutes: %v", minutes, err)
@@ -27,16 +27,16 @@ func TestNightlightTransitionHoldsItsRange(t *testing.T) {
 		}
 	}
 	for _, minutes := range []int64{nightschedule.MaxTransitionMinutes + 1, -1} {
-		path := writeFile(t, t.TempDir(), "config.yaml", "modules:\n  nightlight:\n    transition-duration: "+strconv.FormatInt(minutes, 10)+"\n")
+		path := writeFile(t, t.TempDir(), "config.yaml", "modules:\n  nightlight:\n    transition-minutes: "+strconv.FormatInt(minutes, 10)+"\n")
 		_, err := LoadFile(path)
-		if err == nil || !strings.Contains(err.Error(), "Field: modules.nightlight.transition-duration") {
+		if err == nil || !strings.Contains(err.Error(), "Field: modules.nightlight.transition-minutes") {
 			t.Errorf("%d minutes: err = %v, want the field's range diagnostic", minutes, err)
 		}
 	}
 }
 
 func TestNightlightTransitionIsABoundedSpin(t *testing.T) {
-	m, ok := Field("modules.nightlight.transition-duration")
+	m, ok := Field("modules.nightlight.transition-minutes")
 	if !ok || m.Kind != FieldInt || m.Min != 0 || m.Max != nightschedule.MaxTransitionMinutes {
 		t.Errorf("meta = %+v, want an int field in 0-%d", m, nightschedule.MaxTransitionMinutes)
 	}

@@ -148,9 +148,9 @@ func TestIcons(t *testing.T) {
 
 func TestAnEventsDurationOverridesTheConfigs(t *testing.T) {
 	cfg := config.DefaultsOsd()
-	cfg.Duration = 1500
+	cfg.DurationMS = 1500
 	if got := Toast("x", "").Duration(cfg); got != 1500*time.Millisecond {
-		t.Errorf("a toast without its own duration shows %v, want osd.duration", got)
+		t.Errorf("a toast without its own duration shows %v, want osd.duration-ms", got)
 	}
 	if got := Toast("x", "").WithDuration(900).Duration(cfg); got != 900*time.Millisecond {
 		t.Errorf("a toast with --duration 900 shows %v", got)

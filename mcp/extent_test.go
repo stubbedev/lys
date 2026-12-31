@@ -32,7 +32,7 @@ func newPerson(t *testing.T) person {
 	t.Setenv("HOME", home)
 	t.Setenv(xdg.ConfigHomeEnv, p.config)
 	t.Setenv(xdg.DataHomeEnv, filepath.Join(home, ".local/share"))
-	for _, path := range []string{p.stored, p.own(shellDir, "icons/a.svg"), p.at("imported.yaml"), p.at("notes.txt"), p.at("from/" + configfile.Runtime), p.at("from/" + shellDir + "/x")} {
+	for _, path := range []string{p.stored, p.own(shellDir, "icons/a.svg"), p.at("imported.yaml"), p.at("notes.txt"), p.own(shellDir, ".env"), p.own(shellDir, ".api.env"), p.at(".env"), p.at("from/" + configfile.Runtime), p.at("from/" + shellDir + "/x")} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -107,11 +107,15 @@ func TestTouchingAnOwnFileAsksEachTime(t *testing.T) {
 		{"reading by a way round", "file_read", read(p.at("from/../linked/./" + configfile.Main)), true},
 		{"reading by a link", "file_read", read(p.at("alias.yaml")), true},
 		{"reading by URI", "file_read", read(urischeme.File + p.config + "/%6cys-shell/" + configfile.Main), true},
+		{"reading the keys", "file_read", read(p.own(shellDir, ".env")), true},
+		{"reading more keys", "file_read", read(p.at("linked/.api.env")), true},
+		{"a copy of the keys", "file_copy", put(p.own(shellDir, ".env"), p.at("from")), true},
 		{"a copy elsewhere", "file_copy", put(p.own(shellDir, configfile.Main), p.at("from")), true},
 		{"a copy of the folder elsewhere", "file_copy", put(p.config, p.at("from")), true},
 		{"a copy to a server", "file_copy", put(p.at("alias.yaml"), "sftp://host/srv"), true},
 
 		{"reading another file", "file_read", read(p.at("notes.txt")), false},
+		{"reading the keys of another folder", "file_read", read(p.at(".env")), false},
 		{"reading a file beside", "file_read", read(p.own(shellDir, "icons/a.svg")), false},
 		{"a link that is replaced", "file_write", write(p.at("from/nowhere.yaml")), false},
 		{"a file that starts the same", "file_write", write(p.at("from/lys")), false},

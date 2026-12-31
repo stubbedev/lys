@@ -19,7 +19,7 @@ settings-wallpaper-cycling-options = Wechseloptionen
 settings-wallpaper-cycling-mode = Wechselmodus
     .description = Reihenfolge des Hintergrundbildwechsels (nacheinander oder zufällig)
 
-settings-wallpaper-cycling-interval-mins = Wechselintervall
+settings-wallpaper-cycling-interval-minutes = Wechselintervall
     .description = Zeit zwischen Hintergrundbildwechseln in Minuten
 
 settings-wallpaper-cycling-same-image = Gleiches Bild auf allen Monitoren

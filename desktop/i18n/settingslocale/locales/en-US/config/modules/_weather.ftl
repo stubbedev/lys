@@ -18,10 +18,10 @@ settings-modules-weather-refresh-interval = Refresh Interval
     .description = Polling interval in seconds
 
 settings-modules-weather-visual-crossing-key = Visual Crossing Key
-    .description = API key for Visual Crossing. Use $VAR_NAME to reference .env variables
+    .description = API key for Visual Crossing. Use ${"{"}NAME{"}"} to reference .env variables
 
 settings-modules-weather-weatherapi-key = WeatherAPI Key
-    .description = API key for WeatherAPI.com. Use $VAR_NAME to reference .env variables
+    .description = API key for WeatherAPI.com. Use ${"{"}NAME{"}"} to reference .env variables
 
 settings-modules-weather-icon-name = Fallback Icon
     .description = Icon shown when weather data unavailable

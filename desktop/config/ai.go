@@ -57,8 +57,8 @@ type LauncherAIProvider struct {
 	// AWS region that Amazon Bedrock is asked in; `bedrock` needs one, and no
 	// other type has any.
 	Region BedrockRegion `cfg:"region"`
-	// Extra HTTP headers sent with every request. A value that is `$NAME`
-	// alone is read from that environment variable or a `.env` file.
+	// Extra HTTP headers sent with every request. `${NAME}` in a
+	// value is a variable of the environment or of a `.env` file.
 	Headers map[string]string `cfg:"headers,secret"`
 	// Discover the provider's models when models are listed.
 	DiscoverModels bool `cfg:"discover-models"`
@@ -75,41 +75,20 @@ type LauncherAIProvider struct {
 	// refuses long requests over HTTP/2.
 	HTTP1Only bool `cfg:"http1-only"`
 
-	// Name is the provider id, kept for the launcher's former list shape
-	// and code that still reads it. It is not a config file key: the id is
-	// the key in `launcher.search.ai.providers`.
+	// Name is the provider id, the key in `launcher.search.ai.providers`. It
+	// is not a config file key.
 	Name string `cfg:"-"`
-	// Kind, URL and Model are the old field names of Type, BaseURL and
-	// DefaultModel, filled from the same values for existing readers.
-	Kind  LauncherProviderType `cfg:"-"`
-	URL   string               `cfg:"-"`
-	Model string               `cfg:"-"`
 }
 
 // AIProviderList is a [launcher] schema type.
 //
 // The AI provider registry, keyed by provider id in the config and exposed
-// as a slice for existing readers, each provider's Name holding its key.
+// as a slice, each provider's Name holding its key.
 type AIProviderList []LauncherAIProvider
 
-// UnmarshalConfig implements Unmarshaler, accepting the registry keyed by
-// id and the former list of named providers.
+// UnmarshalConfig implements Unmarshaler, accepting the registry keyed by id.
 func (l *AIProviderList) UnmarshalConfig(v any) error {
 	var out AIProviderList
-	if arr, isList := v.([]any); isList {
-		out = make(AIProviderList, len(arr))
-		for i, item := range arr {
-			if err := decodeInto(reflect.ValueOf(&out[i]).Elem(), item); err != nil {
-				return &indexError{Index: i, Err: err}
-			}
-			if out[i].Name == "" {
-				out[i].Name = fallbackProviderName(out[i])
-			}
-			out[i].syncLegacy()
-		}
-		*l = out
-		return nil
-	}
 	keys, get, ok := tableEntries(v)
 	if !ok {
 		return invalidType(v, "a map of providers keyed by id")
@@ -122,7 +101,6 @@ func (l *AIProviderList) UnmarshalConfig(v any) error {
 			return &fieldError{Key: id, Err: err}
 		}
 		p.Name = id
-		p.syncLegacy()
 		out = append(out, p)
 	}
 	*l = out
@@ -133,14 +111,10 @@ func (l *AIProviderList) UnmarshalConfig(v any) error {
 func (l AIProviderList) MarshalConfig() any {
 	out := make(map[string]any, len(l))
 	for _, p := range l {
-		id := p.Name
-		if id == "" {
-			id = fallbackProviderName(p)
-		}
-		if id == "" {
+		if p.Name == "" {
 			continue
 		}
-		out[id] = p.MarshalConfig()
+		out[p.Name] = p.MarshalConfig()
 	}
 	return out
 }
@@ -150,62 +124,9 @@ func (AIProviderList) configSchema(g *schemaGen) Schema {
 	return Schema{Type: jsontype.Object, AdditionalProperties: new(g.subschema(reflect.TypeFor[LauncherAIProvider]()))}
 }
 
-// aiProviderDecode is LauncherAIProvider without its methods, for decoding
-// the config fields alone.
-type aiProviderDecode LauncherAIProvider
-
-// UnmarshalConfig implements Unmarshaler, accepting the old field names
-// (kind, url, model, name) beside the new ones.
-func (p *LauncherAIProvider) UnmarshalConfig(v any) error {
-	keys, get, ok := tableEntries(v)
-	if !ok {
-		return invalidType(v, "struct LauncherAIProvider")
-	}
-	entry := make(map[string]any, len(keys)+2)
-	for _, k := range keys {
-		entry[k] = get(k)
-	}
-	if name, ok := entry["name"]; ok {
-		delete(entry, "name")
-		if s, ok := name.(string); ok {
-			p.Name = strings.TrimSpace(s)
-		}
-	}
-	if _, has := entry["type"]; !has {
-		if kind, ok := entry["kind"]; ok {
-			entry["type"] = kind
-		}
-	}
-	delete(entry, "kind")
-	if _, has := entry["base-url"]; !has {
-		if u, ok := entry["url"]; ok {
-			entry["base-url"] = u
-		}
-	}
-	delete(entry, "url")
-	if _, has := entry["default-model"]; !has {
-		if model, ok := entry["model"]; ok {
-			if s, ok := model.(string); ok && strings.TrimSpace(s) != "" {
-				entry["default-model"] = strings.TrimSpace(s)
-				if _, hasModels := entry["models"]; !hasModels {
-					entry["models"] = []any{map[string]any{"id": strings.TrimSpace(s)}}
-				}
-			}
-		}
-	}
-	delete(entry, "model")
-	var tmp aiProviderDecode
-	if err := decodeInto(reflect.ValueOf(&tmp).Elem(), entry); err != nil {
-		return err
-	}
-	*p = LauncherAIProvider(tmp)
-	p.syncLegacy()
-	return nil
-}
-
-// MarshalConfig implements Marshaler, writing the new provider shape.
+// MarshalConfig implements Marshaler, writing the
+// configured fields of a provider.
 func (p LauncherAIProvider) MarshalConfig() any {
-	p.syncModern()
 	out := map[string]any{"type": string(p.Type)}
 	if p.BaseURL != "" {
 		out["base-url"] = p.BaseURL
@@ -281,7 +202,7 @@ func (e *UnsetHeaderError) Error() string {
 	return fmt.Sprintf("header %s: the environment variable %s is not set", e.Header, e.Variable)
 }
 
-// RequestHeaders are the headers to send, each "$NAME" resolved as
+// RequestHeaders are the headers to send, each "${NAME}" resolved as
 // ResolveSecret does. One that cannot be is an *UnsetHeaderError.
 func (p LauncherAIProvider) RequestHeaders() (map[string]string, error) {
 	headers := make(map[string]string, len(p.Headers))
@@ -295,53 +216,8 @@ func (p LauncherAIProvider) RequestHeaders() (map[string]string, error) {
 	return headers, nil
 }
 
-func (p LauncherAIProvider) providerID() string {
-	if p.Name != "" {
-		return p.Name
-	}
-	return fallbackProviderName(p)
-}
-
-func fallbackProviderName(p LauncherAIProvider) string { return "" }
-
-// Protocol is the provider's type, else the one its former kind names.
-func (p LauncherAIProvider) Protocol() LauncherProviderType {
-	if t := p.Type.Normalized(); t != "" {
-		return t
-	}
-	return p.Kind.Normalized()
-}
-
-// syncLegacy fills the old fields existing readers use from the new ones.
-func (p *LauncherAIProvider) syncLegacy() {
-	p.syncModern()
-	if p.Kind == "" {
-		p.Kind = p.Type
-	}
-	if p.URL == "" {
-		p.URL = p.BaseURL
-	}
-	if p.Model == "" {
-		p.Model = p.DefaultModelID()
-	}
-}
-
-// syncModern fills the new fields from the old ones when only the old
-// names were set (code built before the registry).
-func (p *LauncherAIProvider) syncModern() {
-	if p.Type == "" && p.Kind != "" {
-		p.Type = p.Kind.Normalized()
-	}
-	if p.BaseURL == "" && p.URL != "" {
-		p.BaseURL = p.URL
-	}
-	if p.DefaultModel == "" && p.Model != "" {
-		p.DefaultModel = p.Model
-		if len(p.Models) == 0 {
-			p.Models = []LauncherAIModel{{ID: p.Model}}
-		}
-	}
-}
+// Protocol is the provider's type as the constants spell it.
+func (p LauncherAIProvider) Protocol() LauncherProviderType { return p.Type.Normalized() }
 
 // LauncherProviderType is a [launcher] schema type.
 //
@@ -528,11 +404,9 @@ func LookupAIProviderKey(ctx context.Context, keyring client.Keyring, id string)
 func (c LauncherAIConfig) ProviderMap() map[string]LauncherAIProvider {
 	out := make(map[string]LauncherAIProvider, len(c.Providers))
 	for _, p := range c.Providers {
-		id := p.providerID()
-		if id == "" {
-			continue
+		if p.Name != "" {
+			out[p.Name] = p
 		}
-		out[id] = p
 	}
 	return out
 }
@@ -614,7 +488,7 @@ func (p LauncherAIProvider) DefaultModelID() string {
 // BaseURLOrDefault is the provider's base URL, else that of its region or its
 // type's default, "" when it has none.
 func (p LauncherAIProvider) BaseURLOrDefault() string {
-	if base := cmp.Or(strings.TrimSpace(p.BaseURL), strings.TrimSpace(p.URL)); base != "" {
+	if base := strings.TrimSpace(p.BaseURL); base != "" {
 		return base
 	}
 	kind := p.Protocol()
@@ -639,11 +513,6 @@ func SplitAIModelRef(ref string) (providerID, modelID string, ok bool) {
 	providerID, modelID, ok = strings.Cut(strings.TrimSpace(ref), "/")
 	return providerID, modelID, ok && providerID != "" && modelID != ""
 }
-
-// Follow-up (#970): the launcher chat's model picker lives in
-// shell/service/launcher/search/ and is updated separately, using
-// SelectedModel, ProviderByID and the registry above while keeping its
-// files' current compatibility fields populated.
 
 // SelectedModel is the model the config selects: the global default model
 // when set, else the default provider's default model. A model reference

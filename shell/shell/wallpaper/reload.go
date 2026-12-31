@@ -47,7 +47,7 @@ func applyWallpaperChange(svc *wallpaper.Service, old, next config.WallpaperConf
 			startCycling(svc, next)
 		}
 	}
-	if next.CyclingIntervalMins != old.CyclingIntervalMins {
+	if next.CyclingIntervalMinutes != old.CyclingIntervalMinutes {
 		svc.SetCyclingInterval(cyclingInterval(next))
 	}
 	if next.CyclingSameImage != old.CyclingSameImage {
@@ -73,7 +73,7 @@ func startCycling(svc *wallpaper.Service, cfg config.WallpaperConfig) {
 func outputs(svc *wallpaper.Service) []string { return slices.Sorted(maps.Keys(svc.Shown())) }
 
 func cyclingInterval(cfg config.WallpaperConfig) time.Duration {
-	return intconv.Duration(cfg.CyclingIntervalMins, time.Minute)
+	return intconv.Duration(cfg.CyclingIntervalMinutes, time.Minute)
 }
 
 func setFit(svc *wallpaper.Service, output string, fit wallpapermode.FitMode) {

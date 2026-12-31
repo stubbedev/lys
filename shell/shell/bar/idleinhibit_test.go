@@ -104,7 +104,7 @@ func TestALabelWithoutTheTimeLeftWakesForTheEndAlone(t *testing.T) {
 
 func TestLoadFileAppliesIdleInhibit(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	good := "modules:\n  idle-inhibit:\n    format: \"[{{ state }}]\"\n    startup-duration: 30\n    icon-active: tb-eye-symbolic\n"
+	good := "modules:\n  idle-inhibit:\n    format: \"[{{ state }}]\"\n    startup-minutes: 30\n    icon-active: tb-eye-symbolic\n"
 	if err := osWrite(path, good); err != nil {
 		t.Fatal(err)
 	}

@@ -359,8 +359,8 @@ func TestEnumSelectLabelsAndWrites(t *testing.T) {
 
 func TestNumberWritesWholeNumbersAndClamps(t *testing.T) {
 	k := testKit(t, "")
-	meta, _ := config.Field("osd.duration")
-	c, err := autoEditor(k, k.store.place("osd.duration"), "osd.duration", meta)
+	meta, _ := config.Field("osd.duration-ms")
+	c, err := autoEditor(k, k.store.place("osd.duration-ms"), "osd.duration-ms", meta)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +369,7 @@ func TestNumberWritesWholeNumbersAndClamps(t *testing.T) {
 		t.Fatalf("value %v, want the default 2500", n.root.Value())
 	}
 	n.root.KeyAction(widget.KeyUp, 0)
-	if v := k.store.value("osd.duration"); v != int64(2501) {
+	if v := k.store.value("osd.duration-ms"); v != int64(2501) {
 		t.Errorf("stored %#v, want int64 2501", v)
 	}
 	scale, _ := config.Field("styling.scale")
@@ -644,14 +644,14 @@ func TestValueStructFields(t *testing.T) {
 	if got := k.store.value("animations.osd.enter"); got != "zoom" {
 		t.Fatalf("enter = %v, want the config's zoom", got)
 	}
-	if err := k.store.set("animations.osd.enter-duration", int64(300)); err != nil {
+	if err := k.store.set("animations.osd.enter-duration-ms", int64(300)); err != nil {
 		t.Fatal(err)
 	}
 	if err := k.store.set("animations.osd.enter", "fade"); err != nil {
 		t.Fatal(err)
 	}
 	rv, _ := k.store.svc.RuntimeValue("animations.osd")
-	if m, _ := rv.(map[string]any); m["enter"] != "fade" || m["enter-duration"] != int64(300) {
+	if m, _ := rv.(map[string]any); m["enter"] != "fade" || m["enter-duration-ms"] != int64(300) {
 		t.Fatalf("runtime leaf = %#v, want both fields", rv)
 	}
 	if src := k.store.source("animations.osd.enter"); src.class != "warning" || !src.reset {
@@ -659,15 +659,15 @@ func TestValueStructFields(t *testing.T) {
 	}
 	// with_field_reset: the field takes the baseline's, the rest stays.
 	k.store.dropOverride("animations.osd.enter")
-	if k.store.value("animations.osd.enter") != "zoom" || k.store.value("animations.osd.enter-duration") != int64(300) {
+	if k.store.value("animations.osd.enter") != "zoom" || k.store.value("animations.osd.enter-duration-ms") != int64(300) {
 		t.Errorf("after reset enter %v duration %v, want zoom and 300 kept",
-			k.store.value("animations.osd.enter"), k.store.value("animations.osd.enter-duration"))
+			k.store.value("animations.osd.enter"), k.store.value("animations.osd.enter-duration-ms"))
 	}
-	k.store.unset("animations.osd.enter-duration")
-	if v := k.store.value("animations.osd.enter-duration"); v != nil {
+	k.store.unset("animations.osd.enter-duration-ms")
+	if v := k.store.value("animations.osd.enter-duration-ms"); v != nil {
 		t.Errorf("an unset field reads %v, want none", v)
 	}
-	if src := sourceOf(k.store, "animations.osd.enter-duration"); src.badge {
+	if src := sourceOf(k.store, "animations.osd.enter-duration-ms"); src.badge {
 		t.Errorf("an unset field badges: %+v", src)
 	}
 	// A field reset with no runtime value writes nothing.
@@ -751,7 +751,7 @@ func TestAnOptionalFractionKeepsItsFraction(t *testing.T) {
 
 func TestOptionalNumberInheritsUntilSet(t *testing.T) {
 	k := testKit(t, "")
-	const path = "animations.enter-duration"
+	const path = "animations.enter-duration-ms"
 	c := mustPartAt[*optionalNumber](shellControl(t, k, path, animationDuration).widget())
 	if !c.root.Empty() || c.root.Text() != "" {
 		t.Fatalf("an unset duration shows %q", c.root.Text())
@@ -2831,7 +2831,7 @@ func TestAnimationDurationRowsStopAtTheConfigMaximum(t *testing.T) {
 	}
 	seen := 0
 	for _, r := range rows {
-		if !strings.HasSuffix(r.path, "duration") || r.action {
+		if !strings.HasSuffix(r.path, "duration-ms") || r.action {
 			continue
 		}
 		seen++

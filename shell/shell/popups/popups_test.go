@@ -641,7 +641,7 @@ func TestCardsRestOpaqueWithoutBlur(t *testing.T) {
 // leaving resumes each with the time it had left.
 func TestHoverPausesTheStacksCountdown(t *testing.T) {
 	cfg := config.DefaultsNotification()
-	cfg.PopupDuration = 40
+	cfg.PopupDurationMS = 40
 	s := newSurface(t, cfg)
 	a := s.notify("mail", "A")
 	b := s.notify("mail", "B")
@@ -677,7 +677,7 @@ func TestHoverPausesTheStacksCountdown(t *testing.T) {
 // is: still under the pointer, expanded, its countdowns paused.
 func TestSyncKeepsTheHoveredStackOpen(t *testing.T) {
 	cfg := config.DefaultsNotification()
-	cfg.PopupDuration = 40
+	cfg.PopupDurationMS = 40
 	s := newSurface(t, cfg)
 	a := s.notify("mail", "A")
 	b := s.notify("mail", "B")
@@ -729,7 +729,7 @@ func TestStackLeavingUnderThePointer(t *testing.T) {
 func TestHoverPauseOffKeepsCounting(t *testing.T) {
 	cfg := config.DefaultsNotification()
 	cfg.PopupHoverPause = false
-	cfg.PopupDuration = 30
+	cfg.PopupDurationMS = 30
 	s := newSurface(t, cfg)
 	id := s.notify("app", "Bare")
 	s.sync()
@@ -747,7 +747,7 @@ func TestHoverPauseOffKeepsCounting(t *testing.T) {
 // leaves with the surface, and no stack is left to hear it.
 func TestReloadReleasesAHoveredStack(t *testing.T) {
 	cfg := config.DefaultsNotification()
-	cfg.PopupDuration = 40
+	cfg.PopupDurationMS = 40
 	s := newSurface(t, cfg)
 	id := s.notify("mail", "A")
 	s.sync()
@@ -1218,7 +1218,7 @@ func TestPopupMargins(t *testing.T) {
 
 func TestZeroPopupDurationSticks(t *testing.T) {
 	cfg := config.DefaultsNotification()
-	cfg.PopupDuration = 0
+	cfg.PopupDurationMS = 0
 	p, svc := newTestPopups(t, cfg)
 	svc.Receive(notifications.Request{AppName: "app", Summary: "Sticky"})
 	p.sync()

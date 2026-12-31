@@ -14,7 +14,7 @@ settings-modules-bitwarden-lock-with-session = Verrouiller avec la session
 settings-modules-bitwarden-unlock-with-session = Déverrouiller avec la session
     .description = Déverrouiller le coffre avec le mot de passe de l'écran de verrouillage, s'il est le mot de passe principal
 
-settings-modules-bitwarden-clipboard-clear = Vider le presse-papiers après
+settings-modules-bitwarden-clipboard-clear-seconds = Vider le presse-papiers après
     .description = Combien de temps un secret copié reste dans le presse-papiers, sauf si autre chose a été copié depuis
 
 settings-modules-bitwarden-network-folder = Dossier réseau

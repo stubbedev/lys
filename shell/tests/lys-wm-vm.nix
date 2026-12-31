@@ -226,7 +226,7 @@ in {
       enabled = true;
     };
     animations.indicators = false;
-    osd.duration = 8000;
+    osd.duration-ms = 8000;
     wallpaper.wallpaper = "${flatWallpaper}";
     bar.layout = [
       {

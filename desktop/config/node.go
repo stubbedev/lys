@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/stubbedev/lys/lib/envref"
 )
 
 // node is somewhere in the tree of a config: its dot path, the type of its
@@ -113,7 +115,7 @@ const maskedSecret = "(hidden)"
 func (n node) masked(v any) any {
 	return n.replaceSecrets(v, func(_ node, secret any) any {
 		if text, ok := secret.(string); ok {
-			if _, refers := referredVariable(text); refers || text == "" {
+			if text == "" || envref.Alone(text) || formerReference.Get().MatchString(text) {
 				return secret
 			}
 		}

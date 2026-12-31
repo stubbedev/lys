@@ -2,7 +2,7 @@
 
 ## Idle Inhibit Module Configuration
 
-settings-modules-idle-inhibit-startup-duration = Duración predeterminada
+settings-modules-idle-inhibit-startup-minutes = Duración predeterminada
     .description = Cuánto dura mantener activo al activarlo
 
 settings-modules-idle-inhibit-icon-inactive = Icono de inactivo

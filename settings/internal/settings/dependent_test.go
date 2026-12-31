@@ -171,18 +171,18 @@ func TestADurationReadsInWholeMilliseconds(t *testing.T) {
 }
 
 func TestDurationsAreSlidersThatKeepALongerValue(t *testing.T) {
-	k := testKit(t, "animations:\n  duration: 5000\n  ui-duration: 150\ndock:\n  enabled: true\n  auto-hide: true\n")
+	k := testKit(t, "animations:\n  duration-ms: 5000\n  ui-duration-ms: 150\ndock:\n  enabled: true\n  auto-hide: true\n")
 	motion := layoutPage(t, k, "motion")
-	long, ok := partAt[*softRange](rowOf(t, motion, "animations.duration").ctl.widget())
+	long, ok := partAt[*softRange](rowOf(t, motion, "animations.duration-ms").ctl.widget())
 	if !ok {
-		t.Fatalf("the animation duration is a %T", rowOf(t, motion, "animations.duration").ctl)
+		t.Fatalf("the animation duration is a %T", rowOf(t, motion, "animations.duration-ms").ctl)
 	}
 	if got, end := long.number.root.Value(), long.root.Knob.Value(); got != 5000 || end != animationSliderMS {
 		t.Errorf("5 s reads %v in the number and %v on the slider", got, end)
 	}
-	short := mustPartAt[*softRange](rowOf(t, motion, "animations.ui-duration").ctl.widget())
+	short := mustPartAt[*softRange](rowOf(t, motion, "animations.ui-duration-ms").ctl.widget())
 	short.root.OnCommit(300)
-	if got := k.store.value("animations.ui-duration"); got != int64(300) {
+	if got := k.store.value("animations.ui-duration-ms"); got != int64(300) {
 		t.Errorf("sliding the UI duration to 300 ms stored %v", got)
 	}
 	dock := layoutPage(t, k, "dock")
@@ -203,7 +203,7 @@ func TestASpeedSetsTheThreeDurationsTogether(t *testing.T) {
 		t.Fatalf("the default durations read as %q, want normal", c.current)
 	}
 	c.choose("fast")
-	want := map[string]int64{"animations.duration": 100, "animations.ui-duration": 125, "animations.interaction-duration": 75}
+	want := map[string]int64{"animations.duration-ms": 100, "animations.ui-duration-ms": 125, "animations.interaction-duration-ms": 75}
 	for path, ms := range want {
 		if got := k.store.value(path); got != ms {
 			t.Errorf("fast stored %s = %v, want %d", path, got, ms)
@@ -213,13 +213,13 @@ func TestASpeedSetsTheThreeDurationsTogether(t *testing.T) {
 		t.Errorf("after choosing fast the cards show %q", c.current)
 	}
 	c.choose("instant")
-	if got := k.store.value("animations.ui-duration"); got != int64(0) {
+	if got := k.store.value("animations.ui-duration-ms"); got != int64(0) {
 		t.Errorf("instant stored a UI duration of %v", got)
 	}
 }
 
 func TestDurationsNoSpeedGivesShowNoSpeedChosen(t *testing.T) {
-	_, c := speedCards(t, "animations:\n  duration: 200\n  ui-duration: 900\n")
+	_, c := speedCards(t, "animations:\n  duration-ms: 200\n  ui-duration-ms: 900\n")
 	if c.current != "" {
 		t.Errorf("hand-set durations read as the speed %q", c.current)
 	}
@@ -231,8 +231,8 @@ func TestDurationsNoSpeedGivesShowNoSpeedChosen(t *testing.T) {
 func TestTheMotionRowsRestWhileAnimationsAreOff(t *testing.T) {
 	k := testKit(t, "animations:\n  enabled: false\n")
 	p := layoutPage(t, k, "motion")
-	speed := p.rows[slices.IndexFunc(p.rows, func(r *fieldRow) bool { return r.action && r.path == "animations.duration" })]
-	transition, exact := rowOf(t, p, "animations.transition"), rowOf(t, p, "animations.duration")
+	speed := p.rows[slices.IndexFunc(p.rows, func(r *fieldRow) bool { return r.action && r.path == "animations.duration-ms" })]
+	transition, exact := rowOf(t, p, "animations.transition"), rowOf(t, p, "animations.duration-ms")
 	if widget.IsEnabled(speed.widget()) || widget.IsEnabled(transition.widget()) || widget.IsEnabled(exact.widget()) {
 		t.Fatalf("with animations off the speed is enabled %v, the transition %v, the duration %v", widget.IsEnabled(speed.widget()), widget.IsEnabled(transition.widget()), widget.IsEnabled(exact.widget()))
 	}

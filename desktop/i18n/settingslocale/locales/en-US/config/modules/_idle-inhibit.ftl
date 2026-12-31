@@ -2,7 +2,7 @@
 
 ## Idle Inhibit Module Configuration
 
-settings-modules-idle-inhibit-startup-duration = Default Duration
+settings-modules-idle-inhibit-startup-minutes = Default Duration
     .description = How long keeping awake lasts when it is switched on
 
 settings-modules-idle-inhibit-icon-inactive = Inactive Icon

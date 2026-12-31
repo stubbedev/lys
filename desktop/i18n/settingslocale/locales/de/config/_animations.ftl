@@ -1,7 +1,7 @@
 settings-animations-enabled = Aktiviert
     .description = Ein- und Ausblenden von OSD, Toasts und Benachrichtigungen animieren und Symbolwechsel überblenden
 
-settings-animations-duration = Dauer
+settings-animations-duration-ms = Dauer
     .description = Animationsdauer in Millisekunden
 
 settings-animations-transition = Übergang
@@ -13,16 +13,16 @@ settings-animations-enter = Einblendübergang
 settings-animations-exit = Ausblendübergang
     .description = Übergang beim Verschwinden von Oberflächen. Ohne Wert Abheben
 
-settings-animations-enter-duration = Einblenddauer
+settings-animations-enter-duration-ms = Einblenddauer
     .description = Dauer der Einblendanimation in Millisekunden. Ohne Wert wird Dauer verwendet
 
-settings-animations-exit-duration = Ausblenddauer
+settings-animations-exit-duration-ms = Ausblenddauer
     .description = Dauer der Ausblendanimation in Millisekunden. Ohne Wert wird Dauer verwendet
 
-settings-animations-interaction-duration = Interaktionsdauer
+settings-animations-interaction-duration-ms = Interaktionsdauer
     .description = Dauer in ms von Hover- und Seitenübergängen in Dropdowns. Deaktivierte Animationen entfernen sie
 
-settings-animations-ui-duration = UI-Dauer
+settings-animations-ui-duration-ms = UI-Dauer
     .description = Basisdauer in ms für allgemeine kleine UI-Übergänge (Hover, Fokus, Farbüberblendungen)
 
 settings-animations-reduced-motion = Reduzierte Bewegung

@@ -13,7 +13,7 @@ settings-modules-nightlight-schedule = Schema
 settings-modules-nightlight-custom-hours = Tijden
     .description = Wanneer het filter inschakelt en wanneer het weer uitschakelt
 
-settings-modules-nightlight-transition-duration = Overgang
+settings-modules-nightlight-transition-minutes = Overgang
     .description = Duur van de overgang tussen dag en nacht in minuten, 0 voor direct wisselen (0-120)
 
 settings-modules-nightlight-location = Locatie

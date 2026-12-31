@@ -1,7 +1,7 @@
 settings-animations-enabled = Enabled
     .description = Animate enter/exit of the OSD, toasts, and notifications, and crossfade icon changes
 
-settings-animations-duration = Duration
+settings-animations-duration-ms = Duration
     .description = Animation length in milliseconds
 
 settings-animations-transition = Transition
@@ -13,16 +13,16 @@ settings-animations-enter = Enter Transition
 settings-animations-exit = Exit Transition
     .description = Transition used when surfaces disappear. Lift unless set
 
-settings-animations-enter-duration = Enter Duration
+settings-animations-enter-duration-ms = Enter Duration
     .description = Enter animation length in milliseconds. Unset falls back to Duration
 
-settings-animations-exit-duration = Exit Duration
+settings-animations-exit-duration-ms = Exit Duration
     .description = Exit animation length in milliseconds. Unset falls back to Duration
 
-settings-animations-interaction-duration = Interaction Duration
+settings-animations-interaction-duration-ms = Interaction Duration
     .description = Length in ms of in-dropdown hover and page transitions. Disabled animations remove them
 
-settings-animations-ui-duration = UI Duration
+settings-animations-ui-duration-ms = UI Duration
     .description = Base length in ms for general UI micro-transitions (hover, focus, color fades)
 
 settings-animations-reduced-motion = Reduced motion

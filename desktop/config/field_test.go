@@ -32,7 +32,7 @@ func TestFieldReadsATypesSchemaOnce(t *testing.T) {
 func TestFieldPicksTheEditorFromTheType(t *testing.T) {
 	for path, want := range map[string]FieldMeta{
 		"osd.enabled":                         {Kind: FieldBool, Type: "boolean"},
-		"osd.duration":                        {Kind: FieldInt, Type: "uint32", Min: 0, Max: math.MaxUint32},
+		"osd.duration-ms":                     {Kind: FieldInt, Type: "uint32", Min: 0, Max: math.MaxUint32},
 		"bar.background-opacity":              {Kind: FieldInt, Type: "Percentage", Min: 0, Max: 100},
 		"styling.scale":                       {Kind: FieldFloat, Type: "ScaleFactor", Min: 0.25, Max: 3},
 		"osd.monitor":                         {Kind: FieldText, Type: "OsdMonitor", Variants: []string{"primary"}},
@@ -47,7 +47,7 @@ func TestFieldPicksTheEditorFromTheType(t *testing.T) {
 	if m, _ := Field("modules.battery.level-icons"); m.Elem == nil || m.Elem.Kind != FieldText {
 		t.Errorf("a string list's items = %+v, want text", m.Elem)
 	}
-	if m, _ := Field("osd.duration"); m.Elem != nil {
+	if m, _ := Field("osd.duration-ms"); m.Elem != nil {
 		t.Error("a number has items")
 	}
 	pos, _ := Field("osd.position")
@@ -138,11 +138,11 @@ func TestEnumLabelKey(t *testing.T) {
 
 func TestLeafPathSplitsAtTheValueStruct(t *testing.T) {
 	for path, want := range map[string][2]string{
-		"osd.enabled":                           {"osd.enabled", ""},
-		"animations.osd":                        {"animations.osd", ""},
-		"animations.osd.enter":                  {"animations.osd", "enter"},
-		"animations.share-picker.exit-duration": {"animations.share-picker", "exit-duration"},
-		"modules.notification.icon-name":        {"modules.notifications.icon-name", ""},
+		"osd.enabled":          {"osd.enabled", ""},
+		"animations.osd":       {"animations.osd", ""},
+		"animations.osd.enter": {"animations.osd", "enter"},
+		"animations.share-picker.exit-duration-ms": {"animations.share-picker", "exit-duration-ms"},
+		"modules.notification.icon-name":           {"modules.notifications.icon-name", ""},
 	} {
 		leaf, sub, ok := LeafPath(path)
 		if !ok || leaf != want[0] || sub != want[1] {
@@ -154,9 +154,9 @@ func TestLeafPathSplitsAtTheValueStruct(t *testing.T) {
 			t.Errorf("LeafPath(%s) = %q %q, want none", path, leaf, sub)
 		}
 	}
-	m, ok := Field("animations.osd.enter-duration")
+	m, ok := Field("animations.osd.enter-duration-ms")
 	if !ok || m.Kind != FieldInt || !m.Optional || m.Max != float64(AnimationMSMax) {
-		t.Errorf("Field(animations.osd.enter-duration) = %+v %v, want an optional AnimationMS", m, ok)
+		t.Errorf("Field(animations.osd.enter-duration-ms) = %+v %v, want an optional AnimationMS", m, ok)
 	}
 	if e, ok := Field("animations.osd.enter"); !ok || e.Kind != FieldEnum || e.Type != "AnimationType" || !e.Optional {
 		t.Errorf("Field(animations.osd.enter) = %+v %v, want an optional AnimationType", e, ok)

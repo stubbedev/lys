@@ -25,7 +25,7 @@ Wallpaper rendering, cycling, and per-monitor overrides.
 |---|---|---|---|
 | `cycling-directory` | [`Directory`](/shell/config/types#directory) | `""` | Directory of images to cycle through. Set it to enable cycling; leave empty to disable. Takes precedence over the single `wallpaper` image. |
 | `cycling-mode` | [`CyclingMode`](/shell/config/types#cycling-mode) | `"sequential"` | Wallpaper cycling order. |
-| `cycling-interval-mins` | [`CyclingInterval`](/shell/config/types#cycling-interval) | `15` | Time between wallpaper changes in minutes. |
+| `cycling-interval-minutes` | [`CyclingInterval`](/shell/config/types#cycling-interval) | `15` | Time between wallpaper changes in minutes. |
 | `cycling-same-image` | bool | `false` | Show the same cycling wallpaper on all monitors. Only affects shuffle mode since sequential already displays the same image. |
 
 ## Per-monitor overrides
@@ -59,7 +59,7 @@ wallpaper:
   fit-mode: fill
   cycling-directory: ""
   cycling-mode: sequential
-  cycling-interval-mins: 15
+  cycling-interval-minutes: 15
   cycling-same-image: false
   picker-directories: []
   oled-dim: false

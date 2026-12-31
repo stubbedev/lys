@@ -1,7 +1,7 @@
 settings-animations-enabled = Ingeschakeld
     .description = Het verschijnen/verdwijnen van de OSD, pop-ups en meldingen animeren, en pictogramwisselingen laten overvloeien
 
-settings-animations-duration = Duur
+settings-animations-duration-ms = Duur
     .description = Animatieduur in milliseconden
 
 settings-animations-transition = Overgang
@@ -13,16 +13,16 @@ settings-animations-enter = Verschijnovergang
 settings-animations-exit = Verdwijnovergang
     .description = Overgang die wordt gebruikt wanneer oppervlakken verdwijnen. Niet ingesteld: Optillen
 
-settings-animations-enter-duration = Verschijnduur
+settings-animations-enter-duration-ms = Verschijnduur
     .description = Duur van de verschijnanimatie in milliseconden. Niet ingesteld valt terug op Duur
 
-settings-animations-exit-duration = Verdwijnduur
+settings-animations-exit-duration-ms = Verdwijnduur
     .description = Duur van de verdwijnanimatie in milliseconden. Niet ingesteld valt terug op Duur
 
-settings-animations-interaction-duration = Interactieduur
+settings-animations-interaction-duration-ms = Interactieduur
     .description = Duur in ms van zweef- en pagina-overgangen in uitklapmenu's. Uitgeschakelde animaties verwijderen ze
 
-settings-animations-ui-duration = UI-duur
+settings-animations-ui-duration-ms = UI-duur
     .description = Basisduur in ms voor algemene micro-overgangen in de interface (zweven, focus, kleurovergangen)
 
 settings-animations-reduced-motion = Minder beweging

@@ -46,7 +46,7 @@ settings-modules-notifications-popup-monitor = Popup Monitor
 settings-modules-notifications-popup-layer = Popup Layer
     .description = Layer-shell layer popup notifications are placed on. Tearing mode demotes overlay to top.
 
-settings-modules-notifications-popup-duration = Auto-Dismiss
+settings-modules-notifications-popup-duration-ms = Auto-Dismiss
     .description = How long popups stay visible before closing
 
 settings-modules-notifications-popup-hover-pause = Pause on Hover

@@ -28,7 +28,7 @@ func TestWeatherSettingsMapsTheConfig(t *testing.T) {
 	oslo := geo.NewPlace("Oslo", mustCoordinates(59.91, 10.75))
 	cfg.Location = config.NewPlace(oslo)
 	cfg.Provider = config.WeatherProviderWeatherApi
-	ref := "$LYS_SHELL_TEST_WEATHER_KEY"
+	ref := "${LYS_SHELL_TEST_WEATHER_KEY}"
 	cfg.WeatherapiKey = &ref
 	cfg.RefreshIntervalSeconds = 90
 	s := weatherSettings(cfg)
@@ -42,7 +42,7 @@ func TestWeatherSettingsMapsTheConfig(t *testing.T) {
 		t.Errorf("an unset key resolved to %+v", s.VisualCrossingKey)
 	}
 	const unset = "LYS_SHELL_TEST_WEATHER_UNSET"
-	missing := "$" + unset
+	missing := "${" + unset + "}"
 	cfg.WeatherapiKey = &missing
 	if got := weatherSettings(cfg).WeatherAPIKey; got != (weather.Key{UnsetVariable: unset}) {
 		t.Errorf("the key of an unset variable = %+v", got)

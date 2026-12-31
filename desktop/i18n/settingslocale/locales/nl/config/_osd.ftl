@@ -7,7 +7,7 @@ settings-osd-presets = Pop-upvoorinstellingen
 settings-osd-position = Positie
     .description = Waar de OSD op het scherm verschijnt
 
-settings-osd-duration = Duur
+settings-osd-duration-ms = Duur
     .description = Hoe lang de OSD zichtbaar blijft voordat hij automatisch sluit
 
 settings-osd-monitor = Monitor

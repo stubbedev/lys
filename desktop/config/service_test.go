@@ -470,20 +470,27 @@ func TestSecrets(t *testing.T) {
 		t.Cleanup(func() { _ = os.Unsetenv(k) })
 	}
 	LoadEnvFiles(dir)
-	if got, _ := ResolveSecret("$LYS_SHELL_TEST_A"); got != "preset" {
+	if got, _ := ResolveSecret("${LYS_SHELL_TEST_A}"); got != "preset" {
 		t.Errorf("an existing variable was overridden: %q", got)
 	}
-	if got, unset := ResolveSecret("$LYS_SHELL_TEST_B"); unset != "" || got != "two words" {
+	if got, unset := ResolveSecret("${LYS_SHELL_TEST_B}"); unset != "" || got != "two words" {
 		t.Errorf("B = %q, %q unset", got, unset)
 	}
-	if got, unset := ResolveSecret("$LYS_SHELL_TEST_C"); unset != "" || got != "three" {
+	if got, unset := ResolveSecret("${LYS_SHELL_TEST_C}"); unset != "" || got != "three" {
 		t.Errorf("C = %q, %q unset", got, unset)
 	}
-	if _, unset := ResolveSecret("$LYS_SHELL_TEST_D"); unset == "" {
+	if _, unset := ResolveSecret("${LYS_SHELL_TEST_D}"); unset == "" {
 		t.Error("not.env is not a secrets file")
 	}
 	if got, unset := ResolveSecret("literal"); unset != "" || got != "literal" {
 		t.Errorf("literal = %q", got)
+	}
+	var got string
+	if out := logged(t, func() { got, _ = ResolveSecret("$LYS_SHELL_TEST_B") }); got != "two words" || !strings.Contains(out, "deprecated") || strings.Contains(out, "LYS_SHELL_TEST_B") {
+		t.Errorf("the former spelling = %q, log %q; want the variable, and a warning without its name", got, out)
+	}
+	if out := logged(t, func() { got, _ = ResolveSecret("Bearer ${LYS_SHELL_TEST_B}") }); got != "Bearer two words" || out != "" {
+		t.Errorf("a variable within a value = %q, log %q", got, out)
 	}
 	if !isEnvFile("/x/.env") || !isEnvFile("/x/.a.env") || isEnvFile("/x/a.env") {
 		t.Error("isEnvFile")
@@ -589,13 +596,13 @@ func TestADefaultByPathWalksTheDefaultsEncodedOnceAndHandsOutACopy(t *testing.T)
 func costService(t *testing.T) *Service {
 	t.Helper()
 	dir := t.TempDir()
-	writeFile(t, dir, "config.yaml", "bar:\n  location: bottom\nanimations:\n  osd:\n    enter: fade\n    exit-duration: 120\nlauncher:\n  display-names:\n    drun: apps\n    run: commands\n")
+	writeFile(t, dir, "config.yaml", "bar:\n  location: bottom\nanimations:\n  osd:\n    enter: fade\n    exit-duration-ms: 120\nlauncher:\n  display-names:\n    drun: apps\n    run: commands\n")
 	svc := Load(dir, DiscardDiagnostics)
 	t.Cleanup(svc.Close)
 	for path, v := range map[string]any{
 		"bar.layer":                          "overlay",
 		"modules.window-title.icon-mappings": map[string]any{"firefox": "web", "foot": "term"},
-		"animations.dropdown":                map[string]any{"enter-duration": int64(90)},
+		"animations.dropdown":                map[string]any{"enter-duration-ms": int64(90)},
 		"modules.notification.icon-name":     "bell",
 		"general.font-sans":                  "Sans",
 		"styling.palette.bg":                 "#101010",

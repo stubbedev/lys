@@ -519,7 +519,7 @@ func pageStack() *widget.Stack {
 }
 
 // pageSlide gives a dropdown's page stack its slide between pages at
-// the configured interaction-duration (zero, an instant switch, with
+// the configured interaction-duration-ms (zero, an instant switch, with
 // animations off), a cross-fade under reduced motion.
 func pageSlide(s *widget.Stack, cfg *config.Config) {
 	if !cfg.Animations.PagesSlide() {

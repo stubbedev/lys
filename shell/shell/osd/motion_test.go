@@ -28,7 +28,7 @@ func TestTheOsdMovesInAndOutAndBack(t *testing.T) {
 				t.Fatal(err)
 			}
 			h := readyHarness(t, cfg)
-			dismiss := time.Duration(cfg.Osd.Duration) * time.Millisecond
+			dismiss := time.Duration(cfg.Osd.DurationMS) * time.Millisecond
 			now := time.Unix(1750000000, 0)
 			clock := anim.NewClock(func() time.Time { return now })
 			h.osd.Show(osdview.Slider("a", "", 1, false))

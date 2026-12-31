@@ -237,7 +237,7 @@ func bitwardenPage(*config.Config) pageSpec {
 			{title: "settings-section-bitwarden-security", rows: []rowSpec{
 				field(m + ".lock-with-session"),
 				field(m + ".unlock-with-session"),
-				field(m+".clipboard-clear", durationChips(inSeconds, after(10*time.Second), after(30*time.Second), after(time.Minute), after(5*time.Minute), zeroAs(never))),
+				field(m+".clipboard-clear-seconds", durationChips(inSeconds, after(10*time.Second), after(30*time.Second), after(time.Minute), after(5*time.Minute), zeroAs(never))),
 			}},
 			{title: "settings-section-bitwarden-integrations", rows: []rowSpec{field(m+".network-folder", vaultFolderRow), field(m+".portal-folder", vaultFolderRow)}},
 			{title: "settings-section-generator", rows: []rowSpec{
@@ -346,7 +346,7 @@ func displayLightSections() []sectionSpec {
 			field(m + ".auto-schedule"),
 			field(m+".schedule", scheduled),
 			field(m+".custom-hours", clockRangeRow, following(config.NightlightScheduleCustom)),
-			field(m+".transition-duration", durationChips(inMinutes, zeroAs(instant), after(15*time.Minute), after(30*time.Minute), after(time.Hour)), scheduled),
+			field(m+".transition-minutes", durationChips(inMinutes, zeroAs(instant), after(15*time.Minute), after(30*time.Minute), after(time.Hour)), scheduled),
 			field(m+".location", locationRow(automaticOrPinned), following(config.NightlightScheduleSun)),
 		}},
 		{title: "settings-section-nightlight-display", advanced: true, rows: []rowSpec{field(m+".gamma", gammaPercent)}},
@@ -370,7 +370,7 @@ func idleInhibitPage(*config.Config) pageSpec {
 	const m = "modules.idle-inhibit"
 	return barItemPage(config.ModuleIdleInhibit, pageSpec{navKey: "settings-nav-idle-inhibit", icon: symbolic.Coffee, header: "settings-page-idle-inhibit"}, barItemParts{
 		sections: []sectionSpec{{title: "settings-section-general", rows: []rowSpec{
-			field(m+".startup-duration", durationChips(inMinutes, after(15*time.Minute), after(30*time.Minute), after(time.Hour), after(2*time.Hour), zeroAs(untilOff))),
+			field(m+".startup-minutes", durationChips(inMinutes, after(15*time.Minute), after(30*time.Minute), after(time.Hour), after(2*time.Hour), zeroAs(untilOff))),
 			field(m + ".format"),
 		}}},
 		icons: iconPerState(m+".icon-inactive", m+".icon-active"),

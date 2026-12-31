@@ -12,7 +12,7 @@ func TestWallpaperSectionLoads(t *testing.T) {
   wallpaper: /w/a.png
   fit-mode: center
   cycling-mode: shuffle
-  cycling-interval-mins: 30
+  cycling-interval-minutes: 30
   monitors:
     - name: DP-1
       wallpaper: /w/dp.png
@@ -22,7 +22,7 @@ func TestWallpaperSectionLoads(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := cfg.Wallpaper
-	if w.Wallpaper != "/w/a.png" || w.FitMode != wallpapermode.FitCenter || w.CyclingMode != wallpapermode.CyclingShuffle || w.CyclingIntervalMins != 30 {
+	if w.Wallpaper != "/w/a.png" || w.FitMode != wallpapermode.FitCenter || w.CyclingMode != wallpapermode.CyclingShuffle || w.CyclingIntervalMinutes != 30 {
 		t.Errorf("wallpaper = %+v", w)
 	}
 	m, ok := w.Monitor("DP-1")
@@ -35,13 +35,13 @@ func TestWallpaperSectionLoads(t *testing.T) {
 }
 
 func TestWallpaperIntervalClampsToItsFloor(t *testing.T) {
-	path := writeFile(t, t.TempDir(), "config.yaml", "wallpaper:\n  cycling-interval-mins: 0\n")
+	path := writeFile(t, t.TempDir(), "config.yaml", "wallpaper:\n  cycling-interval-minutes: 0\n")
 	cfg, err := LoadFile(path)
 	if err != nil {
 		t.Fatalf("a clamp is a warning, not an error: %v", err)
 	}
-	if cfg.Wallpaper.CyclingIntervalMins != CyclingIntervalMin {
-		t.Errorf("interval = %d, want the floor", cfg.Wallpaper.CyclingIntervalMins)
+	if cfg.Wallpaper.CyclingIntervalMinutes != CyclingIntervalMin {
+		t.Errorf("interval = %d, want the floor", cfg.Wallpaper.CyclingIntervalMinutes)
 	}
 }
 

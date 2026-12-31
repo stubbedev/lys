@@ -102,7 +102,7 @@ type BitwardenConfig struct {
 	UnlockWithSession bool `cfg:"unlock-with-session"`
 	// Clear a copied secret from the clipboard after this many seconds,
 	// unless something else was copied since. 0 leaves it there.
-	ClipboardClear uint32 `cfg:"clipboard-clear"`
+	ClipboardClearSeconds uint32 `cfg:"clipboard-clear-seconds,deprecated=clipboard-clear"`
 	// Vault folder whose logins answer for Wi-Fi, 802.1X and VPN passwords
 	// while the vault is open. A login is named exactly like its connection,
 	// and does not ask for the master password again. Empty turns this off.
@@ -114,11 +114,11 @@ type BitwardenConfig struct {
 	PortalFolder string `cfg:"portal-folder"`
 	// Password presets the dropdown's generator offers. Generating
 	// copies a new password as a secret, cleared after
-	// `clipboard-clear`.
+	// `clipboard-clear-seconds`.
 	GeneratorPasswords []BitwardenPasswordPreset `cfg:"generator-passwords"`
 	// Passphrase presets the dropdown's generator offers, of words from
 	// the EFF large wordlist. Generating copies a new passphrase as a
-	// secret, cleared after `clipboard-clear`.
+	// secret, cleared after `clipboard-clear-seconds`.
 	GeneratorPassphrases []BitwardenPassphrasePreset `cfg:"generator-passphrases"`
 	// Format string for the label.
 	//
@@ -167,33 +167,33 @@ func DefaultsBitwarden() BitwardenConfig {
 	password, passphrase := DefaultsBitwardenPasswordPreset(), DefaultsBitwardenPassphrasePreset()
 	password.Name, passphrase.Name = "Password", "Passphrase"
 	return BitwardenConfig{
-		Server:               mustBitwardenServer(vaultserver.CloudUS),
-		Email:                "",
-		LockWithSession:      true,
-		UnlockWithSession:    false,
-		ClipboardClear:       30,
-		NetworkFolder:        "",
-		PortalFolder:         "",
-		GeneratorPasswords:   []BitwardenPasswordPreset{password},
-		GeneratorPassphrases: []BitwardenPassphrasePreset{passphrase},
-		Format:               "{{ count }}",
-		IconLocked:           symbolic.Lock,
-		IconUnlocked:         symbolic.LockOpen,
-		BorderShow:           false,
-		BorderColor:          TokenBlue.Color(),
-		IconShow:             true,
-		Tooltip:              true,
-		IconColor:            ColorValue{Kind: ColorAuto},
-		IconBgColor:          TokenBlue.Color(),
-		LabelShow:            false,
-		LabelColor:           TokenFgDefault.Color(),
-		LabelMaxLength:       0,
-		ButtonBgColor:        TokenBgSurfaceElevated.Color(),
-		LeftClick:            OpenDropdown(DropdownBitwarden),
-		RightClick:           ClickAction{},
-		MiddleClick:          ClickAction{},
-		ScrollUp:             ClickAction{},
-		ScrollDown:           ClickAction{},
+		Server:                mustBitwardenServer(vaultserver.CloudUS),
+		Email:                 "",
+		LockWithSession:       true,
+		UnlockWithSession:     false,
+		ClipboardClearSeconds: 30,
+		NetworkFolder:         "",
+		PortalFolder:          "",
+		GeneratorPasswords:    []BitwardenPasswordPreset{password},
+		GeneratorPassphrases:  []BitwardenPassphrasePreset{passphrase},
+		Format:                "{{ count }}",
+		IconLocked:            symbolic.Lock,
+		IconUnlocked:          symbolic.LockOpen,
+		BorderShow:            false,
+		BorderColor:           TokenBlue.Color(),
+		IconShow:              true,
+		Tooltip:               true,
+		IconColor:             ColorValue{Kind: ColorAuto},
+		IconBgColor:           TokenBlue.Color(),
+		LabelShow:             false,
+		LabelColor:            TokenFgDefault.Color(),
+		LabelMaxLength:        0,
+		ButtonBgColor:         TokenBgSurfaceElevated.Color(),
+		LeftClick:             OpenDropdown(DropdownBitwarden),
+		RightClick:            ClickAction{},
+		MiddleClick:           ClickAction{},
+		ScrollUp:              ClickAction{},
+		ScrollDown:            ClickAction{},
 	}
 }
 

@@ -157,7 +157,7 @@ func TestDisabledOsdNeverShows(t *testing.T) {
 
 func TestAnUndoStaysWhileThePointerIsOverIt(t *testing.T) {
 	h := readyHarness(t, quietConfig())
-	dismiss := time.Duration(config.DefaultsOsd().Duration) * time.Millisecond
+	dismiss := time.Duration(config.DefaultsOsd().DurationMS) * time.Millisecond
 	h.osd.Show(osdview.Toast("copied", ""))
 	h.osd.hover(true)
 	if h.pending() != 1 {
@@ -264,7 +264,7 @@ func TestMarginsInsetOnlyTheAnchoredEdges(t *testing.T) {
 	}
 }
 
-// A toast's duration overrides osd.duration; only the latest event's
+// A toast's duration overrides osd.duration-ms; only the latest event's
 // timer dismisses, and the dismissal unmaps after the exit.
 func TestDismissFollowsTheLatestEvent(t *testing.T) {
 	h := readyHarness(t, quietConfig())
@@ -278,7 +278,7 @@ func TestDismissFollowsTheLatestEvent(t *testing.T) {
 	if h.opened[0].closed {
 		t.Fatal("a superseded event's timer that fired before its stop dismissed the OSD")
 	}
-	h.fire(t, time.Duration(config.DefaultsOsd().Duration)*time.Millisecond)
+	h.fire(t, time.Duration(config.DefaultsOsd().DurationMS)*time.Millisecond)
 	if !h.opened[0].closed {
 		t.Error("the latest event's timer did not dismiss the OSD")
 	}
@@ -629,7 +629,7 @@ func TestFailedLockKeySourceRetriesOnTheNextEnable(t *testing.T) {
 // showed: nothing is built again.
 func TestAShowAfterADismissalReusesTheTree(t *testing.T) {
 	h := readyHarness(t, quietConfig())
-	dismiss := time.Duration(config.DefaultsOsd().Duration) * time.Millisecond
+	dismiss := time.Duration(config.DefaultsOsd().DurationMS) * time.Millisecond
 	h.osd.Show(osdview.Slider("a", "", 1, false))
 	h.fire(t, dismiss)
 	h.osd.Show(osdview.Slider("b", "", 2, false))
@@ -661,7 +661,7 @@ func TestAShowAfterADismissalReusesTheTree(t *testing.T) {
 // at the scale.
 func TestAScaleChangeBuildsTheTreeAgain(t *testing.T) {
 	h := readyHarness(t, quietConfig())
-	dismiss := time.Duration(config.DefaultsOsd().Duration) * time.Millisecond
+	dismiss := time.Duration(config.DefaultsOsd().DurationMS) * time.Millisecond
 	h.osd.Show(osdview.Slider("a", "", 1, false))
 	h.fire(t, dismiss)
 	next := quietConfig()
@@ -685,7 +685,7 @@ func TestOsdFadesInFromAReadableOpacity(t *testing.T) {
 		t.Errorf("the OSD fade starts at %v, want %v", got, reveal.FadeFrom)
 	}
 	rev.Finish()
-	h.fire(t, time.Duration(cfg.Osd.Duration)*time.Millisecond)
+	h.fire(t, time.Duration(cfg.Osd.DurationMS)*time.Millisecond)
 	rev.Finish()
 	if got := rev.Progress(); got != 0 {
 		t.Errorf("the exit lands at %v, want hidden", got)
@@ -760,7 +760,7 @@ func TestOsdFadesAsSurfaceOpacity(t *testing.T) {
 	h, leaf, fades, frame := fadeHarness(t, true, config.AnimationFade)
 	h.osd.face.view.Root().Finish()
 	frame()
-	h.fire(t, time.Duration(config.DefaultsOsd().Duration)*time.Millisecond)
+	h.fire(t, time.Duration(config.DefaultsOsd().DurationMS)*time.Millisecond)
 	h.osd.face.view.Root().Finish()
 	frame()
 	if leaf.paints != 0 {
@@ -796,7 +796,7 @@ func TestOsdLiftsAwayWithItsSurfaceOpacity(t *testing.T) {
 	root := h.osd.face.view.Root()
 	root.Finish()
 	frame()
-	h.fire(t, time.Duration(config.DefaultsOsd().Duration)*time.Millisecond)
+	h.fire(t, time.Duration(config.DefaultsOsd().DurationMS)*time.Millisecond)
 	if got := root.Transition(); got != widget.RevealLift {
 		t.Errorf("the OSD leaves by %v, want the default lift", got)
 	}

@@ -12,7 +12,7 @@ import (
 	"github.com/stubbedev/lys/shell/service/nightlight"
 )
 
-const customNight = "modules:\n  clock:\n    format: \"%H:%M\"\n  nightlight:\n    auto-schedule: true\n    schedule: custom\n    custom-hours:\n      from: \"22:00\"\n      to: \"07:00\"\n    transition-duration: 0\n"
+const customNight = "modules:\n  clock:\n    format: \"%H:%M\"\n  nightlight:\n    auto-schedule: true\n    schedule: custom\n    custom-hours:\n      from: \"22:00\"\n      to: \"07:00\"\n    transition-minutes: 0\n"
 
 func mustNightSetting(t *testing.T, temp, gamma uint32) nightlight.Setting {
 	t.Helper()

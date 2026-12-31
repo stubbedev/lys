@@ -66,10 +66,10 @@ func TestAProviderKnowsItsServiceAndItsKey(t *testing.T) {
 		key      bool
 	}{
 		{LauncherAIProvider{Type: " Anthropic "}, ProviderAnthropic, "https://api.anthropic.com", true},
-		{LauncherAIProvider{Kind: "OpenAI"}, ProviderOpenAI, "https://api.openai.com/v1", true},
+		{LauncherAIProvider{Type: "OpenAI"}, ProviderOpenAI, "https://api.openai.com/v1", true},
 		{LauncherAIProvider{Type: ProviderGemini}, ProviderGemini, "https://generativelanguage.googleapis.com/v1", true},
 		{LauncherAIProvider{Type: ProviderBedrock}, ProviderBedrock, "", true},
-		{LauncherAIProvider{Type: ProviderOpenAICompat, Kind: ProviderOllama}, ProviderOpenAICompat, "", true},
+		{LauncherAIProvider{Type: ProviderOpenAICompat}, ProviderOpenAICompat, "", true},
 		{LauncherAIProvider{Type: ProviderOllama}, ProviderOllama, "http://127.0.0.1:11434", false},
 		{LauncherAIProvider{Type: "none such"}, "none such", "", false},
 	} {

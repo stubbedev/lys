@@ -1,4 +1,4 @@
-settings-modules-idle-inhibit-startup-duration = Duração predefinida
+settings-modules-idle-inhibit-startup-minutes = Duração predefinida
     .description = Quanto tempo dura manter acordado depois de ligado
 
 settings-modules-idle-inhibit-icon-inactive = Ícone inativo

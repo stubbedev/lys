@@ -164,11 +164,11 @@ func motionPage(*config.Config) pageSpec {
 			}},
 			{title: "settings-section-speed", rows: []rowSpec{animated(speedRow())}},
 			{title: "settings-section-durations", advanced: true, rows: animatedRows(
-				field("animations.duration", animationDuration), field("animations.ui-duration", animationDuration), field("animations.interaction-duration", animationDuration),
+				field("animations.duration-ms", animationDuration), field("animations.ui-duration-ms", animationDuration), field("animations.interaction-duration-ms", animationDuration),
 			)},
 			{title: "settings-section-direction", advanced: true, rows: animatedRows(
 				field("animations.enter"), field("animations.exit"),
-				field("animations.enter-duration", animationDuration), field("animations.exit-duration", animationDuration),
+				field("animations.enter-duration-ms", animationDuration), field("animations.exit-duration-ms", animationDuration),
 				surfaceAnimationTable(),
 			)},
 			{title: "wm-section-animation-events", advanced: true, rows: []rowSpec{wmEventsRow()}},

@@ -115,7 +115,7 @@ func New(cfg config.LauncherAIProvider, model string, o Options) (*HTTP, error) 
 func open(cfg config.LauncherAIProvider, model string, o Options) (*HTTP, error) {
 	kind := cfg.Protocol()
 	if !slices.Contains(config.LauncherProviderTypes(), kind) {
-		return nil, fmt.Errorf("unknown provider kind %q", cfg.Kind)
+		return nil, fmt.Errorf("unknown provider type %q", cfg.Type)
 	}
 	address := cfg.BaseURLOrDefault()
 	if address == "" {

@@ -49,7 +49,7 @@ bar:
 | `popup-max-visible` | u32 | `5` | Maximum number of popups visible at once. |
 | `popup-stacking-order` | [`StackingOrder`](/shell/config/types#stacking-order) | `"newest-first"` | Order in which popups stack on screen. |
 | `popup-stack` | [`PopupStack`](/shell/config/types#popup-stack) | `"per-app"` | Which popups collapse into one stack. Hovering a stack fans it out into a list. |
-| `popup-duration` | u32 | `5000` | Maximum popup display duration in milliseconds. |
+| `popup-duration-ms` | u32 | `5000` | Maximum popup display duration in milliseconds. |
 | `popup-hover-pause` | bool | `true` | Pause popup auto-dismiss timer on hover. |
 | `popup-margin-x` | [`Size`](/shell/config/types#size) | `0` | Horizontal margin from screen edges. Accepts a scale multiplier or pixels (e.g. `"12px"`). |
 | `popup-margin-y` | [`Size`](/shell/config/types#size) | `0` | Vertical margin from screen edges. Accepts a scale multiplier or pixels (e.g. `"12px"`). |
@@ -81,7 +81,7 @@ Examples: `["notify-send", "*chromium*", "Vivaldi*"]`
 
 :::
 
-::: details More about `popup-duration`
+::: details More about `popup-duration-ms`
 
 Applications may request a shorter timeout, which takes precedence.
 
@@ -179,7 +179,7 @@ modules:
     popup-max-visible: 5
     popup-stacking-order: newest-first
     popup-stack: per-app
-    popup-duration: 5000
+    popup-duration-ms: 5000
     popup-hover-pause: true
     popup-margin-x: 0.0
     popup-margin-y: 0.0

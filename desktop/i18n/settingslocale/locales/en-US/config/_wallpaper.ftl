@@ -19,7 +19,7 @@ settings-wallpaper-cycling-options = Cycling Options
 settings-wallpaper-cycling-mode = Cycling Mode
     .description = Wallpaper cycling order (sequential or shuffle)
 
-settings-wallpaper-cycling-interval-mins = Cycling Interval
+settings-wallpaper-cycling-interval-minutes = Cycling Interval
     .description = Time between wallpaper changes in minutes
 
 settings-wallpaper-cycling-same-image = Same Image On All Monitors

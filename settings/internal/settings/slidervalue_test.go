@@ -156,8 +156,8 @@ func sliderRowsReadTheirValueOnce() pageCheck {
 // field's addon, even past the slider's end; a drag shows the knob's
 // value there as it moves.
 func TestASoftRangeReadsItsValueOnceInItsField(t *testing.T) {
-	k := testKit(t, "animations:\n  duration: 5000\n")
-	c := mustPartAt[*softRange](fieldControl(k, k.store, field("animations.duration", animationDuration)).widget())
+	k := testKit(t, "animations:\n  duration-ms: 5000\n")
+	c := mustPartAt[*softRange](fieldControl(k, k.store, field("animations.duration-ms", animationDuration)).widget())
 	readouts := valueReadouts(laidOut(c.widget()))
 	if len(readouts) != 1 || readouts[0] != c.number.widget() {
 		t.Fatalf("5 s reads in %v, want the one field", readouts)
@@ -171,8 +171,8 @@ func TestASoftRangeReadsItsValueOnceInItsField(t *testing.T) {
 	c.root.Knob.SetPressed(true)
 	c.root.Knob.SetValue(300)
 	c.root.Knob.SetPressed(false)
-	if c.number.root.Value() != 300 || k.store.value("animations.duration") != int64(300) {
-		t.Errorf("a drag to 300 reads %v and stored %v", c.number.root.Value(), k.store.value("animations.duration"))
+	if c.number.root.Value() != 300 || k.store.value("animations.duration-ms") != int64(300) {
+		t.Errorf("a drag to 300 reads %v and stored %v", c.number.root.Value(), k.store.value("animations.duration-ms"))
 	}
 }
 

@@ -1,7 +1,7 @@
 settings-animations-enabled = Attivate
     .description = Anima la comparsa e la scomparsa dell'OSD, dei toast e delle notifiche, e applica una dissolvenza ai cambi di icona
 
-settings-animations-duration = Durata
+settings-animations-duration-ms = Durata
     .description = Durata dell'animazione in millisecondi
 
 settings-animations-transition = Transizione
@@ -13,16 +13,16 @@ settings-animations-enter = Transizione di comparsa
 settings-animations-exit = Transizione di scomparsa
     .description = Transizione usata quando le superfici scompaiono. Se non impostata, Sollevamento
 
-settings-animations-enter-duration = Durata della comparsa
+settings-animations-enter-duration-ms = Durata della comparsa
     .description = Durata dell'animazione di comparsa in millisecondi. Se non impostata, si usa Durata
 
-settings-animations-exit-duration = Durata della scomparsa
+settings-animations-exit-duration-ms = Durata della scomparsa
     .description = Durata dell'animazione di scomparsa in millisecondi. Se non impostata, si usa Durata
 
-settings-animations-interaction-duration = Durata delle interazioni
+settings-animations-interaction-duration-ms = Durata delle interazioni
     .description = Durata in ms degli effetti al passaggio del mouse e delle transizioni di pagina nei menu a discesa. Disattivando le animazioni vengono rimossi
 
-settings-animations-ui-duration = Durata dell'interfaccia
+settings-animations-ui-duration-ms = Durata dell'interfaccia
     .description = Durata di base in ms delle micro-transizioni generali dell'interfaccia (passaggio del mouse, focus, dissolvenze di colore)
 
 settings-animations-reduced-motion = Movimento ridotto

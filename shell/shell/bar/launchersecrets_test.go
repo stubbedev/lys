@@ -90,7 +90,7 @@ func TestFirstAttributeTakesTheFirstNameAnItemHas(t *testing.T) {
 
 func TestTheLaunchersSecretsAreCopiedMarkedAndClearedAsTheVaultsAre(t *testing.T) {
 	cfg := config.Defaults()
-	cfg.Bitwarden.ClipboardClear = 30
+	cfg.Bitwarden.ClipboardClearSeconds = 30
 	copies := &[]copied{}
 	s := launcherSecrets{host: testBitwardenHost(nil, cfg, copies), invoke: func(fn func()) { fn() }}
 	for _, tc := range []struct {

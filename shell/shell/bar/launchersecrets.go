@@ -28,7 +28,7 @@ func busNameRunning(ctx context.Context, conn *dbus.Conn, name string) (bool, er
 
 // launcherSecrets copies the launcher's secrets through the vault host,
 // on the UI loop that owns the clipboard: marked, and cleared after the
-// vault's clipboard-clear, as the vault's own copies are.
+// vault's clipboard-clear-seconds, as the vault's own copies are.
 type launcherSecrets struct {
 	host   *bitwardenHost
 	invoke func(func())

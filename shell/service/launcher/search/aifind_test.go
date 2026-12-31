@@ -84,7 +84,7 @@ func TestTheFirstRequestOfAChatIsSmall(t *testing.T) {
 			body, _ = io.ReadAll(r.Body)
 			_, _ = io.WriteString(w, reply)
 		}))
-		ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "it", Kind: kind, URL: srv.URL, Model: "m"}}}, AIDeps{
+		ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "it", Type: kind, BaseURL: srv.URL, DefaultModel: "m"}}}, AIDeps{
 			Secrets: &fakeAIKeyring{keys: map[string][]byte{"it": []byte("k")}}, Now: aiNow, Tools: desktopTools(mcp.DefaultSettings()),
 		})
 		turnShown(chatOf(ai.Ask("hello").(Push).Level))
@@ -249,7 +249,7 @@ func TestARequestOffersNoMoreToolsThanTheProviderTakes(t *testing.T) {
 		_, _ = fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n", raw)
 	}))
 	defer srv.Close()
-	ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "it", Kind: config.ProviderOpenAICompat, URL: srv.URL, Model: "m"}}}, AIDeps{
+	ai := NewAI(config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "it", Type: config.ProviderOpenAICompat, BaseURL: srv.URL, DefaultModel: "m"}}}, AIDeps{
 		Secrets: &fakeAIKeyring{keys: map[string][]byte{"it": []byte("k")}}, Now: aiNow, Tools: tools,
 	})
 	turnShown(chatOf(ai.Ask("everything").(Push).Level))
@@ -283,7 +283,7 @@ func TestAToolAddedToAChatStaysInIt(t *testing.T) {
 		reply.Role = "assistant"
 		return reply, nil
 	}}
-	cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "fake", Kind: config.ProviderOllama, Model: "m", Models: []config.LauncherAIModel{{ID: "m", ContextLimit: 60}}}}}
+	cfg := config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{Name: "fake", Type: config.ProviderOllama, DefaultModel: "m", Models: []config.LauncherAIModel{{ID: "m", ContextLimit: 60}}}}}
 	level := testAI(t, cfg, provider, AIDeps{Chats: NewAIChatStore(path, aiNow), Tools: tools}).Ask("quieter").(Push).Level
 	turnShown(chatOf(level))
 	if got := tools.callNames(); !slices.Equal(got, []string{"audio_volume"}) {

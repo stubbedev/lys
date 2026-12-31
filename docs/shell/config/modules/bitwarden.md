@@ -50,7 +50,7 @@ bar:
 | `email` | string | `""` | Email the login form starts with. |
 | `lock-with-session` | bool | `true` | Lock the vault when the session locks. |
 | `unlock-with-session` | bool | `false` | Unlock the vault with the password that unlocks the lock screen. Useful only when the master password is the login password. |
-| `clipboard-clear` | u32 | `30` | Clear a copied secret from the clipboard after this many seconds, unless something else was copied since. 0 leaves it there. |
+| `clipboard-clear-seconds` | u32 | `30` | Clear a copied secret from the clipboard after this many seconds, unless something else was copied since. 0 leaves it there. |
 | `network-folder` | string | `""` | Vault folder whose logins answer for Wi-Fi, 802.1X and VPN passwords while the vault is open. A login is named exactly like its connection, and does not ask for the master password again. Empty turns this off. |
 | `portal-folder` | string | `""` | Vault folder for the keys that sandboxed apps' saved passwords are encrypted with, so they survive a reinstall and are the same on every computer. Each app asks you first. Empty keeps the keys in the keyring only. |
 | `format` | string | `"{{ count }}"` | Format string for the label. |
@@ -98,8 +98,8 @@ bar:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `generator-passwords` | array of [`BitwardenPasswordPreset`](/shell/config/types#bitwarden-password-preset) | `[...]` | Password presets the dropdown's generator offers. Generating copies a new password as a secret, cleared after `clipboard-clear`. |
-| `generator-passphrases` | array of [`BitwardenPassphrasePreset`](/shell/config/types#bitwarden-passphrase-preset) | `[...]` | Passphrase presets the dropdown's generator offers, of words from the EFF large wordlist. Generating copies a new passphrase as a secret, cleared after `clipboard-clear`. |
+| `generator-passwords` | array of [`BitwardenPasswordPreset`](/shell/config/types#bitwarden-password-preset) | `[...]` | Password presets the dropdown's generator offers. Generating copies a new password as a secret, cleared after `clipboard-clear-seconds`. |
+| `generator-passphrases` | array of [`BitwardenPassphrasePreset`](/shell/config/types#bitwarden-passphrase-preset) | `[...]` | Passphrase presets the dropdown's generator offers, of words from the EFF large wordlist. Generating copies a new passphrase as a secret, cleared after `clipboard-clear-seconds`. |
 
 ## Default configuration
 
@@ -110,7 +110,7 @@ modules:
     email: ""
     lock-with-session: true
     unlock-with-session: false
-    clipboard-clear: 30
+    clipboard-clear-seconds: 30
     network-folder: ""
     portal-folder: ""
     generator-passwords:

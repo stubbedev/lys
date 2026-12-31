@@ -14,7 +14,7 @@ settings-modules-bitwarden-lock-with-session = Mit der Sitzung sperren
 settings-modules-bitwarden-unlock-with-session = Mit der Sitzung entsperren
     .description = Einen gesperrten Tresor mit dem Passwort des Sperrbildschirms entsperren, wenn es das Master-Passwort ist
 
-settings-modules-bitwarden-clipboard-clear = Zwischenablage leeren nach
+settings-modules-bitwarden-clipboard-clear-seconds = Zwischenablage leeren nach
     .description = Wie lange ein kopiertes Geheimnis in der Zwischenablage bleibt, sofern seitdem nichts anderes kopiert wurde
 
 settings-modules-bitwarden-network-folder = Netzwerkordner

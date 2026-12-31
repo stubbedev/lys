@@ -73,6 +73,34 @@ git diff | lysctl agent run --project shop --effort low "Review this" -   # now
 - `--json` prints [other fields](/ctl/reference/agent#run), and an error goes to standard error.
 - A cancelled run exits with status 4, not 130.
 
+Settings that are a length of time say their unit. The former names still work and are named in the log:
+
+| Before | Now |
+| --- | --- |
+| `duration`, `enter-duration`, `exit-duration`, `ui-duration`, `interaction-duration` of `animations` | The same with `-ms` |
+| `osd.duration` | `osd.duration-ms` |
+| `modules.notifications.popup-duration` | `popup-duration-ms` |
+| `modules.bitwarden.clipboard-clear` | `clipboard-clear-seconds` |
+| `modules.idle-inhibit.startup-duration` | `startup-minutes` |
+| `modules.nightlight.transition-duration` | `transition-minutes` |
+| `wallpaper.cycling-interval-mins` | `cycling-interval-minutes` |
+
+A secret from the environment or a `.env` file is `${NAME}` everywhere, as it is for the agents. It may stand within a value:
+
+```yaml
+modules:
+  weather:
+    weatherapi-key: ${WEATHER_KEY}      # was $WEATHER_KEY, which still works
+launcher:
+  search:
+    ai:
+      providers:
+        gateway:
+          headers: { Authorization: "Bearer ${GATEWAY_KEY}" }
+```
+
+An assistant asks before it reads those `.env` files, as it does for the rest of the shell's config.
+
 ## From 0.5.6
 
 **NixOS and home-manager:** update as always.

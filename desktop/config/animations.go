@@ -18,7 +18,7 @@ type AnimationsConfig struct {
 	// key has no effect: set lys-wm's `animations.reduced_motion`.
 	ReducedMotion bool `cfg:"reduced-motion"`
 	// Animation duration in milliseconds.
-	Duration AnimationMS `cfg:"duration"`
+	Duration AnimationMS `cfg:"duration-ms,deprecated=duration"`
 	// Transition style used for enter/exit of the OSD, toasts, and
 	// notification cards. Base fallback for every surface and direction
 	// `enter` and `exit` leave unset.
@@ -27,17 +27,17 @@ type AnimationsConfig struct {
 	Enter *AnimationType `cfg:"enter"`
 	// Global exit transition: `lift` unless set.
 	Exit *AnimationType `cfg:"exit"`
-	// Global enter duration in ms. Unset → `duration`.
-	EnterDuration *AnimationMS `cfg:"enter-duration"`
-	// Global exit duration in ms. Unset → `duration`.
-	ExitDuration *AnimationMS `cfg:"exit-duration"`
+	// Global enter duration in ms. Unset → `duration-ms`.
+	EnterDuration *AnimationMS `cfg:"enter-duration-ms,deprecated=enter-duration"`
+	// Global exit duration in ms. Unset → `duration-ms`.
+	ExitDuration *AnimationMS `cfg:"exit-duration-ms,deprecated=exit-duration"`
 	// Duration in ms for in-place dropdown transitions: hover highlights and
 	// the page/stack crossfades inside dropdowns. `enabled: false` removes
 	// them entirely.
-	InteractionDuration AnimationMS `cfg:"interaction-duration"`
+	InteractionDuration AnimationMS `cfg:"interaction-duration-ms,deprecated=interaction-duration"`
 	// Duration of small transitions (hover, focus and colors), in
 	// milliseconds. `enabled: false` turns them off.
-	UIDuration AnimationMS `cfg:"ui-duration"`
+	UIDuration AnimationMS `cfg:"ui-duration-ms,deprecated=ui-duration"`
 	// Run looping status indicators: spinners, network/bluetooth scan
 	// animations, the recording pulse, and the clock blink. Disable (or set
 	// `enabled: false`) for a fully static UI.
@@ -48,7 +48,7 @@ type AnimationsConfig struct {
 	// Per-surface override for the OSD (volume/brightness/toggle/toast).
 	Osd SurfaceAnimation `cfg:"osd"`
 	// Animation of dropdowns. Left out, they open and close at once,
-	// whatever `duration` says. Set, a duration it leaves out is the global
+	// whatever `duration-ms` says. Set, a duration it leaves out is the global
 	// one.
 	Dropdown SurfaceAnimation `cfg:"dropdown"`
 	// Per-surface override for the screen-share picker overlay.
@@ -69,7 +69,7 @@ type AnimationsConfig struct {
 	// Per-surface override for the application launcher.
 	Launcher SurfaceAnimation `cfg:"launcher"`
 	// Animation of menus and window previews. Left out, they open and close
-	// at once, whatever `duration` says. Set, a duration it leaves out is
+	// at once, whatever `duration-ms` says. Set, a duration it leaves out is
 	// the global one.
 	Menu SurfaceAnimation `cfg:"menu"`
 
@@ -257,7 +257,7 @@ func (a AnimationsConfig) InteractionTime() time.Duration {
 func (a AnimationsConfig) PagesSlide() bool { return !a.Reduced() }
 
 // CSSOverrides is the :root block bridging the config into the
-// stylesheet: the --duration-* family from ui-duration (0.3/0.6/1/1.4
+// stylesheet: the --duration-* family from ui-duration-ms (0.3/0.6/1/1.4
 // scaled) and, with indicators off, every looping keyframe frozen.
 func (a AnimationsConfig) CSSOverrides() string {
 	ui := uint32(0)
@@ -335,16 +335,16 @@ func (AnimationType) variants() []string {
 // SurfaceAnimation is one surface's override.
 //
 // Per-surface enter/exit animation override. Any field left unset falls back
-// to the global `[animations]` enter/exit, then to `transition`/`duration`.
+// to the global `[animations]` enter/exit, then to `transition`/`duration-ms`.
 type SurfaceAnimation struct {
 	// Enter transition for this surface. Unset → global `enter`, then `transition`.
 	Enter *AnimationType `cfg:"enter"`
 	// Exit transition for this surface. Unset → global `exit`, then `transition`.
 	Exit *AnimationType `cfg:"exit"`
-	// Enter duration in ms. Unset → global `enter-duration`, then `duration`.
-	EnterDuration *AnimationMS `cfg:"enter-duration"`
-	// Exit duration in ms. Unset → global `exit-duration`, then `duration`.
-	ExitDuration *AnimationMS `cfg:"exit-duration"`
+	// Enter duration in ms. Unset → global `enter-duration-ms`, then `duration-ms`.
+	EnterDuration *AnimationMS `cfg:"enter-duration-ms,deprecated=enter-duration"`
+	// Exit duration in ms. Unset → global `exit-duration-ms`, then `duration-ms`.
+	ExitDuration *AnimationMS `cfg:"exit-duration-ms,deprecated=exit-duration"`
 }
 
 func (SurfaceAnimation) configValue() {}

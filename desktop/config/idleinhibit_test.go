@@ -9,7 +9,7 @@ import (
 )
 
 func TestIdleInhibitStartupDurationTakesTheLongestTimer(t *testing.T) {
-	path := writeFile(t, t.TempDir(), "config.yaml", "modules:\n  idle-inhibit:\n    startup-duration: "+strconv.Itoa(inhibitduration.MaxMinutes)+"\n")
+	path := writeFile(t, t.TempDir(), "config.yaml", "modules:\n  idle-inhibit:\n    startup-minutes: "+strconv.Itoa(inhibitduration.MaxMinutes)+"\n")
 	cfg, err := LoadFile(path)
 	if err != nil {
 		t.Fatalf("the longest duration was refused: %v", err)
@@ -21,10 +21,10 @@ func TestIdleInhibitStartupDurationTakesTheLongestTimer(t *testing.T) {
 
 func TestIdleInhibitStartupDurationRefusesWhatTheTimerCannotCount(t *testing.T) {
 	for _, minutes := range []int64{inhibitduration.MaxMinutes + 1, 1 << 32, -1} {
-		path := writeFile(t, t.TempDir(), "config.yaml", "modules:\n  idle-inhibit:\n    startup-duration: "+strconv.FormatInt(minutes, 10)+"\n")
+		path := writeFile(t, t.TempDir(), "config.yaml", "modules:\n  idle-inhibit:\n    startup-minutes: "+strconv.FormatInt(minutes, 10)+"\n")
 		cfg, err := LoadFile(path)
 		want := "Error: idle inhibit duration out of range: " + strconv.FormatInt(minutes, 10) + " minutes, valid 0-71582788"
-		if err == nil || !strings.Contains(err.Error(), "Field: modules.idle-inhibit.startup-duration") || !strings.Contains(err.Error(), want) {
+		if err == nil || !strings.Contains(err.Error(), "Field: modules.idle-inhibit.startup-minutes") || !strings.Contains(err.Error(), want) {
 			t.Errorf("%d minutes: err = %v, want the field's range diagnostic", minutes, err)
 		}
 		if got := cfg.IdleInhibit.StartupDuration; got != DefaultsIdleInhibit().StartupDuration {
@@ -34,7 +34,7 @@ func TestIdleInhibitStartupDurationRefusesWhatTheTimerCannotCount(t *testing.T) 
 }
 
 func TestIdleInhibitStartupDurationIsABoundedSpin(t *testing.T) {
-	m, ok := Field("modules.idle-inhibit.startup-duration")
+	m, ok := Field("modules.idle-inhibit.startup-minutes")
 	if !ok || m.Kind != FieldInt || m.Min != 0 || m.Max != inhibitduration.MaxMinutes {
 		t.Errorf("meta = %+v, want an int field in 0-%d", m, inhibitduration.MaxMinutes)
 	}

@@ -219,7 +219,7 @@ func (h *bitwardenHost) follow(m *vaultMirror) (bwVault, error) {
 }
 
 // copyValue puts field f's value on the clipboard as of now: a secret
-// marked and cleared after clipboard-clear, or when the value expires
+// marked and cleared after clipboard-clear-seconds, or when the value expires
 // if that is sooner (a verification code's end); the rest as plain
 // text. It returns the clear delay (0 for none). Loop goroutine only.
 func (h *bitwardenHost) copyValue(f vault.Field, v vault.Value, now time.Time) (time.Duration, error) {
@@ -238,13 +238,13 @@ func (h *bitwardenHost) copyGenerated(rules bwRules) (time.Duration, error) {
 	return h.copyText(value, true, 0)
 }
 
-// copyText copies value; a secret clears after clipboard-clear, or at
+// copyText copies value; a secret clears after clipboard-clear-seconds, or at
 // expires when that comes sooner.
 func (h *bitwardenHost) copyText(value string, secret bool, expires time.Duration) (time.Duration, error) {
 	content, ttl := transfer.Text(value), time.Duration(0)
 	if secret {
 		content = clipboard.SecretContent(value)
-		ttl = time.Duration(h.config().ClipboardClear) * time.Second
+		ttl = time.Duration(h.config().ClipboardClearSeconds) * time.Second
 		if expires > 0 && (ttl == 0 || expires < ttl) {
 			ttl = expires
 		}

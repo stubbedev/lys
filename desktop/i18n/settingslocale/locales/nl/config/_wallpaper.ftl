@@ -13,7 +13,7 @@ settings-wallpaper-cycling-options = Wisselopties
 settings-wallpaper-cycling-mode = Wisselmodus
     .description = Volgorde van het wisselen van achtergronden (sequential of shuffle)
 
-settings-wallpaper-cycling-interval-mins = Wisselinterval
+settings-wallpaper-cycling-interval-minutes = Wisselinterval
     .description = Tijd tussen achtergrondwisselingen in minuten
 
 settings-wallpaper-cycling-same-image = Zelfde afbeelding op alle monitoren

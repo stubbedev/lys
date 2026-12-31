@@ -35,7 +35,7 @@ type Event struct {
 	bar     bool
 	muted   bool
 	active  bool
-	// durationMS overrides osd.duration (a toast's --duration); 0
+	// durationMS overrides osd.duration-ms (a toast's --duration); 0
 	// follows the config.
 	durationMS uint32
 	// class is a toast's extra CSS class.
@@ -73,7 +73,7 @@ func (ev Event) WithPercent(percent float64) Event {
 	return ev
 }
 
-// WithDuration is ev shown for ms milliseconds instead of osd.duration.
+// WithDuration is ev shown for ms milliseconds instead of osd.duration-ms.
 func (ev Event) WithDuration(ms uint32) Event {
 	ev.durationMS = ms
 	return ev
@@ -129,11 +129,11 @@ func (ev Event) Wanted(cfg config.OsdConfig) bool {
 }
 
 // Duration is how long ev shows under cfg: its own duration, else
-// osd.duration.
+// osd.duration-ms.
 func (ev Event) Duration(cfg config.OsdConfig) time.Duration {
 	ms := ev.durationMS
 	if ms == 0 {
-		ms = cfg.Duration
+		ms = cfg.DurationMS
 	}
 	return time.Duration(ms) * time.Millisecond
 }

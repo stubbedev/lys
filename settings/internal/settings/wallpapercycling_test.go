@@ -39,7 +39,7 @@ func TestCyclingOptionsShowOnlyWhileADirectoryIsSet(t *testing.T) {
 	for _, r := range g.rows {
 		paths = append(paths, r.path)
 	}
-	if want := []string{"wallpaper.cycling-mode", "wallpaper.cycling-interval-mins", "wallpaper.cycling-same-image"}; !slices.Equal(paths, want) {
+	if want := []string{"wallpaper.cycling-mode", "wallpaper.cycling-interval-minutes", "wallpaper.cycling-same-image"}; !slices.Equal(paths, want) {
 		t.Errorf("the options row holds %v, want %v", paths, want)
 	}
 	setRow(t, p, "wallpaper.cycling-directory", "")

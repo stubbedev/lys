@@ -28,10 +28,10 @@ type WeatherConfig struct {
 	TimeFormat TimeFormat `cfg:"time-format"`
 	// Polling interval in seconds.
 	RefreshIntervalSeconds uint32 `cfg:"refresh-interval-seconds"`
-	// Visual Crossing API key. Supports `$VAR_NAME` syntax to reference
+	// Visual Crossing API key. Supports `${NAME}` syntax to reference
 	// environment variables from `.*.env` files in the config directory.
 	VisualCrossingKey *string `cfg:"visual-crossing-key,type=Secret"`
-	// WeatherAPI.com API key. Supports `$VAR_NAME` syntax to reference
+	// WeatherAPI.com API key. Supports `${NAME}` syntax to reference
 	// environment variables from `.*.env` files in the config directory.
 	WeatherapiKey *string `cfg:"weatherapi-key,type=Secret"`
 	// Fallback icon for weather.

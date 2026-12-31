@@ -18,10 +18,10 @@ settings-modules-weather-refresh-interval = Intervalle de rafraîchissement
     .description = Intervalle d'interrogation en secondes
 
 settings-modules-weather-visual-crossing-key = Clé Visual Crossing
-    .description = Clé d'API pour Visual Crossing. Utiliser $NOM_VAR pour référencer des variables .env
+    .description = Clé d'API pour Visual Crossing. Utiliser ${"{"}NOM{"}"} pour référencer des variables .env
 
 settings-modules-weather-weatherapi-key = Clé WeatherAPI
-    .description = Clé d'API pour WeatherAPI.com. Utiliser $NOM_VAR pour référencer des variables .env
+    .description = Clé d'API pour WeatherAPI.com. Utiliser ${"{"}NOM{"}"} pour référencer des variables .env
 
 settings-modules-weather-icon-name = Icône de repli
     .description = Icône affichée lorsque les données météo sont indisponibles

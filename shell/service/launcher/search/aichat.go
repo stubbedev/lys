@@ -197,9 +197,6 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 		if modelID == "" && len(pc.Models) > 0 {
 			modelID = strings.TrimSpace(pc.Models[0].ID)
 		}
-		if modelID == "" {
-			modelID = strings.TrimSpace(pc.Model)
-		}
 		if hasSelected && selectedProvider == name && selectedModel != "" {
 			modelID = selectedModel
 		}
@@ -214,7 +211,7 @@ func NewAI(cfg config.LauncherAIConfig, d AIDeps) *AI {
 		listed, _ := pc.ModelByID(modelID)
 		known := model.Known(pc, modelID)
 		effective := pc
-		effective.Name, effective.Kind, effective.Model = name, kind, modelID
+		effective.Name, effective.Type, effective.DefaultModel = name, kind, modelID
 		p, err := factory(effective, key, pt)
 		if err != nil {
 			log.Printf("launcher: AI provider %q: %v", name, err)

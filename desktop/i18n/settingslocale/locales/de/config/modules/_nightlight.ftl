@@ -17,7 +17,7 @@ settings-modules-nightlight-schedule = Zeitplan
 settings-modules-nightlight-custom-hours = Zeiten
     .description = Wann der Filter einschaltet und wann er wieder ausschaltet
 
-settings-modules-nightlight-transition-duration = Übergang
+settings-modules-nightlight-transition-minutes = Übergang
     .description = Dauer des Übergangs zwischen Tag und Nacht in Minuten, 0 für sofortiges Umschalten (0–120)
 
 settings-modules-nightlight-location = Ort

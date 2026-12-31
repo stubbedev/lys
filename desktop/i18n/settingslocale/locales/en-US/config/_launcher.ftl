@@ -294,7 +294,7 @@ settings-launcher-translate-url = Translation Server
     .description = https:// address of a LibreTranslate server, or http:// for a server on this machine; empty leaves translation off
 
 settings-launcher-translate-api-key = Translation API Key
-    .description = The server's API key, or $NAME to read it from the environment; empty for a server that asks for none
+    .description = The server's API key, or ${"{"}NAME{"}"} to read it from the environment; empty for a server that asks for none
 
 enum-launcher-search-provider-apps = Applications
 enum-launcher-search-provider-windows = Open Windows

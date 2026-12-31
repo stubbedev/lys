@@ -282,7 +282,7 @@ settings-launcher-translate-url = Vertaalserver
     .description = https://-adres van een LibreTranslate-server, of http:// voor een server op deze computer; leeg laat vertalen uit
 
 settings-launcher-translate-api-key = Vertaal-API-sleutel
-    .description = De API-sleutel van de server, of $NAME om hem uit de omgeving te lezen; leeg voor een server die er geen vraagt
+    .description = De API-sleutel van de server, of ${"{"}NAME{"}"} om hem uit de omgeving te lezen; leeg voor een server die er geen vraagt
 
 enum-launcher-search-provider-apps = Toepassingen
 enum-launcher-search-provider-windows = Geopende vensters

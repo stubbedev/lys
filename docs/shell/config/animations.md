@@ -15,18 +15,18 @@ Enter/exit and change animations for transient surfaces.
 |---|---|---|---|
 | `enabled` | bool | `true` | Enable enter/exit animations (OSD, toasts, notifications) and icon-change crossfades. When disabled, surfaces appear instantly. |
 | `reduced-motion` | bool | `false` | Replace motion with fades in the shell and in apps. Under lys-wm this key has no effect: set lys-wm's `animations.reduced_motion`. |
-| `duration` | [`AnimationMS`](/shell/config/types#animation-m-s) | `200` | Animation duration in milliseconds. |
+| `duration-ms` | [`AnimationMS`](/shell/config/types#animation-m-s) | `200` | Animation duration in milliseconds. |
 | `transition` | [`AnimationType`](/shell/config/types#animation-type) | `"fade"` | Transition style used for enter/exit of the OSD, toasts, and notification cards. Base fallback for every surface and direction `enter` and `exit` leave unset. |
 | `enter` | [`AnimationType`](/shell/config/types#animation-type) or null | `null` | Global enter transition. Unset → `transition`. |
 | `exit` | [`AnimationType`](/shell/config/types#animation-type) or null | `"lift"` | Global exit transition: `lift` unless set. |
-| `enter-duration` | [`AnimationMS`](/shell/config/types#animation-m-s) or null | `null` | Global enter duration in ms. Unset → `duration`. |
-| `exit-duration` | [`AnimationMS`](/shell/config/types#animation-m-s) or null | `null` | Global exit duration in ms. Unset → `duration`. |
-| `interaction-duration` | [`AnimationMS`](/shell/config/types#animation-m-s) | `150` | Duration in ms for in-place dropdown transitions: hover highlights and the page/stack crossfades inside dropdowns. `enabled: false` removes them entirely. |
-| `ui-duration` | [`AnimationMS`](/shell/config/types#animation-m-s) | `250` | Duration of small transitions (hover, focus and colors), in milliseconds. `enabled: false` turns them off. |
+| `enter-duration-ms` | [`AnimationMS`](/shell/config/types#animation-m-s) or null | `null` | Global enter duration in ms. Unset → `duration-ms`. |
+| `exit-duration-ms` | [`AnimationMS`](/shell/config/types#animation-m-s) or null | `null` | Global exit duration in ms. Unset → `duration-ms`. |
+| `interaction-duration-ms` | [`AnimationMS`](/shell/config/types#animation-m-s) | `150` | Duration in ms for in-place dropdown transitions: hover highlights and the page/stack crossfades inside dropdowns. `enabled: false` removes them entirely. |
+| `ui-duration-ms` | [`AnimationMS`](/shell/config/types#animation-m-s) | `250` | Duration of small transitions (hover, focus and colors), in milliseconds. `enabled: false` turns them off. |
 | `indicators` | bool | `true` | Run looping status indicators: spinners, network/bluetooth scan animations, the recording pulse, and the clock blink. Disable (or set `enabled: false`) for a fully static UI. |
 | `notifications` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Animation of notification popups. They come in with `slide-left` and leave with the global `exit`. |
 | `osd` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for the OSD (volume/brightness/toggle/toast). |
-| `dropdown` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Animation of dropdowns. Left out, they open and close at once, whatever `duration` says. Set, a duration it leaves out is the global one. |
+| `dropdown` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Animation of dropdowns. Left out, they open and close at once, whatever `duration-ms` says. Set, a duration it leaves out is the global one. |
 | `share-picker` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for the screen-share picker overlay. |
 | `wallpaper` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for the wallpaper crossfade between images. |
 | `power` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for the power menu overlay. |
@@ -35,7 +35,7 @@ Enter/exit and change animations for transient surfaces.
 | `print` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for the portal print surface. |
 | `lock` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for the lock screen reveal. |
 | `launcher` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Per-surface override for the application launcher. |
-| `menu` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Animation of menus and window previews. Left out, they open and close at once, whatever `duration` says. Set, a duration it leaves out is the global one. |
+| `menu` | [`SurfaceAnimation`](/shell/config/types#surface-animation) | `{...}` | Animation of menus and window previews. Left out, they open and close at once, whatever `duration-ms` says. Set, a duration it leaves out is the global one. |
 
 ## Default configuration
 
@@ -43,11 +43,11 @@ Enter/exit and change animations for transient surfaces.
 animations:
   enabled: true
   reduced-motion: false
-  duration: 200
+  duration-ms: 200
   transition: fade
   exit: lift
-  interaction-duration: 150
-  ui-duration: 250
+  interaction-duration-ms: 150
+  ui-duration-ms: 250
   indicators: true
 ```
 

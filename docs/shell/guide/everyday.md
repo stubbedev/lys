@@ -94,7 +94,7 @@ Critical notifications come through unless you turn that off. To hide the distra
 modules:
   notifications:
     popup-position: bottom-right
-    popup-duration: 8000        # milliseconds
+    popup-duration-ms: 8000        # milliseconds
     popup-stack: off            # a card for every notification
     blocklist: ["*chromium*"]   # never show these apps
 ```
@@ -190,7 +190,7 @@ wallpaper:
 ```yaml [Change every half hour]
 wallpaper:
   cycling-directory: /home/sam/Pictures/Wallpapers
-  cycling-interval-mins: 30
+  cycling-interval-minutes: 30
   cycling-mode: shuffle
 ```
 

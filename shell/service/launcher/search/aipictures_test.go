@@ -135,7 +135,7 @@ func TestEndingAnEditLetsGoOfItsPictures(t *testing.T) {
 
 func modelWith(capabilities ...string) config.LauncherAIConfig {
 	return config.LauncherAIConfig{Providers: []config.LauncherAIProvider{{
-		Name: "fake", Kind: config.ProviderOllama, Model: "m", DefaultModel: "m", Models: []config.LauncherAIModel{{ID: "m", Capabilities: capabilities}},
+		Name: "fake", Type: config.ProviderOllama, DefaultModel: "m", Models: []config.LauncherAIModel{{ID: "m", Capabilities: capabilities}},
 	}}}
 }
 
@@ -240,7 +240,7 @@ func TestEachProviderIsSentPicturesItsOwnWay(t *testing.T) {
 				}
 			}))
 			defer srv.Close()
-			p, err := newModelProvider(config.LauncherAIProvider{Kind: c.kind, URL: srv.URL, Model: "m"}, 0, key)
+			p, err := newModelProvider(config.LauncherAIProvider{Type: c.kind, BaseURL: srv.URL, DefaultModel: "m"}, 0, key)
 			if err != nil {
 				t.Fatal(err)
 			}

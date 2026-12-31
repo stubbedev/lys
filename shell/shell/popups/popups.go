@@ -141,7 +141,7 @@ type Deps struct {
 	// App is the application the surface maps on; nil maps nothing.
 	App *app.Application
 	// Notifications is the service whose popups show; its countdowns
-	// take the configured popup-duration.
+	// take the configured popup-duration-ms.
 	Notifications *notifications.Service
 	Config        *config.Config
 	Font          render.Font
@@ -164,7 +164,7 @@ type Deps struct {
 
 // New builds the popup host; it maps when the first popup arrives.
 func New(d Deps) *Popups {
-	d.Notifications.SetPopupDuration(time.Duration(d.Config.Notification.PopupDuration) * time.Millisecond)
+	d.Notifications.SetPopupDuration(time.Duration(d.Config.Notification.PopupDurationMS) * time.Millisecond)
 	p := &Popups{
 		app:     d.App,
 		svc:     d.Notifications,
@@ -208,7 +208,7 @@ func (p *Popups) DetachOutput(name string) {
 // gap, limits, grouping, and card behavior. The countdowns a hovered
 // stack paused resume, as the pointer leaves with the surface.
 func (p *Popups) SetConfig(cfg *config.Config) {
-	p.svc.SetPopupDuration(time.Duration(cfg.Notification.PopupDuration) * time.Millisecond)
+	p.svc.SetPopupDuration(time.Duration(cfg.Notification.PopupDurationMS) * time.Millisecond)
 	p.leaveSurface()
 	p.cfg = cfg
 	win := p.win

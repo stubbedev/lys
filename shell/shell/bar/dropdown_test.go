@@ -287,7 +287,7 @@ func TestDropdownGenieEdgeIsTheBars(t *testing.T) {
 }
 
 // What moves inside a dropdown runs for the configured
-// interaction-duration, and not at all with animations off.
+// interaction-duration-ms, and not at all with animations off.
 func TestDropdownTransitionsFollowInteractionDuration(t *testing.T) {
 	stack := func(set func(*widget.Stack, *config.Config)) func(*config.Config) (widget.Widget, func(), func() bool) {
 		return func(cfg *config.Config) (widget.Widget, func(), func() bool) {
@@ -322,12 +322,12 @@ func TestDropdownTransitionsFollowInteractionDuration(t *testing.T) {
 				now = now.Add(79 * time.Millisecond)
 				clock.Tick(now)
 				if moving() != enabled {
-					t.Errorf("animations enabled %v: it moves short of interaction-duration: %v", enabled, moving())
+					t.Errorf("animations enabled %v: it moves short of interaction-duration-ms: %v", enabled, moving())
 				}
 				now = now.Add(time.Millisecond)
 				clock.Tick(now)
 				if moving() {
-					t.Errorf("animations enabled %v: it moves past interaction-duration", enabled)
+					t.Errorf("animations enabled %v: it moves past interaction-duration-ms", enabled)
 				}
 			}
 		})

@@ -72,10 +72,10 @@ func TestBitwardenGeneratorCopiesASecret(t *testing.T) {
 	if v.readCount() != 0 {
 		t.Errorf("generating read the vault: %q", v.reads)
 	}
-	cfg.Bitwarden.ClipboardClear = 0
+	cfg.Bitwarden.ClipboardClearSeconds = 0
 	doOnLoopOf(view.ctx, func() { view.generate(presets[0]) })
 	if got := (*copies)[2]; got.ttl != 0 || !clipboard.IsSensitive(got.content.Mimes) || copiedText(t, got) == copiedText(t, pw) {
-		t.Errorf("clipboard-clear 0: ttl %v, mimes %v, same password %v", got.ttl, got.content.Mimes, copiedText(t, got) == copiedText(t, pw))
+		t.Errorf("clipboard-clear-seconds 0: ttl %v, mimes %v, same password %v", got.ttl, got.content.Mimes, copiedText(t, got) == copiedText(t, pw))
 	}
 }
 

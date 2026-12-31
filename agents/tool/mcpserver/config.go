@@ -9,7 +9,6 @@ import (
 	"maps"
 	"net/url"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -19,6 +18,7 @@ import (
 	"github.com/stubbedev/lys/agents/internal/signin"
 	"github.com/stubbedev/lys/agents/internal/steer"
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/lib/envref"
 	"github.com/stubbedev/lys/lib/authchallenge"
 )
 
@@ -224,21 +224,10 @@ func (s server) digest(root string) (string, error) {
 	return steer.Programs(string(data), root, append([]string{s.Command}, s.Args...))
 }
 
-// variable is ${NAME} or ${NAME:-what it is otherwise}.
-var variable = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)(:-([^}]*))?\}`)
-
 // expanded is text with its variables as env has them. One that is not set
 // and has no other value is an error, which names it.
 func expanded(text string, env []string) (string, error) {
-	var missing []string
-	out := variable.ReplaceAllStringFunc(text, func(found string) string {
-		m := variable.FindStringSubmatch(found)
-		value := process.Variable(env, m[1])
-		if value == "" && m[2] == "" {
-			missing = append(missing, m[1])
-		}
-		return cmp.Or(value, m[3])
-	})
+	out, missing := envref.Expand(text, func(name string) string { return process.Variable(env, name) })
 	if len(missing) > 0 {
 		return "", fmt.Errorf("the variable %s is not set", strings.Join(missing, ", "))
 	}

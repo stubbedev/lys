@@ -80,7 +80,7 @@ func startNowPlayingOSD(t *testing.T, mode config.OsdMedia, tracks osd.Tracks) *
 		Outputs: func() []*app.Output { return []*app.Output{{Name: "DP-1"}} },
 		Invoke:  func(fn func()) { h.loop <- fn },
 		After: func(d time.Duration, fn func()) func() {
-			if d == time.Duration(cfg.Osd.Duration)*time.Millisecond {
+			if d == time.Duration(cfg.Osd.DurationMS)*time.Millisecond {
 				h.mu.Lock()
 				h.shown = append(h.shown, treetest.WithClass(h.root, "osd-media-title")[0].(*widget.Label).Text())
 				h.mu.Unlock()

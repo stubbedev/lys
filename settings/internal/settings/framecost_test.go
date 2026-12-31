@@ -1005,7 +1005,7 @@ func TestOpeningAFoldedSectionBuildsItsRowsOnThatFrame(t *testing.T) {
 func TestAJumpIntoAFoldedSectionsRowOpensItAndLands(t *testing.T) {
 	d, win := frameWindow(t, treetest.DrawRecorded, gateSize(), "launcher")
 	p := closedFolded(t, d, win)
-	const path = "animations.interaction-duration"
+	const path = "animations.interaction-duration-ms"
 	hit, ok := findSetting(win.index, path)
 	if !ok || hit.page != motionPageID {
 		t.Fatalf("%s is not a setting of the motion page", path)
@@ -1048,7 +1048,7 @@ func TestARevealIntoAFoldedSectionOpensItAndLands(t *testing.T) {
 	if len(rows) != len(p.targets) {
 		t.Fatalf("the page reserves %d places for its %d rows", len(p.targets), len(rows))
 	}
-	const path = "animations.exit-duration"
+	const path = "animations.exit-duration-ms"
 	at := slices.Index(rows, path)
 	folded := foldedAt(p, at)
 	if folded == nil || folded.isOpen() {

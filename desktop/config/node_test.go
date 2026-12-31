@@ -18,7 +18,7 @@ const gateway = `launcher:
           base-url: https://gateway.example/v1
           headers:
             Authorization: Bearer hunter2
-            X-From-Env: $GATEWAY_KEY
+            X-From-Env: ${GATEWAY_KEY}
             X-Half: $GATEWAY_KEY-hunter2
 `
 
@@ -36,14 +36,14 @@ func TestTheHeadersOfAnAIProviderAreMaskedWhereverTheyAreShown(t *testing.T) {
 	if err := svc.SetByPath("launcher", parsed["launcher"]); err != nil {
 		t.Fatal(err)
 	}
-	shown := []string{"Authorization: (hidden)", "X-From-Env: $GATEWAY_KEY", "X-Half: (hidden)"}
+	shown := []string{"Authorization: (hidden)", "X-From-Env: ${GATEWAY_KEY}", "X-Half: (hidden)"}
 	for path, want := range map[string][]string{
 		"launcher":              append(shown, "https://gateway.example/v1"),
 		AIProvidersPath:         append(shown, "https://gateway.example/v1"),
 		provider:                append(shown, "https://gateway.example/v1"),
 		headers:                 shown,
 		bearer:                  {maskedSecret},
-		headers + ".X-From-Env": {"$GATEWAY_KEY"},
+		headers + ".X-From-Env": {"${GATEWAY_KEY}"},
 	} {
 		setting, err := svc.Setting(path)
 		if err != nil {
@@ -181,16 +181,18 @@ func TestAMaskIsNoHeader(t *testing.T) {
 func TestOnlyTheNameOfAVariableStaysReadable(t *testing.T) {
 	secret := node{typ: stringType, secret: true}
 	for value, want := range map[any]any{
-		"":            "",
-		"$KEY":        "$KEY",
-		"$_key2":      "$_key2",
-		"$":           maskedSecret,
-		"$2b$10$abc":  maskedSecret,
-		"$KEY suffix": maskedSecret,
-		"$KEY\n":      maskedSecret,
-		"Bearer $KEY": maskedSecret,
-		int64(5):      maskedSecret,
-		nil:           nil,
+		"":                "",
+		"${KEY}":          "${KEY}",
+		"${KEY:-hunter2}": maskedSecret,
+		"$KEY":            "$KEY",
+		"$_key2":          "$_key2",
+		"$":               maskedSecret,
+		"$2b$10$abc":      maskedSecret,
+		"$KEY suffix":     maskedSecret,
+		"$KEY\n":          maskedSecret,
+		"Bearer $KEY":     maskedSecret,
+		int64(5):          maskedSecret,
+		nil:               nil,
 	} {
 		if got := secret.masked(value); got != want {
 			t.Errorf("%q is shown as %v, want %v", value, got, want)

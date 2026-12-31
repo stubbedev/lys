@@ -6,7 +6,7 @@ settings-osd-enabled = Activé
 settings-osd-position = Position
     .description = Position de l'OSD à l'écran
 
-settings-osd-duration = Durée
+settings-osd-duration-ms = Durée
     .description = Durée de visibilité de l'OSD avant fermeture automatique
 
 settings-osd-monitor = Moniteur
