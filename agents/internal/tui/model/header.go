@@ -407,8 +407,8 @@ func (m *UI) headerView(width int) headerView {
 		child.PromptTokens = info.PromptTokens
 		child.CompletionTokens = info.CompletionTokens
 		if model := m.com.Config().GetModelByType(agentSelection(m.com.Config(), view.agentType)); model != nil {
-			child.Cost = float64(info.PromptTokens)/1_000_000*model.CostPer1MIn +
-				float64(info.CompletionTokens)/1_000_000*model.CostPer1MOut
+			child.Cost = float64(float64(info.PromptTokens)/1_000_000*model.CostPer1MIn) +
+				float64(float64(info.CompletionTokens)/1_000_000*model.CostPer1MOut)
 		}
 		break
 	}
