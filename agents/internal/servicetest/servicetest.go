@@ -533,6 +533,28 @@ func (s *Service) ClearQueue(_ context.Context, id agentsapi.SessionID) ([]agent
 	return queued, nil
 }
 
+// StopJob implements agentsapi.Service. The job ends at once.
+func (s *Service) StopJob(_ context.Context, req agentsapi.StopJob) (agentsapi.None, error) {
+	s.Mu.Lock()
+	refused, v := s.Refused, s.Views[req.Session]
+	var job agentsapi.Job
+	if refused == nil && v != nil {
+		if i := slices.IndexFunc(v.Jobs, func(j agentsapi.Job) bool { return j.ID == req.Job && j.Ended.IsZero() }); i >= 0 {
+			job = v.Jobs[i]
+		}
+	}
+	s.Mu.Unlock()
+	switch {
+	case refused != nil:
+		return agentsapi.None{}, refused
+	case job.ID == "":
+		return agentsapi.None{}, agentsapi.Errorf(agentsapi.CodeNotFound, "there is no job %q", req.Job)
+	}
+	job.Ended = Now
+	s.Happens(req.Session, agentsapi.JobChanged{Job: job})
+	return agentsapi.None{}, nil
+}
+
 func (s *Service) Commands(context.Context, agentsapi.WorkspaceID) ([]agentsapi.Command, error) {
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
