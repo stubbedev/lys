@@ -68,7 +68,7 @@ not the usual one.
 
 Without `notifications` the desktop tells you of
 [sessions you are not looking at](/agents/window#when-you-are-elsewhere). For that the terminal
-has to report its focus. In tmux:
+has to report its focus, which also makes the caret a hollow box while you are elsewhere. In tmux:
 
 ```sh
 set -g focus-events on

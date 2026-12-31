@@ -884,28 +884,60 @@ func (m *UI) focusEditor() tea.Cmd {
 	return m.textarea.Focus()
 }
 
-// setEditorCaretTerminalBlurred restyles the editor caret while the
-// terminal window itself has lost focus: the caret holds steady instead
-// of blinking, so with lys and another window side by side the
-// unblinking caret marks the editor as not receiving keystrokes. It
-// applies only while the textarea owns the caret; a terminal without
-// focus reporting never sends Blur and keeps today's caret. Returning
-// to focus restarts the blink cycle, whose tick chain dies in the
-// steady mode the blur leaves behind.
+// setEditorCaretTerminalBlurred hands the editor's caret to the terminal
+// while its window has no focus, and takes it back with the focus. The
+// terminal draws the caret of an unfocused window as a hollow box, which no
+// cell of a frame can be. A terminal without focus reporting never sends
+// Blur and keeps the drawn caret.
 func (m *UI) setEditorCaretTerminalBlurred(blurred bool) []tea.Cmd {
-	if !m.caps.ReportFocusEvents || m.state != uiChat ||
-		m.focus != uiFocusEditor || m.activeInline != nil {
+	if !m.caps.ReportFocusEvents {
 		return nil
 	}
-	styled := m.com.Styles.Editor.Textarea
-	styled.Cursor.Blink = styled.Cursor.Blink && !blurred
-	m.textarea.SetStyles(styled)
-	if blurred {
+	m.textarea.SetVirtualCursor(!blurred)
+	if blurred || m.focus != uiFocusEditor || m.activeInline != nil {
 		return nil
 	}
-	// updateVirtualCursorStyle drops SetMode's command, so the blink
-	// chain needs the kick textarea.Focus provides.
+	// SetVirtualCursor drops SetMode's command, so the blink chain needs
+	// the kick textarea.Focus provides.
 	return []tea.Cmd{m.textarea.Focus()}
+}
+
+// blurredCaret is where the caret of the editor is while the terminal has
+// no focus, nil while the editor draws it itself or does not have it. It
+// holds steady.
+func (m *UI) blurredCaret() *tea.Cursor {
+	caret := m.textarea.Cursor()
+	if caret == nil || m.focus != uiFocusEditor || m.activeInline != nil {
+		return nil
+	}
+	caret.Shape, caret.Blink = tea.CursorBlock, false
+	origin := m.editorContentOrigin()
+	return common.OffsetCursor(caret, origin.X, origin.Y, 0, 0)
+}
+
+// hollowCaret stands for the caret in tmux, which shows the terminal's own
+// only in the pane that is active.
+const hollowCaret = "▯"
+
+// drawHollowCaret marks the caret of an unfocused pane: a hollow box, or a
+// line under the character that the caret is on.
+func (m *UI) drawHollowCaret(scr uv.Screen) {
+	caret := m.blurredCaret()
+	if caret == nil || !m.caps.InsideTmux() {
+		return
+	}
+	cell := scr.CellAt(caret.X, caret.Y)
+	if cell == nil {
+		return
+	}
+	marked := cell.Clone()
+	marked.Style.Fg = caret.Color
+	if m.textarea.Value() == "" || strings.TrimSpace(cell.Content) == "" {
+		marked.Content, marked.Width = hollowCaret, 1
+	} else {
+		marked.Style.Underline = uv.UnderlineSingle
+	}
+	scr.SetCell(caret.X, caret.Y, marked)
 }
 
 // loadCustomCommands loads the custom commands asynchronously.
@@ -3161,10 +3193,12 @@ func (m *UI) frameCursor() *tea.Cursor {
 		origin := m.editorContentOrigin()
 		return common.OffsetCursor(m.inlineCursor, origin.X, origin.Y, 0, 0)
 	}
-	// The textarea draws its own caret inside the frame (virtual cursor), so
-	// no protocol cursor is placed for it here: the terminal caret stays out
-	// of the way.
-	return nil
+	// While the terminal has focus the textarea draws its own caret inside
+	// the frame (virtual cursor), and the terminal's stays out of the way.
+	if m.caps.InsideTmux() {
+		return nil
+	}
+	return m.blurredCaret()
 }
 
 // mouseMode determines the Bubble Tea mouse reporting mode to request
@@ -4324,6 +4358,7 @@ func (m *UI) drawEditorArea(scr uv.Screen, editorRect uv.Rectangle) {
 	editor := uv.NewStyledString(m.textarea.View())
 	editor.Draw(scr, editorRect)
 	m.styleEditorChips(scr, editorRect)
+	m.drawHollowCaret(scr)
 	m.inlineCursor = nil
 }
 

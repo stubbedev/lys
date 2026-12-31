@@ -103,6 +103,9 @@ func (c *Capabilities) chooseGraphics() GraphicsProtocol {
 	return GraphicsNone
 }
 
+// InsideTmux reports whether tmux is between the client and the terminal.
+func (c *Capabilities) InsideTmux() bool { return insideTmux(c.Env) }
+
 // QueryCmd returns a [tea.Cmd] that queries the terminal for different
 // capabilities.
 func QueryCmd(env uv.Environ) tea.Cmd {

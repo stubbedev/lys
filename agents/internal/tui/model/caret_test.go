@@ -263,36 +263,101 @@ func textareaTick(t *testing.T, cmd tea.Cmd) tea.Msg {
 	return msg
 }
 
-// TestEditorCaretHoldsSteadyWhileTerminalBlurred pins the terminal-focus
-// caret (issue #77): while the terminal window is unfocused the editor
-// caret holds steady instead of blinking, so it reads at a glance that
-// keystrokes are landing in another window, and regaining focus
-// restores the blinking caret along with its tick chain.
-func TestEditorCaretHoldsSteadyWhileTerminalBlurred(t *testing.T) {
+// TestEditorCaretIsTheTerminalsWhileBlurred pins the caret of an unfocused
+// window: the terminal draws its own there, which it shows as a hollow box,
+// in the same place, and none is drawn in the frame. The focus brings the
+// drawn, blinking caret back.
+func TestEditorCaretIsTheTerminalsWhileBlurred(t *testing.T) {
+	for name, state := range map[string]uiState{"in a session": uiChat, "at the start": uiLanding} {
+		for _, text := range []string{"", "two words"} {
+			t.Run(name+" with "+text, func(t *testing.T) {
+				ui := newFrameTestUI(t)
+				ui.com.Workspace = &testWorkspace{cfg: &config.Config{Options: &config.Options{}}}
+				ui.state = state
+				ui.session = &session.Session{ID: "s1"}
+				ui.focus = uiFocusEditor
+				ui.caps.ReportFocusEvents = true
+				ui.textarea.SetValue(text)
+
+				drawn, ok := caretCell(t, ui)
+				require.True(t, ok, "a focused editor draws its caret")
+				require.Nil(t, drawCursor(t, ui))
+
+				_, _ = ui.Update(tea.BlurMsg{})
+				_, ok = caretCell(t, ui)
+				require.False(t, ok, "the filled caret goes with the focus")
+				caret := drawCursor(t, ui)
+				require.NotNil(t, caret)
+				require.Equal(t, drawn, image.Pt(caret.X, caret.Y))
+				require.Equal(t, tea.CursorBlock, caret.Shape)
+				require.False(t, caret.Blink)
+
+				_, cmd := ui.Update(tea.FocusMsg{})
+				require.Nil(t, drawCursor(t, ui))
+				_, ok = caretCell(t, ui)
+				require.True(t, ok, "the focus brings the filled caret back")
+				ui.Update(textareaTick(t, cmd))
+				_, ok = caretCell(t, ui)
+				require.False(t, ok, "and it blinks again")
+			})
+		}
+	}
+}
+
+// TestBlurredCaretStaysAwayFromAnotherFocus: the terminal's caret shows
+// only where the keyboard would go.
+func TestBlurredCaretStaysAwayFromAnotherFocus(t *testing.T) {
 	ui := newFrameTestUI(t)
 	ui.com.Workspace = &testWorkspace{cfg: &config.Config{Options: &config.Options{}}}
 	ui.state = uiChat
 	ui.session = &session.Session{ID: "s1"}
-	ui.focus = uiFocusEditor
+	ui.focus = uiFocusMain
 	ui.caps.ReportFocusEvents = true
 
-	_, ok := caretCell(t, ui)
-	require.True(t, ok, "a focused editor draws its caret")
-
 	_, _ = ui.Update(tea.BlurMsg{})
-	require.False(t, ui.textarea.Styles().Cursor.Blink,
-		"losing terminal focus must leave the caret steady")
-	_, ok = caretCell(t, ui)
-	require.True(t, ok, "the steady caret stays visible while blurred")
+	require.Nil(t, drawCursor(t, ui))
+}
 
-	// The restored blink must tick: feed the command FocusMsg returned
-	// the way the runtime would and confirm the phase toggles again.
-	_, cmd := ui.Update(tea.FocusMsg{})
-	require.True(t, ui.textarea.Styles().Cursor.Blink,
-		"regaining terminal focus must restore the blinking caret")
-	ui.Update(textareaTick(t, cmd))
-	_, ok = caretCell(t, ui)
-	require.False(t, ok, "the restored blink must toggle the caret again")
+// TestBlurredCaretIsDrawnInTmux: tmux shows the terminal's caret only in its
+// active pane, so the frame has the box, or marks the character it is on.
+func TestBlurredCaretIsDrawnInTmux(t *testing.T) {
+	for name, of := range map[string]struct {
+		text  string
+		home  bool
+		boxed bool
+	}{
+		"nothing is written": {"", false, true},
+		"after the text":     {"two words", false, true},
+		"on a character":     {"two words", true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ui := newFrameTestUI(t)
+			ui.com.Workspace = &testWorkspace{cfg: &config.Config{Options: &config.Options{}}}
+			ui.state = uiChat
+			ui.session = &session.Session{ID: "s1"}
+			ui.focus = uiFocusEditor
+			ui.caps.ReportFocusEvents = true
+			ui.caps.Env = uv.Environ{"TMUX=/tmp/tmux-1000/default,1,0"}
+			ui.textarea.SetValue(of.text)
+			if of.home {
+				ui.textarea.SetCursorColumn(0)
+			}
+			at, ok := caretCell(t, ui)
+			require.True(t, ok)
+
+			_, _ = ui.Update(tea.BlurMsg{})
+			require.Nil(t, drawCursor(t, ui), "no second caret beside the drawn one")
+			scr := uv.NewScreenBuffer(ui.width, ui.height)
+			ui.Draw(scr, image.Rect(0, 0, ui.width, ui.height))
+			cell := scr.CellAt(at.X, at.Y)
+			if of.boxed {
+				require.Equal(t, hollowCaret, cell.Content)
+				return
+			}
+			require.Equal(t, "t", cell.Content)
+			require.Equal(t, uv.UnderlineSingle, cell.Style.Underline)
+		})
+	}
 }
 
 // TestEditorCaretUnchangedWithoutFocusReporting pins the degradation:
@@ -306,6 +371,7 @@ func TestEditorCaretUnchangedWithoutFocusReporting(t *testing.T) {
 	ui.focus = uiFocusEditor
 
 	_, _ = ui.Update(tea.BlurMsg{})
-	require.True(t, ui.textarea.Styles().Cursor.Blink,
-		"without focus reporting the caret keeps its theme behavior")
+	_, ok := caretCell(t, ui)
+	require.True(t, ok, "without focus reporting the caret stays drawn")
+	require.Nil(t, drawCursor(t, ui))
 }
