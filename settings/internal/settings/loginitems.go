@@ -16,6 +16,7 @@ import (
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/nixstore"
 	"github.com/stubbedev/lys/lib/render"
@@ -358,6 +359,7 @@ type loginItems struct {
 	desktops  []string
 	apps      *widget.ItemGroup
 	appsState *cardState
+	appRows   *widgets.KeptRows[autostartShape, autostartEntry]
 	// add is the apps card's last row: the list's end, saying the list
 	// is empty while it is, and Add app. Nil where the autostart
 	// directories cannot be named.
@@ -365,6 +367,7 @@ type loginItems struct {
 	end           listEnd
 	services      *widget.ItemGroup
 	servicesState *cardState
+	serviceRows   *widgets.KeptRows[unitShape, userUnit]
 	filter        *widget.SearchEntry
 	filterRow     *insetRow
 	listing       unitsListing
@@ -374,6 +377,7 @@ type loginItems struct {
 func loginItemsLead(k *kit) widget.Widget {
 	l := &loginItems{k: k, desktops: desktopentry.CurrentDesktops(k.env)}
 	l.root = rootBox{sectionStack(), owned{l}}
+	l.appRows, l.serviceRows = widgets.NewKeptRows(autostartEntry.shape, l.appRow), widgets.NewKeptRows(userUnit.shape, l.serviceRow)
 	l.problem = k.inlineState()
 	l.root.Append(l.problem.widget(), false)
 	l.apps, l.appsState = widget.NewItemGroup(), k.cardState()
@@ -428,21 +432,17 @@ func (l *loginItems) loadApps() {
 
 func (l *loginItems) showApps(r autostartListing) {
 	t := locale.T()
-	l.apps.Clear()
-	l.apps.Append(l.appsState.widget())
-	switch {
-	case r.err != nil:
+	if r.err != nil {
 		l.appsState.Unavailable(symbolic.Power, t.Get("settings-login-apps-unreadable"), r.err)
-	default:
+	} else {
 		l.appsState.Clear()
-		for _, e := range r.entries {
-			l.apps.Append(l.appRow(e))
-		}
 	}
+	rows := underState(l.appsState, l.appRows.Of(r.entries))
 	if l.add != nil {
 		l.end.empty.SetVisible(r.err == nil && len(r.entries) == 0)
-		l.apps.Append(l.add.widget())
+		rows = append(rows, l.add.widget())
 	}
+	l.apps.SetItems(rows...)
 }
 
 func (l *loginItems) itemRow(icon, name, detail string) *settingRow {
@@ -454,21 +454,34 @@ func (l *loginItems) itemRow(icon, name, detail string) *settingRow {
 	return row
 }
 
-func (l *loginItems) appRow(e autostartEntry) widget.Widget {
+// autostartShape is what the row of an autostart entry is built of.
+type autostartShape struct {
+	id, icon  string
+	removable bool
+}
+
+func (e autostartEntry) shape() autostartShape { return autostartShape{e.id, e.icon, e.removable()} }
+
+func (l *loginItems) appRow(e autostartEntry) widgets.KeptRow[autostartEntry] {
 	t := locale.T()
-	detail := t.Get("settings-login-apps-system")
-	if e.user != "" {
-		detail = t.Get("settings-login-apps-user")
-	}
-	row := l.itemRow(e.icon, e.name, detail)
+	row := l.itemRow(e.icon, "", "")
 	if e.removable() {
 		row.AddAction(l.k.removeButton("settings-login-apps-remove", func() { l.confirmRemove(e) }))
 	}
-	sw := widget.NewSwitch(e.enabled)
-	sw.SetAccessibleName(e.name)
+	sw := widget.NewSwitch(false)
 	sw.OnChanged = func(on bool) { l.act(func() error { return l.autostart.set(e, on) }) }
 	row.withControl(sw)
-	return row
+	return widgets.KeptRow[autostartEntry]{Root: row, Show: func(now autostartEntry) {
+		e = now
+		detail := t.Get("settings-login-apps-system")
+		if e.user != "" {
+			detail = t.Get("settings-login-apps-user")
+		}
+		row.SetTitle(e.name)
+		row.SetDescription(detail)
+		sw.SetAccessibleName(e.name)
+		showOn(sw, e.enabled)
+	}}
 }
 
 // confirmRemove asks before removing e, which deletes its file.
@@ -511,37 +524,39 @@ func (l *loginItems) loadServices() {
 func (l *loginItems) showServices(r unitsListing) {
 	t := locale.T()
 	l.listing = r
-	l.services.Clear()
-	l.services.Append(l.servicesState.widget())
 	l.filterRow.root.SetVisible(r.err == nil && len(r.units) > 0)
-	if r.err != nil {
-		l.servicesState.Unavailable(symbolic.Settings, t.Get("settings-login-services-unavailable"), r.err)
-		return
-	}
 	filter := newWordFilter(l.filter.Text())
-	shown := 0
-	for _, u := range r.units {
-		if filter.matches(u.name, u.description) {
-			l.services.Append(l.serviceRow(u))
-			shown++
+	shown := make([]widget.Widget, 0, len(r.units))
+	for i, row := range l.serviceRows.Of(r.units) {
+		if filter.matches(r.units[i].name, r.units[i].description) {
+			shown = append(shown, row)
 		}
 	}
+	l.services.SetItems(underState(l.servicesState, shown)...)
 	switch {
+	case r.err != nil:
+		l.servicesState.Unavailable(symbolic.Settings, t.Get("settings-login-services-unavailable"), r.err)
 	case len(r.units) == 0:
 		l.servicesState.Empty(symbolic.Settings, t.Get("settings-login-services-none"))
-	case shown == 0:
+	case len(shown) == 0:
 		l.servicesState.Empty(symbolic.Search, t.Get("settings-login-services-no-match"))
 	default:
 		l.servicesState.Clear()
 	}
 }
 
-func (l *loginItems) serviceRow(u userUnit) widget.Widget {
+// unitShape is what the row of a user unit is built of.
+type unitShape struct {
+	name, active    string
+	nix, switchable bool
+}
+
+func (u userUnit) shape() unitShape { return unitShape{u.name, u.active, u.nix(), u.switchable()} }
+
+func (l *loginItems) serviceRow(u userUnit) widgets.KeptRow[userUnit] {
 	t := locale.T()
 	status := t.Get("settings-login-services-status", i18n.Str("active", u.active))
-	file := t.Get("settings-login-services-file", i18n.Str("file", cmp.Or(u.fileState, "-")))
-	detail := t.Get("settings-login-services-state", i18n.Str("status", status), i18n.Str("file", file))
-	row := l.itemRow("", cmp.Or(u.description, u.name), i18n.Detail(u.name, detail))
+	row := l.itemRow("", "", "")
 	row.SetMedia(statusDot(u.status(), status), widget.MediaTile)
 	if u.active == "failed" {
 		failed := l.k.badge(t.Get("settings-login-services-failed"), css.Error)
@@ -555,24 +570,35 @@ func (l *loginItems) serviceRow(u userUnit) widget.Widget {
 		lock.SetAccessibleName(t.Get("settings-login-services-nix"))
 		row.AddAction(lock)
 	}
+	describe := func(u userUnit) {
+		file := t.Get("settings-login-services-file", i18n.Str("file", cmp.Or(u.fileState, "-")))
+		row.SetTitle(cmp.Or(u.description, u.name))
+		row.SetDescription(i18n.Detail(u.name, t.Get("settings-login-services-state", i18n.Str("status", status), i18n.Str("file", file))))
+	}
 	if !u.switchable() {
-		return row
+		return widgets.KeptRow[userUnit]{Root: row, Show: describe}
 	}
-	sw := widget.NewSwitch(u.fileState == "enabled")
+	sw := widget.NewSwitch(false)
 	sw.SetAccessibleName(u.name)
-	sw.OnChanged = func(on bool) {
-		async(l.k, func() error {
-			_, err := withUserManager(l.k.userManager, func(ctx context.Context, m userManager) (struct{}, error) {
-				return struct{}{}, m.setEnabled(ctx, u.name, on)
-			})
-			return err
-		}, func(err error) {
-			l.fail(err)
-			l.loadServices()
-		})
-	}
+	sw.OnChanged = func(on bool) { l.enable(u.name, on) }
 	row.withControl(sw)
-	return row
+	return widgets.KeptRow[userUnit]{Root: row, Show: func(u userUnit) {
+		describe(u)
+		showOn(sw, u.fileState == "enabled")
+	}}
+}
+
+// enable has the user unit named name start at login, or not.
+func (l *loginItems) enable(name string, on bool) {
+	async(l.k, func() error {
+		_, err := withUserManager(l.k.userManager, func(ctx context.Context, m userManager) (struct{}, error) {
+			return struct{}{}, m.setEnabled(ctx, name, on)
+		})
+		return err
+	}, func(err error) {
+		l.fail(err)
+		l.loadServices()
+	})
 }
 
 func commandList(r *rowSpec) {

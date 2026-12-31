@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/wmipc"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -190,6 +191,7 @@ type shortcutTable struct {
 	groups *widget.Box
 	shown  []string
 	group  []*modeGroup
+	kept   widgets.Kept[string, *modeGroup]
 	add    *widget.Button
 	adding *modeForm
 	// problem says why the last mode deletion did not land.
@@ -355,16 +357,18 @@ func (tb *shortcutTable) deleteMode(name string) {
 	}
 }
 
-// buildModes makes a group per mode stored, in name order.
+// buildModes shows a group per mode stored, in name order.
 func (tb *shortcutTable) buildModes() {
-	tb.groups.Clear()
-	tb.group = tb.group[:0]
 	tb.shown = tb.shownModes()
-	for _, name := range tb.shown {
-		g := newModeGroup(tb, name)
-		tb.group = append(tb.group, g)
-		tb.groups.Append(g.root, false)
+	tb.group = make([]*modeGroup, len(tb.shown))
+	roots := make([]widget.Widget, len(tb.shown))
+	for i, name := range tb.shown {
+		g := tb.kept.Part(name, func() *modeGroup { return newModeGroup(tb, name) })
+		g.refresh()
+		tb.group[i], roots[i] = g, g.root
 	}
+	tb.kept.Settle()
+	tb.groups.SetChildren(roots...)
 	tb.applyFilter()
 }
 
@@ -453,7 +457,6 @@ func newModeGroup(tb *shortcutTable, name string) *modeGroup {
 	spec.search = func(item map[string]any) string { return tb.inMode.searchText(item) + " " + title }
 	g.list = newCardList(k, slotOf[[]map[string]any](nestedPlace(k.wm.place(submapsKey), []string{name})), spec)
 	g.root.Append(g.list.widget(), false)
-	g.refresh()
 	return g
 }
 

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -60,29 +61,34 @@ type displaysConnection struct {
 
 type displaysPanel struct {
 	onBox
-	k           *kit
-	mgr         displayManager
-	heads       []outputs.Head
-	draft       []outputs.Setting
-	selected    int
-	offTray     *widget.Box
-	canvas      *displaysCanvas
-	controls    *widget.Box
-	output      *widget.Box
-	state       *cardState
-	enabled     *widget.Switch
-	primary     *widget.Switch
-	primaryRow  *settingRow
-	primaryAt   int
-	resolution  *widget.Dropdown
-	sizes       [][2]int
-	refresh     *widget.Dropdown
-	rates       []outputs.Mode
-	scale       *presetPicker[float64]
-	rows        *widget.ItemGroup
-	extra       []*settingRow
-	capsNote    *inlineState
-	capsRow     *insetRow
+	k          *kit
+	mgr        displayManager
+	heads      []outputs.Head
+	draft      []outputs.Setting
+	selected   int
+	offTray    *widget.Box
+	offRows    *widgets.KeptRows[offShape, offDisplay]
+	canvas     *displaysCanvas
+	controls   *widget.Box
+	output     *widget.Box
+	state      *cardState
+	enabled    *widget.Switch
+	primary    *widget.Switch
+	primaryRow *settingRow
+	primaryAt  int
+	resolution *widget.Dropdown
+	sizes      [][2]int
+	refresh    *widget.Dropdown
+	rates      []outputs.Mode
+	scale      *presetPicker[float64]
+	rows       *widget.ItemGroup
+	extra      []*settingRow
+	capsNote   *inlineState
+	capsRow    *insetRow
+	// shaped is what the selected display's own rows were built of, and
+	// extraCtls their controls.
+	shaped      extraShape
+	extraCtls   []control
 	caps        outputCapabilities
 	identify    *widget.Button
 	addVirtual  *widget.Button
@@ -143,6 +149,8 @@ func displaysLead(k *kit) widget.Widget {
 	arrangement.Append(p.canvas, false)
 	p.offTray = gapBox(widget.Row)
 	p.offTray.AddClass("displays-off-tray")
+	p.offTray.AppendAligned(k.label(locale.T().Get("settings-displays-off"), css.Caption, css.DimLabel), false, widget.AlignCenter)
+	p.offRows = widgets.NewKeptRows(offDisplay.shape, p.offButton)
 	arrangement.Append(p.offTray, false)
 	arrangement.Append(actions, false)
 	arrangement.Append(p.status.widget(), false)
@@ -210,13 +218,8 @@ func (p *displaysPanel) buildControls() {
 	p.controls.Append(rows, false)
 	p.capsNote = k.inlineState()
 	p.capsRow = newInsetRow(p.capsNote.widget())
-}
-
-// addExtra adds row to the selected display's own rows, after the rows
-// every display has, in their card.
-func (p *displaysPanel) addExtra(row *settingRow) {
-	p.rows.Append(row)
-	p.extra = append(p.extra, row)
+	p.capsRow.root.SetVisible(false)
+	rows.Append(p.capsRow.widget())
 }
 
 func (p *displaysPanel) connect() {
@@ -277,25 +280,42 @@ func (p *displaysPanel) showHeads(heads []outputs.Head) {
 	p.readCapabilities()
 }
 
+// offDisplay is a display that is turned off, at an index of the draft.
+type offDisplay struct {
+	at          int
+	name, label string
+}
+
+// offShape is what the button of a display that is off is built of.
+type offShape struct{ name, label string }
+
+func (d offDisplay) shape() offShape { return offShape{d.name, d.label} }
+
 func (p *displaysPanel) showOffTray() {
-	p.offTray.Clear()
 	labels := headLabels(p.heads)
+	var off []offDisplay
 	for i, s := range p.draft {
-		if s.Enabled {
-			continue
+		if !s.Enabled {
+			off = append(off, offDisplay{at: i, name: s.Name, label: cmp.Or(labels[s.Name], s.Name)})
 		}
-		role := roleSecondary
-		if i == p.selected {
-			role = rolePrimary
+	}
+	caption := p.offTray.Children()[0]
+	p.offTray.SetChildren(append([]widget.Widget{caption}, p.offRows.Of(off)...)...)
+	p.offTray.SetVisible(len(off) > 0)
+}
+
+func (p *displaysPanel) offButton(d offDisplay) widgets.KeptRow[offDisplay] {
+	b := p.k.textButton(roleSecondary, d.label, func() { p.selectOutput(d.at) })
+	b.SetTooltip(locale.T().Get("settings-displays-off-tooltip", i18n.Str("name", d.name)))
+	return widgets.KeptRow[offDisplay]{Root: b, Show: func(now offDisplay) {
+		d = now
+		selected := d.at == p.selected
+		for role, on := range map[buttonRole]bool{rolePrimary: selected, roleSecondary: !selected} {
+			for _, class := range role.classes() {
+				b.SetClass(class, on)
+			}
 		}
-		b := p.k.textButton(role, cmp.Or(labels[s.Name], s.Name), func() { p.selectOutput(i) })
-		b.SetTooltip(locale.T().Get("settings-displays-off-tooltip", i18n.Str("name", s.Name)))
-		p.offTray.Append(b, false)
-	}
-	if len(p.offTray.Children()) > 0 {
-		p.offTray.InsertAligned(0, p.k.label(locale.T().Get("settings-displays-off"), css.Caption, css.DimLabel), false, widget.AlignCenter)
-	}
-	p.offTray.SetVisible(len(p.offTray.Children()) > 0)
+	}}
 }
 
 func (p *displaysPanel) enabledNames() []string {
@@ -680,31 +700,37 @@ func (p *displaysPanel) readCapabilities() {
 	})
 }
 
+// extraShape is what the selected display's own rows are built of.
+type extraShape struct {
+	name, match string
+	virtual     bool
+	fields      string
+}
+
 func (p *displaysPanel) showExtraRows() {
-	for _, row := range p.extra {
-		p.rows.Remove(row)
-	}
-	p.extra = nil
-	p.rows.Remove(p.capsRow.widget())
-	p.capsNote.Clear()
 	if len(p.heads) == 0 {
+		p.dropExtras()
 		return
 	}
 	w, err := p.k.wmBackend()
 	if err != nil {
+		p.dropExtras()
 		p.fail("settings-wm-unreadable", err)
 		return
 	}
 	h := p.heads[p.selected]
 	rule := outputRulePlace(w, h)
 	set, err := slotOf[map[string]any](rule).get()
-	if err != nil {
+	virtual, virtualErr := virtualOutputs(w).get()
+	if err := errors.Join(err, virtualErr); err != nil {
+		p.dropExtras()
 		p.fail("settings-wm-unreadable", err)
 		return
 	}
 	caps, known := p.caps.of(h.Name)
-	p.showVirtualRows(w, h.Name)
 	hidden := false
+	var fields []cardField
+	var labels []string
 	for _, f := range wmItemFields(w, wmObject([]string{outputsPath, wmconfig.Each}, outputsPath)) {
 		if arranged(f) {
 			continue
@@ -713,15 +739,46 @@ func (p *displaysPanel) showExtraRows() {
 			hidden = true
 			continue
 		}
-		ctl := f.item(p.k, func(key string) valuePlace { return nestedPlace(rule, []string{key}) })
-		p.addExtra(p.k.keyRow(f.label).withControl(ctl.widget()))
+		fields, labels = append(fields, f), append(labels, f.label)
 	}
-	note, why := p.caps.note(h.Name, hidden)
-	if note == "" {
-		return
+	shape := extraShape{name: h.Name, match: displays.Match(h), virtual: virtualAt(virtual, h.Name) >= 0, fields: strings.Join(labels, " ")}
+	if shape == p.shaped {
+		for _, ctl := range p.extraCtls {
+			ctl.refresh()
+		}
+	} else {
+		p.dropExtras()
+		p.shaped = shape
+		if shape.virtual {
+			p.addVirtualRows(w, h.Name)
+		}
+		for _, f := range fields {
+			ctl := f.item(p.k, func(key string) valuePlace { return nestedPlace(rule, []string{key}) })
+			p.extraCtls = append(p.extraCtls, ctl)
+			p.extra = append(p.extra, p.k.keyRow(f.label).withControl(ctl.widget()))
+		}
+		p.rows.Remove(p.capsRow.widget())
+		for _, row := range p.extra {
+			p.rows.Append(row)
+		}
+		p.rows.Append(p.capsRow.widget())
 	}
+	p.showCapsNote(p.caps.note(h.Name, hidden))
+}
+
+func (p *displaysPanel) dropExtras() {
+	for _, row := range p.extra {
+		p.rows.Remove(row)
+	}
+	p.extra, p.extraCtls, p.shaped = nil, nil, extraShape{}
+	p.showCapsNote("", nil)
+}
+
+// showCapsNote says note, over why, under the selected display's rows, or
+// nothing for "".
+func (p *displaysPanel) showCapsNote(note string, why error) {
 	p.capsNote.Note(note, why)
-	p.rows.Append(p.capsRow.widget())
+	p.capsRow.root.SetVisible(note != "")
 }
 
 type outputCapabilities struct {

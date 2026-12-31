@@ -106,6 +106,7 @@ func TestTheAgentsPageMatchesItsGolden(t *testing.T) {
 	checkPageGoldenAs(t, "agents-open", agentsPageID, set, func(win *window) {
 		p := partsIn[*agentProjects](win.page)[0]
 		p.opened["engine"], p.opened["notes"] = true, true
+		p.lay(nil)
 		p.load()
 	})
 	keyring, _ := keyringKit(t)

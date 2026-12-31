@@ -54,6 +54,7 @@ func TestTheHotCornersRowDoesNotRepeatItsSection(t *testing.T) {
 func TestThePickedHotCornerFillsWithTheAccent(t *testing.T) {
 	_, h, stored, paths := storedHotCorners(t)
 	stored[paths[2]] = map[string]any{"action": "overview"}
+	h.refresh()
 	themed(h.k, gapBox(widget.Column))
 	r := render.Rect{W: cornerScreenW, H: cornerScreenH}
 	th := widget.Current()

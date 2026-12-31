@@ -15,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/backoff"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -85,7 +86,9 @@ func openAgents() (agentsControl, error) {
 // maxAnswer is the longest answer that can be chosen, in tokens.
 const maxAnswer = 1_000_000
 
-func hasAIProvider(s store) bool { return len(s.svc.Config().Launcher.Search.AI.ProviderIDs()) > 0 }
+func hasAIProvider(s store) bool {
+	return len(s.config(launcherAIPath).Launcher.Search.AI.ProviderIDs()) > 0
+}
 
 func agentsPage(*config.Config) pageSpec {
 	const (
@@ -157,7 +160,7 @@ func searching(needs func(config.AgentSearchProvider) bool) condition {
 func agentModelRow(none string) rowOpt {
 	return withEditor(func(k *kit, s valuePlace, _ config.FieldMeta) control {
 		return newChoiceControl(k, slotOf[string](s), closedChoice{
-			options: append([]choice{{label: locale.T().Get(none)}}, aiModelChoices(k.store.svc.Config().Launcher.Search.AI)...), live: true,
+			options: append([]choice{{label: locale.T().Get(none)}}, aiModelChoices(k.store.config(launcherAIPath).Launcher.Search.AI)...), live: true,
 		})
 	})
 }
@@ -179,6 +182,7 @@ type agentProjects struct {
 	k       *kit
 	live    followed[agentsControl]
 	rows    *widget.ItemGroup
+	kept    *widgets.KeptRows[projectShape, agentProject]
 	state   *cardState
 	outcome *inlineState
 	// opened are the projects whose rows are open.
@@ -191,8 +195,26 @@ type agentProject struct {
 	allowed []agentsapi.Allowance
 }
 
+// projectShape is what a project's row is built of.
+type projectShape struct {
+	id      agentsapi.WorkspaceID
+	root    string
+	trusted bool
+}
+
+func (a agentProject) shape() projectShape { return projectShape{a.ID, a.Root, a.Trusted} }
+
+// allowanceShape is what an allowance's row is built of.
+type allowanceShape struct {
+	id   agentsapi.AllowanceID
+	says string
+}
+
+func shapeOfAllowance(a agentsapi.Allowance) allowanceShape { return allowanceShape{a.ID, a.Says} }
+
 func newAgentProjects(k *kit) *agentProjects {
 	p := &agentProjects{k: k, rows: widget.NewItemGroup(), state: k.cardState(), outcome: k.inlineState(), opened: map[agentsapi.WorkspaceID]bool{}}
+	p.kept = widgets.NewKeptRows(agentProject.shape, p.projectRow)
 	p.root = rootBox{sectionStack(), owned{p}}
 	p.root.Append(p.outcome.widget(), false)
 	p.root.Append(newSection(k, "settings-section-agents-projects", p.rows), false)
@@ -251,14 +273,10 @@ func readAgentProjects(ctx context.Context, service agentsControl) ([]agentProje
 }
 
 func (p *agentProjects) lay(projects []agentProject) {
-	p.rows.Clear()
-	p.rows.Append(p.state.widget())
-	for _, one := range projects {
-		p.rows.Append(p.projectRow(one))
-	}
+	p.rows.SetItems(underState(p.state, p.kept.Of(projects))...)
 }
 
-func (p *agentProjects) projectRow(of agentProject) widget.Widget {
+func (p *agentProjects) projectRow(of agentProject) widgets.KeptRow[agentProject] {
 	t, k := locale.T(), p.k
 	name := filepath.Base(of.Root)
 	card := widget.NewBox(widget.Column, 0, 0)
@@ -275,20 +293,21 @@ func (p *agentProjects) projectRow(of agentProject) widget.Widget {
 		trust.withControl(k.iconTextButton(symbolic.Close, t.Get("settings-agents-distrust"), func() { p.distrust(of) }))
 	}
 	trust.SetMedia(k.icon(shield), widget.MediaTile)
-	parts.Append(trust, false)
-	for _, a := range of.allowed {
+	allowed := widgets.NewKeptRows(shapeOfAllowance, func(a agentsapi.Allowance) widgets.KeptRow[agentsapi.Allowance] {
 		row := k.row(a.Says, t.Get("settings-agents-allowed")).withControl(
 			k.iconTextButton(symbolic.RotateCcw, t.Get("settings-agents-ask-again"), func() { p.withdraw(of, a) }))
 		row.SetMedia(k.icon(symbolic.Check), widget.MediaTile)
-		parts.Append(row, false)
-	}
+		return widgets.KeptRow[agentsapi.Allowance]{Root: row}
+	})
 	card.Append(head, false)
 	card.Append(parts, false)
 	k.rowDisclosure(head, p.opened[of.ID], func(open bool) {
 		p.opened[of.ID] = open
 		parts.SetVisible(open)
 	})
-	return card
+	return widgets.KeptRow[agentProject]{Root: card, Show: func(now agentProject) {
+		parts.SetChildren(append([]widget.Widget{trust}, allowed.Of(now.allowed)...)...)
+	}}
 }
 
 func (p *agentProjects) distrust(of agentProject) {

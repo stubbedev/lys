@@ -55,11 +55,11 @@ func (c *cardList) showGroups() {
 }
 
 // place puts card i's place in its group, among the group's cards in
-// list order; without groups, at the list's end.
+// list order; without groups, in list order.
 func (c *cardList) place(i int) {
 	cd := c.cards[i]
 	if c.spec.group == nil {
-		c.list.Append(cd.place, false)
+		c.list.InsertAt(i, cd.place, false)
 		return
 	}
 	key := c.spec.group(c.local[i])
@@ -104,15 +104,23 @@ func (c *cardList) regroup(i int) {
 	if c.spec.group(c.local[i]).rank == cd.group {
 		return
 	}
-	if g, ok := c.groups[cd.group]; ok {
-		g.list.Remove(cd.place)
-		if len(g.list.Children()) == 0 {
-			c.list.Remove(g.root)
-			delete(c.groups, cd.group)
-		}
-	}
+	c.unplace(cd)
 	c.place(i)
 	c.showGroups()
+}
+
+// unplace takes cd's place out of its group, and an emptied group with it.
+func (c *cardList) unplace(cd *card) {
+	if c.spec.group == nil {
+		c.list.Remove(cd.place)
+		return
+	}
+	g := c.groups[cd.group]
+	g.list.Remove(cd.place)
+	if len(g.list.Children()) == 0 {
+		c.list.Remove(g.root)
+		delete(c.groups, cd.group)
+	}
 }
 
 // itemText is every value of an item, nested ones included, in key order.
@@ -136,26 +144,44 @@ func itemText(v any) string {
 	return fmt.Sprint(v)
 }
 
-// appendCard is card or card_titled with the fields in its body, every
+// addCard is card or card_titled with the fields in its body, every
 // field label of the card, the identity's too, sized alike so the
 // controls line up. The card stands in the list as a place a layout
 // builds when its reach meets it, so a long list builds the cards its
 // view shows first.
-func (c *cardList) appendCard(i int) {
+func (c *cardList) addCard(i int) *card {
 	cd := &card{shown: true}
 	if c.spec.group != nil {
 		cd.group = c.spec.group(c.local[i]).rank
 	}
-	c.cards = append(c.cards, cd)
+	c.cards = slices.Insert(c.cards, i, cd)
+	c.number(i)
 	cd.place = widget.NewDeferred(func() widget.Widget {
 		defer c.k.buildingOn(c.spins)()
 		defer buildingPage(c.k, c.page)()
 		defer c.k.store.log.enter(c.reads)()
-		root := c.buildCard(cd, i)
-		c.markCard(cd, i)
+		root := c.buildCard(cd)
+		c.markCard(cd, cd.at)
 		return root
 	})
 	c.place(i)
+	return cd
+}
+
+// dropCard takes card i away.
+func (c *cardList) dropCard(i int) {
+	cd := c.cards[i]
+	c.unplace(cd)
+	cd.at = -1
+	c.cards = slices.Delete(c.cards, i, i+1)
+	c.number(i)
+}
+
+// number tells the cards from first on where they stand.
+func (c *cardList) number(first int) {
+	for i, cd := range c.cards[first:] {
+		cd.at = first + i
+	}
 }
 
 // markCard is card i, built now, marked as the list around it asks: the
@@ -168,8 +194,9 @@ func (c *cardList) markCard(cd *card, i int) {
 	c.markReset(i, cd)
 }
 
-// buildCard builds card i as cd, its fields over the item's slots.
-func (c *cardList) buildCard(cd *card, i int) *widget.Box {
+// buildCard builds cd, its fields over its item's slots.
+func (c *cardList) buildCard(cd *card) *widget.Box {
+	field := func(key string) valuePlace { return cardPlace{cards: c, card: cd, key: key} }
 	t := locale.T()
 	look := c.spec.look()
 	grid := c.k.formGrid()
@@ -177,11 +204,11 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 	header := gapBox(widget.Row)
 	header.AddClass(look.header)
 	if id := c.spec.identity; id != nil {
-		cd.identity = id.editor(c.k, c.fieldSlot(i, id.key))
+		cd.identity = id.editor(c.k, field(id.key))
 		header.Append(grid.row(formLabel(id.label), cd.identity.widget(), true), true)
 	} else {
 		if c.spec.icon != nil {
-			cd.icon = widget.NewThemeIcon(c.spec.icon(c.local[i]), c.k.px(appIconPx))
+			cd.icon = widget.NewThemeIcon(c.spec.icon(c.local[cd.at]), c.k.px(appIconPx))
 			header.AppendAligned(cd.icon, false, widget.AlignCenter)
 		}
 		cd.title = c.k.label("", look.title, itemTitle)
@@ -189,7 +216,7 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 		header.AppendAligned(cd.title, true, widget.AlignCenter)
 	}
 	if c.spec.reset != nil {
-		cd.reset = c.k.resetButton(c.spec.resetKey, func() { c.resetItem(i) })
+		cd.reset = c.k.resetButton(c.spec.resetKey, func() { c.resetItem(cd.at) })
 		header.AppendAligned(cd.reset.button, false, widget.AlignCenter)
 	}
 	if c.spec.aside != nil {
@@ -204,22 +231,22 @@ func (c *cardList) buildCard(cd *card, i int) *widget.Box {
 			if cd.syncing {
 				return
 			}
-			write := func() error { return c.fieldSlot(i, tg.key).set(false) }
+			write := func() error { return field(tg.key).set(false) }
 			if on {
-				write = c.fieldSlot(i, tg.key).unset
+				write = field(tg.key).unset
 			}
 			if err := write(); err != nil {
-				log.Printf("settings: switch item %d: %v", i, err)
+				log.Printf("settings: switch item %d: %v", cd.at, err)
 			}
 		}
 		header.AppendAligned(cd.toggle, false, widget.AlignCenter)
 	}
-	remove := c.k.removeButton("settings-list-remove", func() { c.removeItem(i) })
+	remove := c.k.removeButton("settings-list-remove", func() { c.removeItem(cd.at) })
 	body := gapBox(widget.Column)
 	body.AddClass(look.body)
 	fill := func() {
 		for _, f := range c.spec.fields {
-			ctl := f.build(c.k, func(key string) valuePlace { return c.fieldSlot(i, key) })
+			ctl := f.build(c.k, field)
 			row := grid.field(f, ctl, look.label)
 			row.AddClass(look.row)
 			body.Append(row, false)

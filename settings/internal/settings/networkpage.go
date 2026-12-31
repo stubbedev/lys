@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -11,6 +12,8 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
+	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -38,46 +41,67 @@ func wifiPage(*config.Config) pageSpec {
 
 type networkPanel struct {
 	onBox
-	k        *kit
-	ctl      netControl
-	stop     context.CancelFunc
-	state    netState
-	problem  *inlineState
-	status   *stateBox
-	nets     *widget.Box
-	netsSec  *widget.Box
-	vpn      *widget.Box
-	vpnSec   *widget.Box
-	vpnForm  *vpnForm
-	eap      *eapForm
-	saved    *widget.Box
-	savedSec *widget.Box
-	proxy    *proxyForm
-	proxySec *widget.Box
-	details  *widget.Box
-	detSec   *widget.Box
-	pending  string
-	asking   string
-	password *widget.Entry
-	closed   bool
+	k         *kit
+	ctl       netControl
+	stop      context.CancelFunc
+	state     netState
+	problem   *inlineState
+	status    *stateBox
+	links     *widget.ItemGroup
+	linkRows  *widgets.KeptRows[netLinkRow, netLinkRow]
+	nets      *widget.ItemGroup
+	netRows   *widgets.KeptRows[netRowShape, netRow]
+	hidden    *insetRow
+	netsSec   *widget.Box
+	vpn       *widget.Box
+	vpns      *widget.ItemGroup
+	vpnRows   *widgets.KeptRows[dbus.ObjectPath, vpnRow]
+	vpnSec    *widget.Box
+	vpnForm   *vpnForm
+	eap       *eapForm
+	saved     *widget.Box
+	savedNets *widget.ItemGroup
+	savedRows *widgets.KeptRows[dbus.ObjectPath, savedNet]
+	savedSec  *widget.Box
+	proxy     *proxyForm
+	proxySec  *widget.Box
+	details   *widget.Box
+	detRows   *widgets.KeptRows[network.Link, linkDetail]
+	detSec    *widget.Box
+	pending   string
+	asking    string
+	password  *widget.Entry
+	closed    bool
 }
 
 func newNetworkPanel(k *kit) *networkPanel {
-	p := &networkPanel{k: k, status: k.stateBox(), nets: gapBox(widget.Column)}
+	p := &networkPanel{k: k, status: k.stateBox(), links: widget.NewItemGroup(), nets: widget.NewItemGroup()}
+	p.linkRows = widgets.NewKeptRows(func(r netLinkRow) netLinkRow { return r }, p.linkRow)
+	p.netRows = widgets.NewKeptRows(netRow.shape, p.networkRow)
+	p.vpnRows = widgets.NewKeptRows(func(v vpnRow) dbus.ObjectPath { return v.profile.Path }, p.vpnRow)
+	p.savedRows = widgets.NewKeptRows(func(n savedNet) dbus.ObjectPath { return n.profile.Path }, p.savedNetRow)
+	p.detRows = widgets.NewKeptRows(func(d linkDetail) network.Link { return d.link }, p.detailRows)
 	p.root = rootBox{sectionStack(), owned{p}}
 	p.root.AddClass("network-panel")
 	p.problem = k.inlineState()
 	p.root.Append(p.problem.widget(), false)
 	p.root.Append(newSection(k, "settings-wifi-section-status", p.status.widget()), false)
 	p.eap = newEAPForm(p)
+	p.hidden = newInsetRow(p.hiddenForm())
 	p.netsSec = newSection(k, "settings-wifi-networks", p.nets)
 	p.netsSec.SetVisible(false)
 	p.root.Append(p.netsSec, false)
+	p.savedNets = widget.NewItemGroup()
 	p.saved = gapBox(widget.Column)
+	p.saved.Append(k.note(locale.T().Get("settings-wifi-autojoin-hint")), false)
+	p.saved.Append(p.savedNets, false)
 	p.savedSec = newSection(k, "settings-wifi-saved-section", p.saved)
 	p.savedSec.SetVisible(false)
 	p.root.Append(p.savedSec, false)
+	p.vpns = widget.NewItemGroup()
 	p.vpn = gapBox(widget.Column)
+	p.vpn.Append(p.vpns, false)
+	p.vpn.Append(newInsetRow(k.note(locale.T().Get("settings-vpn-secrets"))).widget(), false)
 	p.vpnForm = newVPNForm(p)
 	vpnBody := gapBox(widget.Column)
 	vpnBody.Append(p.vpn, false)
@@ -241,70 +265,84 @@ func (p *networkPanel) close() {
 	}
 }
 
+// netLinkRow is a row of the page's status card.
+type netLinkRow int
+
+const (
+	netLinkWired netLinkRow = iota
+	netLinkAirplane
+	netLinkNoWifi
+	netLinkWifi
+)
+
 func (p *networkPanel) show() {
-	p.status.content.Clear()
-	p.nets.Clear()
 	p.status.state.Clear()
-	t := locale.T()
 	st := p.state
-	status := widget.NewItemGroup()
-	p.status.content.Append(status, false)
 	p.netsSec.SetVisible(st.wifi && st.wifiOn)
 	p.showVPNs()
 	p.showSaved()
 	p.proxySec.SetVisible(true)
 	p.proxy.show(st.proxy)
 	p.showDetails()
+	var links []netLinkRow
 	if st.snap.HasWired {
-		wired := p.k.row(t.Get("settings-wifi-wired"), wiredDetail(st.snap))
-		wired.SetMedia(widget.NewThemeIcon(wiredIcon, p.k.px(appIconPx)), widget.MediaBare)
-		status.Append(wired)
+		links = append(links, netLinkWired)
 	}
 	if st.radios {
-		plane := widget.NewSwitch(st.airplane)
+		links = append(links, netLinkAirplane)
+	}
+	if st.wifi {
+		links = append(links, netLinkWifi)
+	} else {
+		links = append(links, netLinkNoWifi)
+	}
+	p.links.SetItems(p.linkRows.Of(links)...)
+	p.status.content.SetChildren(p.links)
+	if st.wifi && st.wifiOn {
+		p.showNetworks()
+	}
+}
+
+// linkRow is r's row, showing the panel's state.
+func (p *networkPanel) linkRow(r netLinkRow) widgets.KeptRow[netLinkRow] {
+	t := locale.T()
+	picture := func(row *settingRow, icon string) *settingRow {
+		row.SetMedia(widget.NewThemeIcon(icon, p.k.px(appIconPx)), widget.MediaBare)
+		return row
+	}
+	switch r {
+	case netLinkWired:
+		row := picture(p.k.row(t.Get("settings-wifi-wired"), ""), wiredIcon)
+		return widgets.KeptRow[netLinkRow]{Root: row, Show: func(netLinkRow) { row.SetDescription(wiredDetail(p.state.snap)) }}
+	case netLinkAirplane:
+		plane := widget.NewSwitch(false)
 		plane.SetAccessibleName(t.Get("settings-wifi-airplane"))
 		plane.OnChanged = func(on bool) { p.run(func(ctx context.Context) error { return p.ctl.setAirplane(ctx, on) }) }
-		row := p.k.row(t.Get("settings-wifi-airplane"), t.Get("settings-wifi-airplane-detail")).withControl(plane)
-		row.SetMedia(widget.NewThemeIcon(airplaneIcon, p.k.px(appIconPx)), widget.MediaBare)
-		status.Append(row)
+		row := picture(p.k.row(t.Get("settings-wifi-airplane"), t.Get("settings-wifi-airplane-detail")).withControl(plane), airplaneIcon)
+		return widgets.KeptRow[netLinkRow]{Root: row, Show: func(netLinkRow) { showOn(plane, p.state.airplane) }}
+	case netLinkNoWifi:
+		return widgets.KeptRow[netLinkRow]{Root: picture(p.k.row(t.Get("settings-wifi-title"), t.Get("settings-wifi-no-device")), wifiIcon)}
+	case netLinkWifi:
 	}
-	if !st.wifi {
-		none := p.k.row(t.Get("settings-wifi-title"), t.Get("settings-wifi-no-device"))
-		none.SetMedia(widget.NewThemeIcon(wifiIcon, p.k.px(appIconPx)), widget.MediaBare)
-		status.Append(none)
-		return
-	}
-	wifiOn := widget.NewSwitch(st.wifiOn)
+	wifiOn := widget.NewSwitch(false)
 	wifiOn.SetAccessibleName(t.Get("settings-wifi-title"))
 	wifiOn.OnChanged = func(on bool) { p.run(func(ctx context.Context) error { return p.ctl.setWifi(ctx, on) }) }
 	rescan := p.k.reloadButton("settings-wifi-scan", func() {
 		p.run(func(ctx context.Context) error { return p.ctl.scan(ctx) })
 	})
-	rescan.SetEnabled(st.wifiOn)
-	wifiRow := p.k.row(t.Get("settings-wifi-title"), wifiDetail(st)).withActions(rescan).withControl(wifiOn)
-	if ap, ok := activeAccessPoint(st); ok {
-		wifiRow.SetMedia(signalIcon(ap.Strength), widget.MediaBare)
-	} else {
-		wifiRow.SetMedia(widget.NewThemeIcon(wifiIcon, p.k.px(appIconPx)), widget.MediaBare)
-	}
-	status.Append(wifiRow)
-	if !st.wifiOn {
-		return
-	}
-	list := widget.NewItemGroup()
-	signIn := p.eap.target != nil
-	for _, ap := range visibleNetworks(st.aps) {
-		list.Append(p.networkRow(ap))
-		if p.signingIn(ap.Name()) {
-			list.Append(p.eap.row.widget())
-			signIn = false
+	row := picture(p.k.row(t.Get("settings-wifi-title"), "").withActions(rescan).withControl(wifiOn), wifiIcon)
+	signal := signalMedia{row: row}
+	return widgets.KeptRow[netLinkRow]{Root: row, Show: func(netLinkRow) {
+		row.SetDescription(wifiDetail(p.state))
+		rescan.SetEnabled(p.state.wifiOn)
+		showOn(wifiOn, p.state.wifiOn)
+		if ap, ok := activeAccessPoint(p.state); ok {
+			signal.show(ap.Strength)
+		} else if signal.fan != nil {
+			signal.fan = nil
+			picture(row, wifiIcon)
 		}
-	}
-	list.Append(newInsetRow(p.hiddenForm()).widget())
-	if signIn {
-		list.Append(p.eap.row.widget())
-	}
-	p.nets.Append(list, false)
+	}}
 }
 
 func wiredDetail(s network.Snapshot) string {
@@ -338,22 +376,27 @@ func addressed(t *i18n.Loader, key, address string, args ...i18n.Arg) string {
 var linkTitles = map[network.Link]string{network.LinkWired: "settings-wifi-wired", network.LinkWifi: "settings-wifi-title"}
 
 func (p *networkPanel) showDetails() {
-	p.details.Clear()
-	t := locale.T()
 	p.detSec.SetVisible(len(p.state.details) > 0)
-	for _, d := range p.state.details {
-		rows := widget.NewItemGroup()
-		rows.Append(p.k.row(t.Get(linkTitles[d.link]), ""))
-		for _, f := range []struct{ key, value string }{
+	p.details.SetChildren(p.detRows.Of(p.state.details)...)
+}
+
+// linkFact is something a connected link says of itself.
+type linkFact struct{ key, value string }
+
+func (p *networkPanel) detailRows(d linkDetail) widgets.KeptRow[linkDetail] {
+	t := locale.T()
+	title := p.k.row(t.Get(linkTitles[d.link]), "")
+	facts := widgets.WholeRows(func(f linkFact) widget.Widget {
+		return p.k.row(t.Get(f.key), "").withControl(p.k.label(f.value, css.Monospace))
+	})
+	group := widget.NewItemGroup()
+	return widgets.KeptRow[linkDetail]{Root: group, Show: func(d linkDetail) {
+		said := slices.DeleteFunc([]linkFact{
 			{"settings-wifi-detail-hardware", d.details.HardwareAddress},
 			{"settings-wifi-detail-gateway", d.details.Gateway},
 			{"settings-wifi-detail-dns", strings.Join(d.details.DNS, ", ")},
 			{"settings-wifi-detail-ip6", d.details.IP6},
-		} {
-			if f.value != "" {
-				rows.Append(p.k.row(t.Get(f.key), "").withControl(p.k.label(f.value, css.Monospace)))
-			}
-		}
-		p.details.Append(rows, false)
-	}
+		}, func(f linkFact) bool { return f.value == "" })
+		group.SetItems(append([]widget.Widget{title}, facts.Of(said)...)...)
+	}}
 }

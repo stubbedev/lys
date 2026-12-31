@@ -23,6 +23,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/imagedecode/helped"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/useraccount"
 	"github.com/stubbedev/lys/lib/pam"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -173,6 +174,7 @@ type usersPanel struct {
 	identity    *widget.Label
 	accounts    *cardState
 	admin       *widget.Box
+	people      *peopleList
 	changer     passwordChanger
 	fingerprint *fingerprintSection
 	others      []accounts.Account
@@ -191,6 +193,8 @@ func usersFooter(k *kit) widget.Widget {
 	account.Append(k.keyRow("settings-users-password").withControl(change))
 	p.root.Append(newSection(k, "settings-section-users-account", account), false)
 	p.admin = gapBox(widget.Column)
+	p.people = p.newPeopleList()
+	p.admin.Append(newSection(k, "settings-section-users-others", p.people.rows), false)
 	p.admin.SetVisible(false)
 	p.root.Append(p.admin, false)
 	p.load()
@@ -574,30 +578,61 @@ type otherUsersListing struct {
 }
 
 func (p *usersPanel) showAdmin(l otherUsersListing) {
-	p.admin.Clear()
-	p.admin.SetVisible(true)
-	body := gapBox(widget.Column)
-	state := p.k.cardState()
-	rows := widget.NewItemGroup(state.widget())
-	if l.err != nil {
-		state.Error(locale.T().Get("settings-users-others-unreadable"), l.err, p.loadAdmin)
-	}
-	for _, u := range l.users {
-		if p.self != nil && u.UID == p.self.UID {
-			row := p.k.row(u.DisplayName(), accountIdentity(u))
-			row.offers(keyEntry("settings-users-password-change", p.openPasswordDialog))
-			rows.Append(row)
-			continue
-		}
-		row := p.k.chevronRow(u.DisplayName(), accountIdentity(u), "settings-users-edit", func() { p.openUserSheet(u) })
-		row.offers(keyEntry("settings-users-edit-remove", func() { p.confirmRemove(u) }))
-		rows.Append(row)
-	}
-	add := p.k.listAddButton("settings-users-add-open", p.openAddUserDialog)
-	rows.Append(newInsetAction(add).widget())
-	body.Append(rows, false)
 	p.others, p.taken = l.users, l.taken
-	p.admin.Append(newSection(p.k, "settings-section-users-others", body), false)
+	p.people.show(l)
+	p.admin.SetVisible(true)
+}
+
+// peopleList is the card of the machine's users, whom an administrator edits.
+type peopleList struct {
+	rows  *widget.ItemGroup
+	state *cardState
+	users *widgets.KeptRows[personShape, accounts.Account]
+	add   *insetRow
+	retry func()
+}
+
+// personShape is what a user's row is built of: self is the one signed in.
+type personShape struct {
+	uid  uint32
+	self bool
+}
+
+func (p *usersPanel) newPeopleList() *peopleList {
+	return &peopleList{
+		rows: widget.NewItemGroup(), state: p.k.cardState(), retry: p.loadAdmin,
+		users: widgets.NewKeptRows(p.shapeOfPerson, p.personRow),
+		add:   newInsetAction(p.k.listAddButton("settings-users-add-open", p.openAddUserDialog)),
+	}
+}
+
+func (l *peopleList) show(listing otherUsersListing) {
+	if listing.err != nil {
+		l.state.Error(locale.T().Get("settings-users-others-unreadable"), listing.err, l.retry)
+	} else {
+		l.state.Clear()
+	}
+	l.rows.SetItems(append(underState(l.state, l.users.Of(listing.users)), l.add.widget())...)
+}
+
+func (p *usersPanel) shapeOfPerson(u accounts.Account) personShape {
+	return personShape{uid: u.UID, self: p.self != nil && u.UID == p.self.UID}
+}
+
+func (p *usersPanel) personRow(u accounts.Account) widgets.KeptRow[accounts.Account] {
+	var row *settingRow
+	if p.shapeOfPerson(u).self {
+		row = p.k.row("", "")
+		row.offers(keyEntry("settings-users-password-change", p.openPasswordDialog))
+	} else {
+		row = p.k.chevronRow("", "", "settings-users-edit", func() { p.openUserSheet(u) })
+		row.offers(keyEntry("settings-users-edit-remove", func() { p.confirmRemove(u) }))
+	}
+	return widgets.KeptRow[accounts.Account]{Root: row, Show: func(now accounts.Account) {
+		u = now
+		row.SetTitle(u.DisplayName())
+		row.SetDescription(accountIdentity(u))
+	}}
 }
 
 // Responses of the remove-user question beside cancel.

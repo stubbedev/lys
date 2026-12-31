@@ -536,7 +536,7 @@ func TestAConnectionReadsItsAddressOnlyOnceItHasOne(t *testing.T) {
 func TestEveryWiFiStrengthDrawsTheFanWithItsOwnArcsLit(t *testing.T) {
 	th := widget.Current()
 	painted := func(strength uint8) (img []byte, lit, faint int) {
-		fan := signalIcon(strength)
+		fan := newSignalFan(strength).area
 		fan.Arrange(render.Rect{W: appIconPx, H: appIconPx})
 		stride := render.Stride(appIconPx)
 		img = make([]byte, stride*appIconPx)
@@ -576,7 +576,7 @@ func TestEveryWiFiStrengthDrawsTheFanWithItsOwnArcsLit(t *testing.T) {
 	if sixty, _, _ := painted(60); !bytes.Equal(same, sixty) {
 		t.Error("60% and 65% draw different fans though they light the same arcs")
 	}
-	if name := signalIcon(40).AccessibleName(); name != locale.T().Get("settings-wifi-signal", i18n.Int("percent", 40)) {
+	if name := newSignalFan(40).area.AccessibleName(); name != locale.T().Get("settings-wifi-signal", i18n.Int("percent", 40)) {
 		t.Errorf("a 40%% signal is named %q", name)
 	}
 }

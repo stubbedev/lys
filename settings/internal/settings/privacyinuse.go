@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"slices"
 	"sync/atomic"
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/pulse"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/kernfs"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -111,9 +113,13 @@ type inUseStrip struct {
 	onBox
 	l     *grantsList
 	group *widget.ItemGroup
-	state *cardState
-	src   captureSources
-	read  bool
+	// microphones, cameras and shares are the rows of what is in use.
+	microphones *widgets.KeptRows[micShape, privacy.MicUser]
+	cameras     *widgets.KeptRows[privacy.CameraUser, privacy.CameraUser]
+	shares      *widgets.KeptRows[shareShape, screenshare.Share]
+	state       *cardState
+	src         captureSources
+	read        bool
 	// failure is why the last change to a capture failed, nil once one
 	// did not.
 	failure error
@@ -125,6 +131,9 @@ type inUseStrip struct {
 func newInUseStrip(l *grantsList) *inUseStrip {
 	k := l.k
 	s := &inUseStrip{l: l, group: widget.NewItemGroup(), state: k.cardState()}
+	s.microphones = widgets.NewKeptRows(func(u privacy.MicUser) micShape { return micShape{u.Stream, u.Icon} }, s.microphoneRow)
+	s.cameras = widgets.WholeRows(s.cameraRow)
+	s.shares = widgets.NewKeptRows(func(sh screenshare.Share) shareShape { return shareShape{sh.Session, sh.App, l.appIcon(sh.App)} }, s.shareRow)
 	s.root = rootBox{newSection(k, "settings-section-privacy-in-use", s.group), owned{s}}
 	s.render()
 	asyncAlways(k, func() captureSources { return openCaptureSources(k) }, s.opened)
@@ -190,50 +199,74 @@ func (s *inUseStrip) close() {
 }
 
 func (s *inUseStrip) render() {
-	t := locale.T()
-	k := s.l.k
-	s.group.Clear()
-	s.group.Append(s.state.widget())
-	n := 0
+	var microphones []privacy.MicUser
+	var cameras []privacy.CameraUser
+	var shares []screenshare.Share
 	if svc := s.src.svc; svc != nil {
-		for _, u := range privacy.MicUsers(svc.RecordingStreams(), svc.InputDevices(), intconv.Clamp[uint32](os.Getpid())) {
-			row := k.row(u.Name, t.Get("settings-privacy-in-use-microphone", i18n.Str("source", u.Source)))
-			row.SetMedia(widget.NewThemeIconFallback(cmp.Or(u.Icon, symbolic.NoApp), k.px(appIconPx)), widget.MediaBare)
-			key := u.Stream
-			mute := newMuteToggle(k, micGlyphs, func(on bool) { s.mute(svc, key, on) })
-			mute.name(t.Get("settings-sound-app-mute", i18n.Str("app", u.Name)))
-			mute.show(u.Muted)
-			row.withControl(mute.widget())
-			s.group.Append(row)
-			n++
-		}
+		microphones = privacy.MicUsers(svc.RecordingStreams(), svc.InputDevices(), intconv.Clamp[uint32](os.Getpid()))
 	}
 	if s.src.cameras != nil {
-		for _, u := range s.src.cameras.Users() {
-			row := k.row(u.Name, t.Get("settings-privacy-in-use-camera", i18n.Str("device", u.Device)))
-			row.SetMedia(k.icon(cameraResource.icon), widget.MediaTile)
-			s.group.Append(row)
-			n++
-		}
+		cameras = s.src.cameras.Users()
 	}
-	if shares := s.src.shares; shares != nil {
-		for _, sh := range shares.List() {
-			title := s.l.appTitle(sh.App)
-			row := k.row(title, t.Get("settings-privacy-in-use-screen"))
-			row.SetMedia(widget.NewThemeIcon(s.l.appIcon(sh.App), k.px(appIconPx)), widget.MediaBare)
-			session := sh.Session
-			var stop *widget.Button
-			stop, _ = k.contentButton(roleSecondary, symbolic.Close, t.Get("settings-privacy-in-use-stop"), func() {
-				stop.SetEnabled(false)
-				s.stopShare(shares, session)
-			})
-			stop.SetAccessibleName(t.Get("settings-privacy-in-use-stop-app", i18n.Str("app", title)))
-			row.withControl(stop)
-			s.group.Append(row)
-			n++
-		}
+	if s.src.shares != nil {
+		shares = s.src.shares.List()
 	}
-	s.showState(n)
+	uses := slices.Concat(s.microphones.Of(microphones), s.cameras.Of(cameras), s.shares.Of(shares))
+	s.group.SetItems(underState(s.state, uses)...)
+	s.showState(len(uses))
+}
+
+// micShape is what the row of an app recording is built of.
+type micShape struct {
+	stream pulse.StreamKey
+	icon   string
+}
+
+func (s *inUseStrip) microphoneRow(u privacy.MicUser) widgets.KeptRow[privacy.MicUser] {
+	t := locale.T()
+	k := s.l.k
+	row := k.row("", "")
+	row.SetMedia(widget.NewThemeIconFallback(cmp.Or(u.Icon, symbolic.NoApp), k.px(appIconPx)), widget.MediaBare)
+	mute := newMuteToggle(k, micGlyphs, func(on bool) { s.mute(s.src.svc, u.Stream, on) })
+	row.withControl(mute.widget())
+	return widgets.KeptRow[privacy.MicUser]{Root: row, Show: func(u privacy.MicUser) {
+		row.SetTitle(u.Name)
+		row.SetDescription(t.Get("settings-privacy-in-use-microphone", i18n.Str("source", u.Source)))
+		mute.name(t.Get("settings-sound-app-mute", i18n.Str("app", u.Name)))
+		mute.show(u.Muted)
+	}}
+}
+
+func (s *inUseStrip) cameraRow(u privacy.CameraUser) widget.Widget {
+	k := s.l.k
+	row := k.row(u.Name, locale.T().Get("settings-privacy-in-use-camera", i18n.Str("device", u.Device)))
+	row.SetMedia(k.icon(cameraResource.icon), widget.MediaTile)
+	return row
+}
+
+// shareShape is what the row of an app sharing the screen is built of.
+type shareShape struct {
+	session   dbus.ObjectPath
+	app, icon string
+}
+
+func (s *inUseStrip) shareRow(sh screenshare.Share) widgets.KeptRow[screenshare.Share] {
+	t := locale.T()
+	k := s.l.k
+	row := k.row("", t.Get("settings-privacy-in-use-screen"))
+	row.SetMedia(widget.NewThemeIcon(s.l.appIcon(sh.App), k.px(appIconPx)), widget.MediaBare)
+	var stop *widget.Button
+	stop, _ = k.contentButton(roleSecondary, symbolic.Close, t.Get("settings-privacy-in-use-stop"), func() {
+		stop.SetEnabled(false)
+		s.stopShare(s.src.shares, sh.Session)
+	})
+	row.withControl(stop)
+	return widgets.KeptRow[screenshare.Share]{Root: row, Show: func(sh screenshare.Share) {
+		title := s.l.appTitle(sh.App)
+		row.SetTitle(title)
+		stop.SetAccessibleName(t.Get("settings-privacy-in-use-stop-app", i18n.Str("app", title)))
+		stop.SetEnabled(true)
+	}}
 }
 
 // showState shows, in the strip's one state, a change that failed, the

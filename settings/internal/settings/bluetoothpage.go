@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/bluetooth"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -202,12 +203,6 @@ type btView struct {
 	pairingName string
 }
 
-func (v btView) same(o btView) bool {
-	return v.available == o.available && v.powered == o.powered && v.discovering == o.discovering &&
-		v.alias == o.alias && v.pairing == o.pairing && v.pairingName == o.pairingName &&
-		slices.Equal(v.paired, o.paired) && slices.Equal(v.nearby, o.nearby)
-}
-
 func btViewOf(st bluetooth.State, busy map[dbus.ObjectPath]btBusy, renaming dbus.ObjectPath) btView {
 	v := btView{available: st.Available, powered: st.Enabled, pairing: st.Pairing}
 	if st.Primary != nil {
@@ -256,19 +251,19 @@ type bluetoothPanel struct {
 	ctl         btControl
 	unsubscribe func()
 	view        btView
-	shown       bool
 	busy        map[dbus.ObjectPath]btBusy
 	renaming    dbus.ObjectPath
 	problem     *inlineState
 	status      *stateBox
+	adapter     *btAdapter
 	request     *widget.Box
+	requests    *widgets.KeptRows[btRequest, btRequest]
 	requestSec  *widget.Box
 	devices     btCard
 	devicesSec  *widget.Box
 	found       btCard
 	nearbySec   *widget.Box
-	nameEntry   *widget.Entry
-	nameFrom    string
+	search      *btSearch
 	renameEntry *widget.Entry
 	answerEntry *widget.Entry
 	closed      bool
@@ -278,9 +273,10 @@ func newBluetoothPanel(k *kit) *bluetoothPanel {
 	p := &bluetoothPanel{
 		k: k, busy: map[dbus.ObjectPath]btBusy{},
 		status: k.stateBox(), request: gapBox(widget.Column),
-		devices: btCard{rows: widget.NewItemGroup(), state: k.cardState(), empty: "settings-bluetooth-no-devices"},
-		found:   btCard{rows: widget.NewItemGroup(), state: k.cardState(), empty: "settings-bluetooth-no-nearby"},
 	}
+	p.devices, p.found = p.newCard("settings-bluetooth-no-devices"), p.newCard("settings-bluetooth-no-nearby")
+	p.adapter, p.search = p.newAdapter(), p.newSearch()
+	p.requests = widgets.WholeRows(p.requestCard)
 	p.root = rootBox{sectionStack(), owned{p}}
 	p.root.AddClass("bluetooth-panel")
 	p.problem = k.inlineState()
@@ -348,11 +344,7 @@ func (p *bluetoothPanel) refresh() {
 	if p.closed || p.ctl == nil {
 		return
 	}
-	v := btViewOf(p.ctl.state(), p.busy, p.renaming)
-	if p.shown && v.same(p.view) {
-		return
-	}
-	p.view, p.shown = v, true
+	p.view = btViewOf(p.ctl.state(), p.busy, p.renaming)
 	p.show()
 }
 
@@ -419,101 +411,125 @@ func (p *bluetoothPanel) close() {
 }
 
 func (p *bluetoothPanel) show() {
-	t := locale.T()
 	v := p.view
-	p.status.content.Clear()
-	p.request.Clear()
 	p.showSections(v.pairing != nil, v.available && v.powered)
 	if !v.available {
-		p.status.state.Empty(symbolic.Bluetooth, t.Get("settings-bluetooth-no-adapter"))
+		p.status.content.Clear()
+		p.status.state.Empty(symbolic.Bluetooth, locale.T().Get("settings-bluetooth-no-adapter"))
 		return
 	}
 	p.status.state.Clear()
-	status := widget.NewItemGroup()
-	p.status.content.Append(status, false)
-	power := widget.NewSwitch(v.powered)
-	power.SetAccessibleName(t.Get("settings-bluetooth-power"))
-	power.OnChanged = func(on bool) {
-		p.run("", btIdle, btCallWait, func(ctx context.Context) error { return p.ctl.setPowered(ctx, on) })
-	}
-	detail := t.Get("settings-bluetooth-off")
-	if v.powered {
-		detail = t.Get("settings-bluetooth-on", i18n.Str("name", v.alias))
-	}
-	status.Append(p.k.row(t.Get("settings-bluetooth-power"), detail).withControl(power))
-	status.Append(p.adapterNameRow(v.alias))
+	p.adapter.show(v.powered, v.alias)
+	p.status.content.SetChildren(p.adapter.rows)
+	var requests []btRequest
 	if v.pairing != nil {
-		p.request.Append(p.requestCard(v.pairing, v.pairingName), false)
+		requests = append(requests, btRequest{v.pairing, v.pairingName})
 	}
+	p.request.SetChildren(p.requests.Of(requests)...)
 	if !v.powered {
 		return
 	}
-	p.deviceList(p.devices, v.paired)
-	p.deviceList(p.found, v.nearby, p.searchRow(v.discovering))
+	p.search.show(v.discovering)
+	p.devices.show(v.paired)
+	p.found.show(v.nearby, p.search.row)
 }
 
-func (p *bluetoothPanel) adapterNameRow(alias string) widget.Widget {
+// btAdapter are the adapter's rows: its power, and the name it goes by.
+type btAdapter struct {
+	rows  *widget.ItemGroup
+	power *settingRow
+	on    *widget.Switch
+	name  *widget.Entry
+	// alias is the name the adapter had when name last followed it.
+	alias string
+}
+
+func (p *bluetoothPanel) newAdapter() *btAdapter {
 	t := locale.T()
-	text := alias
-	if p.nameEntry != nil && p.nameEntry.Text() != p.nameFrom {
-		text = p.nameEntry.Text()
+	a := &btAdapter{on: widget.NewSwitch(false), name: p.k.entry()}
+	a.on.SetAccessibleName(t.Get("settings-bluetooth-power"))
+	a.on.OnChanged = func(on bool) {
+		p.run("", btIdle, btCallWait, func(ctx context.Context) error { return p.ctl.setPowered(ctx, on) })
 	}
-	p.nameFrom = alias
-	p.nameEntry = p.k.entry()
-	p.nameEntry.SetText(text)
-	p.nameEntry.SetAccessibleName(t.Get("settings-bluetooth-name"))
-	entry := p.nameEntry
+	a.power = p.k.row(t.Get("settings-bluetooth-power"), "").withControl(a.on)
+	a.name.SetAccessibleName(t.Get("settings-bluetooth-name"))
 	save := func() {
-		name := strings.TrimSpace(entry.Text())
+		name := strings.TrimSpace(a.name.Text())
 		if name == "" {
 			p.problem.Error(t.Get("settings-bluetooth-name-empty"), nil, nil)
 			return
 		}
 		p.run("", btIdle, btCallWait, func(ctx context.Context) error { return p.ctl.renameAdapter(ctx, name) })
 	}
-	entry.OnActivate = func(string) { save() }
-	return p.k.row(t.Get("settings-bluetooth-name"), t.Get("settings-bluetooth-name-detail")).
-		withControl(entry).withTrailing(p.k.primaryButton(t.Get("settings-bluetooth-save"), save))
+	a.name.OnActivate = func(string) { save() }
+	a.rows = widget.NewItemGroup(a.power, p.k.row(t.Get("settings-bluetooth-name"), t.Get("settings-bluetooth-name-detail")).
+		withControl(a.name).withTrailing(p.k.primaryButton(t.Get("settings-bluetooth-save"), save)))
+	return a
 }
 
-func (p *bluetoothPanel) searchRow(discovering bool) widget.Widget {
+// show has the rows read the adapter's power and alias; a name being typed
+// stays.
+func (a *btAdapter) show(powered bool, alias string) {
 	t := locale.T()
-	detail := t.Get("settings-bluetooth-search-detail")
-	if discovering {
-		detail = t.Get("settings-bluetooth-searching")
+	detail := t.Get("settings-bluetooth-off")
+	if powered {
+		detail = t.Get("settings-bluetooth-on", i18n.Str("name", alias))
 	}
-	search := p.k.secondaryButton(t.Get("settings-bluetooth-search"), func() {
+	a.power.SetDescription(detail)
+	showOn(a.on, powered)
+	if a.name.Text() == a.alias && alias != a.alias {
+		a.name.SetText(alias)
+	}
+	a.alias = alias
+}
+
+// btSearch is the row that searches for devices nearby.
+type btSearch struct {
+	row    *settingRow
+	button *widget.Button
+}
+
+func (p *bluetoothPanel) newSearch() *btSearch {
+	t := locale.T()
+	s := &btSearch{button: p.k.secondaryButton(t.Get("settings-bluetooth-search"), func() {
 		p.run("", btIdle, btCallWait, func(ctx context.Context) error { return p.ctl.search(ctx) })
-	})
-	search.SetEnabled(!discovering)
-	return p.k.row(t.Get("settings-bluetooth-search-title"), detail).withControl(search)
+	})}
+	s.row = p.k.row(t.Get("settings-bluetooth-search-title"), "").withControl(s.button)
+	return s
+}
+
+func (s *btSearch) show(discovering bool) {
+	detail := "settings-bluetooth-search-detail"
+	if discovering {
+		detail = "settings-bluetooth-searching"
+	}
+	s.row.SetDescription(locale.T().Get(detail))
+	s.button.SetEnabled(!discovering)
 }
 
 // btCard is a card of devices: its rows, and the state saying the
 // empty message when it lists none.
 type btCard struct {
-	rows  *widget.ItemGroup
-	state *cardState
-	empty string
+	rows    *widget.ItemGroup
+	state   *cardState
+	devices *widgets.KeptRows[btShape, btRow]
+	empty   string
 }
 
-// deviceList shows rows in the card after head, a row of the same card
+func (p *bluetoothPanel) newCard(empty string) btCard {
+	return btCard{rows: widget.NewItemGroup(), state: p.k.cardState(), devices: widgets.NewKeptRows(btRow.shape, p.deviceRow), empty: empty}
+}
+
+// show shows rows in the card after head, a row of the same card
 // parted from them by its divider, or its state saying its empty
 // message when there are none.
-func (p *bluetoothPanel) deviceList(card btCard, rows []btRow, head ...widget.Widget) {
-	card.rows.Clear()
-	for _, h := range head {
-		card.rows.Append(h)
-	}
-	card.rows.Append(card.state.widget())
+func (c btCard) show(rows []btRow, head ...widget.Widget) {
 	if len(rows) == 0 {
-		card.state.Empty(symbolic.Bluetooth, locale.T().Get(card.empty))
-		return
+		c.state.Empty(symbolic.Bluetooth, locale.T().Get(c.empty))
+	} else {
+		c.state.Clear()
 	}
-	card.state.Clear()
-	for _, r := range rows {
-		card.rows.Append(p.deviceRow(r))
-	}
+	c.rows.SetItems(append(head, underState(c.state, c.devices.Of(rows))...)...)
 }
 
 func btDetail(r btRow) string {
@@ -534,20 +550,42 @@ func btDetail(r btRow) string {
 	return i18n.Detail(parts...)
 }
 
-func (p *bluetoothPanel) deviceRow(r btRow) widget.Widget {
-	t := locale.T()
+// btShape is what a device's row is built of.
+type btShape struct {
+	path                               dbus.ObjectPath
+	icon                               string
+	paired, connected, audio, renaming bool
+}
+
+func (r btRow) shape() btShape {
+	return btShape{r.path, r.icon, r.paired, r.connected, r.audio, r.renaming}
+}
+
+func (p *bluetoothPanel) deviceRow(r btRow) widgets.KeptRow[btRow] {
 	buttons := p.deviceControls(r)
 	controls := make([]widget.Widget, len(buttons))
 	for i, b := range buttons {
-		b.SetEnabled(r.busy == btIdle)
 		controls[i] = b
 	}
-	row := p.k.row(r.name, btDetail(r))
+	row := p.k.row("", "")
 	row.SetMedia(widget.NewThemeIcon(r.icon, p.k.px(appIconPx)), widget.MediaBare)
-	if !r.renaming {
-		return row.withControls(controls...)
+	if r.renaming {
+		row.withActions(controls...).AddDetail(p.renameLine(r))
+	} else {
+		row.withControls(controls...)
 	}
-	row.withActions(controls...)
+	return widgets.KeptRow[btRow]{Root: row, Show: func(r btRow) {
+		row.SetTitle(r.name)
+		row.SetDescription(btDetail(r))
+		for _, b := range buttons {
+			b.SetEnabled(r.busy == btIdle)
+		}
+	}}
+}
+
+// renameLine is where r's new name is typed, what was typed before kept.
+func (p *bluetoothPanel) renameLine(r btRow) widget.Widget {
+	t := locale.T()
 	text := r.name
 	if p.renameEntry != nil {
 		text = p.renameEntry.Text()
@@ -570,8 +608,7 @@ func (p *bluetoothPanel) deviceRow(r btRow) widget.Widget {
 	line.Append(entry, true)
 	line.AppendAligned(p.k.cancelButton(p.endRename), false, widget.AlignCenter)
 	line.AppendAligned(p.k.primaryButton(t.Get("settings-bluetooth-save"), save), false, widget.AlignCenter)
-	row.AddDetail(line)
-	return row
+	return line
 }
 
 func (p *bluetoothPanel) deviceControls(r btRow) []*widget.Button {
@@ -614,9 +651,15 @@ func (p *bluetoothPanel) answer(err error) {
 	p.refresh()
 }
 
-func (p *bluetoothPanel) requestCard(req bluetooth.PairingRequest, device string) widget.Widget {
+// btRequest is a device asking to pair, by the name the user knows it by.
+type btRequest struct {
+	pairing bluetooth.PairingRequest
+	device  string
+}
+
+func (p *bluetoothPanel) requestCard(req btRequest) widget.Widget {
 	t := locale.T()
-	name := i18n.Str("device", device)
+	name := i18n.Str("device", req.device)
 	yesNo := func(acceptKey string, provide func(bool) error) []widget.Widget {
 		return []widget.Widget{
 			p.k.secondaryButton(t.Get("settings-bluetooth-reject"), func() { p.answer(provide(false)) }),
@@ -631,7 +674,7 @@ func (p *bluetoothPanel) requestCard(req bluetooth.PairingRequest, device string
 	var controls []widget.Widget
 	var entryKey string
 	var submit func(string) error
-	switch r := req.(type) {
+	switch r := req.pairing.(type) {
 	case bluetooth.RequestConfirmation:
 		prompt = t.Get("settings-bluetooth-request-confirm", name, i18n.Str("passkey", bluetooth.FormatPasskey(r.Passkey)))
 		controls = yesNo("settings-bluetooth-confirm", p.ctl.provideConfirmation)
@@ -661,7 +704,7 @@ func (p *bluetoothPanel) requestCard(req bluetooth.PairingRequest, device string
 			return p.ctl.providePasskey(uint32(passkey))
 		}
 	default:
-		panic(fmt.Sprintf("settings: unhandled Bluetooth pairing request %T", req))
+		panic(fmt.Sprintf("settings: unhandled Bluetooth pairing request %T", req.pairing))
 	}
 	card := widget.NewItemGroup()
 	row := p.k.row(prompt, detail)

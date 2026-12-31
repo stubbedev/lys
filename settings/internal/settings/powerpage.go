@@ -7,6 +7,7 @@ import (
 	"log"
 	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -14,6 +15,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/powerprofiles"
 	"github.com/stubbedev/lys/desktop/service/powersupply"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/logutil"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/lib/upower"
@@ -200,11 +202,18 @@ type powerPanel struct {
 	problem *inlineState
 	battery *stateBox
 	modes   *stateBox
-	closed  bool
+	// levels are the battery's rows, and offered the power modes' one.
+	levels      *widget.ItemGroup
+	levelRows   *widgets.KeptRows[batteryRow, batteryRow]
+	offered     *widget.ItemGroup
+	offeredRows *widgets.KeptRows[string, []string]
+	closed      bool
 }
 
 func newPowerPanel(k *kit) *powerPanel {
-	p := &powerPanel{k: k, battery: k.stateBox(), modes: k.stateBox()}
+	p := &powerPanel{k: k, battery: k.stateBox(), modes: k.stateBox(), levels: widget.NewItemGroup(), offered: widget.NewItemGroup()}
+	p.levelRows = widgets.NewKeptRows(func(r batteryRow) batteryRow { return r }, p.batteryRow)
+	p.offeredRows = widgets.NewKeptRows(func(profiles []string) string { return strings.Join(profiles, " ") }, p.modeRow)
 	p.root = rootBox{sectionStack(), owned{p}}
 	p.root.AddClass("power-panel")
 	p.problem = k.inlineState()
@@ -329,51 +338,83 @@ func (p *powerPanel) close() {
 func (p *powerPanel) show() {
 	p.battery.state.Clear()
 	p.modes.state.Clear()
-	p.battery.content.Clear()
-	p.modes.content.Clear()
-	p.battery.content.Append(p.batteryRows(), false)
-	p.modes.content.Append(p.modeRows(), false)
+	p.levels.SetItems(p.levelRows.Of(p.state.batteryRows())...)
+	p.battery.content.SetChildren(p.levels)
+	p.offered.SetItems(p.offeredRows.Of([][]string{p.state.modes()})...)
+	p.modes.content.SetChildren(p.offered)
 }
 
-func (p *powerPanel) batteryRows() widget.Widget {
-	t := locale.T()
-	st := p.state
-	rows := widget.NewItemGroup()
+// batteryRow is a row of the battery's card.
+type batteryRow int
+
+const (
+	batteryUnknown batteryRow = iota
+	batteryNone
+	batteryLevel
+	batteryHealth
+	batteryLimit
+)
+
+func (s powerState) batteryRows() []batteryRow {
 	switch {
-	case !st.upower:
-		rows.Append(p.k.row(t.Get("settings-power-battery"), t.Get("settings-power-battery-unknown")))
-		return rows
-	case !st.hasBattery():
-		rows.Append(p.k.row(t.Get("settings-power-battery"), t.Get("settings-power-no-battery")))
-		return rows
+	case !s.upower:
+		return []batteryRow{batteryUnknown}
+	case !s.hasBattery():
+		return []batteryRow{batteryNone}
 	}
-	dev := st.battery
-	level := p.k.label(percentText(dev.Percentage), css.Title3)
-	rows.Append(p.k.row(t.Get("settings-power-battery"), batteryDetail(dev)).withControl(level))
-	if dev.Capacity > 0 {
-		rows.Append(p.k.row(t.Get("settings-power-health"), t.Get("settings-power-health-detail", i18n.Int("percent", roundPercent(dev.Capacity)))))
+	rows := []batteryRow{batteryLevel}
+	if s.battery.Capacity > 0 {
+		rows = append(rows, batteryHealth)
 	}
-	if st.chargeManaged() {
-		rows.Append(p.limitRow())
+	if s.chargeManaged() {
+		rows = append(rows, batteryLimit)
 	}
 	return rows
 }
 
+// batteryRow is r's row, showing the panel's state.
+func (p *powerPanel) batteryRow(r batteryRow) widgets.KeptRow[batteryRow] {
+	t := locale.T()
+	switch r {
+	case batteryUnknown:
+		return widgets.KeptRow[batteryRow]{Root: p.k.row(t.Get("settings-power-battery"), t.Get("settings-power-battery-unknown"))}
+	case batteryNone:
+		return widgets.KeptRow[batteryRow]{Root: p.k.row(t.Get("settings-power-battery"), t.Get("settings-power-no-battery"))}
+	case batteryHealth:
+		row := p.k.row(t.Get("settings-power-health"), "")
+		return widgets.KeptRow[batteryRow]{Root: row, Show: func(batteryRow) {
+			row.SetDescription(t.Get("settings-power-health-detail", i18n.Int("percent", roundPercent(p.state.battery.Capacity))))
+		}}
+	case batteryLimit:
+		return p.limitRow()
+	case batteryLevel:
+	}
+	level := p.k.label("", css.Title3)
+	row := p.k.row(t.Get("settings-power-battery"), "").withControl(level)
+	return widgets.KeptRow[batteryRow]{Root: row, Show: func(batteryRow) {
+		row.SetDescription(batteryDetail(p.state.battery))
+		level.SetText(percentText(p.state.battery.Percentage))
+	}}
+}
+
 // limitRow picks lys-power's charge limit from the ones it takes.
-func (p *powerPanel) limitRow() widget.Widget {
+func (p *powerPanel) limitRow() widgets.KeptRow[batteryRow] {
 	t := locale.T()
 	limits := charge.Limits()
 	labels := make([]string, len(limits))
 	for i, l := range limits {
 		labels[i] = t.Get("settings-power-percent", i18n.Int("percent", int64(l.Percent())))
 	}
-	pick := widget.NewDropdown(widget.TextFace{Font: p.k.face, Px: p.k.textPx()}, labels, slices.Index(limits, p.state.charge.Limit))
+	pick := widget.NewDropdown(widget.TextFace{Font: p.k.face, Px: p.k.textPx()}, labels, 0)
 	pick.SetAccessibleName(t.Get("settings-power-charge-limit"))
 	pick.OnSelect = func(i int) {
 		limit := limits[i]
 		p.run(powerActionChargeLimit, func(ctx context.Context, ctl powerControl) error { return ctl.setLimit(ctx, limit) })
 	}
-	return p.k.row(t.Get("settings-power-charge-limit"), t.Get("settings-power-charge-limit-choice-detail")).withControl(pick)
+	row := p.k.row(t.Get("settings-power-charge-limit"), t.Get("settings-power-charge-limit-choice-detail")).withControl(pick)
+	return widgets.KeptRow[batteryRow]{Root: row, Show: func(batteryRow) {
+		pick.SetItems(labels, slices.Index(limits, p.state.charge.Limit))
+	}}
 }
 
 func roundPercent(v float64) int64 { return int64(math.Round(v)) }
@@ -413,24 +454,28 @@ func batteryTime(d time.Duration) string {
 	return t.Get("settings-power-hours-minutes", i18n.Int("hours", minutes/60), i18n.Int("minutes", minutes%60))
 }
 
-func (p *powerPanel) modeRows() widget.Widget {
+// modes are the power modes lys-power offers, in the page's order; nil
+// without it.
+func (s powerState) modes() []string {
+	if !s.profiles.Available {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(powerModeOrder), func(profile string) bool { return !slices.Contains(s.profiles.Profiles, profile) })
+}
+
+func (p *powerPanel) modeRow(profiles []string) widgets.KeptRow[[]string] {
 	t := locale.T()
-	snap := p.state.profiles
-	if !snap.Available {
-		rows := widget.NewItemGroup()
-		rows.Append(p.k.row(t.Get("settings-power-mode"), t.Get("settings-power-no-daemon")))
-		return rows
+	if len(profiles) == 0 {
+		return widgets.KeptRow[[]string]{Root: p.k.row(t.Get("settings-power-mode"), t.Get("settings-power-no-daemon"))}
 	}
-	var values, labels []string
-	for _, profile := range powerModeOrder {
-		if slices.Contains(snap.Profiles, profile) {
-			values = append(values, profile)
-			labels = append(labels, t.Get("settings-power-mode-"+profile))
-		}
+	labels := make([]string, len(profiles))
+	for i, profile := range profiles {
+		labels[i] = t.Get("settings-power-mode-" + profile)
 	}
-	return widget.NewItemGroup(newInsetAction(newCards(p.k, keptSlot(func() string { return p.state.profiles.Active }, func(profile string) {
+	cards := newCards(p.k, keptSlot(func() string { return p.state.profiles.Active }, func(profile string) {
 		p.run(powerActionProfile, func(ctx context.Context, ctl powerControl) error { return ctl.setProfile(ctx, profile) })
-	}), cardChoices{values: values, labels: labels, pictures: powerModePictures}).widget()).widget())
+	}), cardChoices{values: profiles, labels: labels, pictures: powerModePictures})
+	return widgets.KeptRow[[]string]{Root: newInsetAction(cards.widget()).widget(), Show: func([]string) { cards.refresh() }}
 }
 
 type batteryPresence struct {

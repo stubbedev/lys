@@ -46,6 +46,8 @@ type swatchPicker struct {
 	names  colorNames
 	drop   *widget.Dropdown
 	swatch *colorEditor
+	// swatches are the dropdown's rows' own.
+	swatches *dropdownIcons[render.Color]
 	// shown are the rows the dropdown was built with, ids each row's
 	// value, "" for a header.
 	shown   []swatchName
@@ -66,7 +68,7 @@ const (
 )
 
 func newSwatchPicker(k *kit, s slot[string], names colorNames, unsettable bool) *swatchPicker {
-	c := &swatchPicker{k: k, slot: s, names: names, unsettable: unsettable}
+	c := &swatchPicker{k: k, slot: s, names: names, unsettable: unsettable, swatches: newDropdownIcons(swatchIcon)}
 	c.root = rootBox{gapBox(widget.Row), owned{c}}
 	c.drop = widget.NewDropdownRows(widget.TextFace{Font: k.face, Px: k.textPx()}, nil, -1)
 	c.drop.OnSelect = c.picked
@@ -209,16 +211,19 @@ func (c *swatchPicker) rows(stored string) []swatchName {
 // its swatch; a row without a colour (Auto, None, Custom… with none
 // stored) leads with nothing, so the dropdown's face shows a swatch only
 // for a colour.
-func dropdownRows(names []swatchName) []widget.DropdownRow {
+func (c *swatchPicker) dropdownRows(names []swatchName) []widget.DropdownRow {
 	rows := make([]widget.DropdownRow, len(names))
 	for i, n := range names {
 		rows[i] = widget.DropdownRow{Label: n.label, Header: n.header}
 		if n.swatch {
-			col := n.color
-			rows[i].Leading = widget.NewDropdownIcon("swatch", func() widget.Widget { return widget.NewColorSwatch(col) })
+			rows[i].Leading = c.swatches.of(n.color)
 		}
 	}
 	return rows
+}
+
+func swatchIcon(color render.Color) widget.DropdownIcon {
+	return widget.NewDropdownIcon("swatch", func() widget.Widget { return widget.NewColorSwatch(color) })
 }
 
 // picked writes the chosen row: a name or keyword as it is, custom as
@@ -261,7 +266,7 @@ func (c *swatchPicker) refresh() {
 		for i, r := range rows {
 			c.ids[i] = r.value
 		}
-		c.drop.SetRows(dropdownRows(rows), max(slices.Index(c.ids, id), 0))
+		c.drop.SetRows(c.dropdownRows(rows), max(slices.Index(c.ids, id), 0))
 	} else {
 		c.drop.SetSelected(max(slices.Index(c.ids, id), 0))
 	}

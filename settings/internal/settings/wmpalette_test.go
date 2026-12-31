@@ -12,25 +12,38 @@ import (
 	"github.com/stubbedev/lys/ui/widget"
 )
 
+func paletteNames(p *paletteGrid) []string {
+	names := make([]string, len(p.tiles))
+	for i, tile := range p.tiles {
+		names[i] = tile.name
+	}
+	return names
+}
+
 func paletteResetsShown(t *testing.T, p *paletteGrid) map[string]bool {
 	t.Helper()
-	if len(p.resets) != len(p.shown) || len(p.tiles) != len(p.shown) {
-		t.Fatalf("%d resets and %d tiles for the colours %q", len(p.resets), len(p.tiles), p.shown)
+	if p.grid.Len() != len(p.tiles) {
+		t.Fatalf("the grid holds %d tiles for the colours %q", p.grid.Len(), paletteNames(p))
 	}
-	shown := make(map[string]bool, len(p.shown))
-	for i, name := range p.shown {
-		shown[name] = p.resets[i].shown()
+	shown := make(map[string]bool, len(p.tiles))
+	for _, tile := range p.tiles {
+		shown[tile.name] = tile.reset.shown()
 	}
 	return shown
 }
 
+func paletteTileOf(t *testing.T, p *paletteGrid, name string) *paletteTile {
+	t.Helper()
+	i := slices.Index(paletteNames(p), name)
+	if i < 0 {
+		t.Fatalf("the grid shows %q, not %s", paletteNames(p), name)
+	}
+	return p.tiles[i]
+}
+
 func paletteSwatch(t *testing.T, p *paletteGrid, name string) *colorEditor {
 	t.Helper()
-	i := slices.Index(p.shown, name)
-	if i < 0 {
-		t.Fatalf("the grid shows %q, not %s", p.shown, name)
-	}
-	return mustPartAt[*colorEditor](p.tiles[i].widget())
+	return mustPartAt[*colorEditor](paletteTileOf(t, p, name).color.widget())
 }
 
 func TestOverridingABuiltInPaletteColourShowsItsResetAtOnce(t *testing.T) {
@@ -48,7 +61,7 @@ func TestOverridingABuiltInPaletteColourShowsItsResetAtOnce(t *testing.T) {
 		t.Fatalf("overriding red wrote %q", got)
 	}
 
-	p.resets[slices.Index(p.shown, "red")].button.OnClick()
+	paletteTileOf(t, p, "red").reset.button.OnClick()
 	if got := paletteResetsShown(t, p); got["red"] || got["blue"] {
 		t.Fatalf("resetting red shows resets %v", got)
 	}
@@ -93,7 +106,7 @@ func TestAPaletteChangeThatCannotBeWrittenSaysSoInTheAppsWords(t *testing.T) {
 			t.Fatalf("the palette says %q over %q, shown %v, want %q", p.problem.Text(), p.problem.detail.Text(), p.problem.root.Visible(), want)
 		}
 	}
-	p.resets[slices.Index(p.shown, "red")].button.OnClick()
+	paletteTileOf(t, p, "red").reset.button.OnClick()
 	said(tr.Get("wm-palette-reset-failed", i18n.Str("name", "red")))
 	if got := paletteResetsShown(t, p); !got["red"] {
 		t.Fatalf("a refused reset shows resets %v, want red's kept", got)
@@ -101,13 +114,13 @@ func TestAPaletteChangeThatCannotBeWrittenSaysSoInTheAppsWords(t *testing.T) {
 	p.name.SetText("mint")
 	p.add()
 	said(tr.Get("wm-palette-add-failed", i18n.Str("name", "mint")))
-	if p.name.Text() != "mint" || slices.Contains(p.shown, "mint") {
-		t.Fatalf("a refused colour left the name %q and the colours %q", p.name.Text(), p.shown)
+	if p.name.Text() != "mint" || slices.Contains(paletteNames(p), "mint") {
+		t.Fatalf("a refused colour left the name %q and the colours %q", p.name.Text(), paletteNames(p))
 	}
 	p.own = own
 	p.add()
-	if p.problem.root.Visible() || p.name.Text() != "" || !slices.Contains(p.shown, "mint") {
-		t.Fatalf("an added colour says %q, leaves the name %q, shows %q", p.problem.Text(), p.name.Text(), p.shown)
+	if p.problem.root.Visible() || p.name.Text() != "" || !slices.Contains(paletteNames(p), "mint") {
+		t.Fatalf("an added colour says %q, leaves the name %q, shows %q", p.problem.Text(), p.name.Text(), paletteNames(p))
 	}
 	p.name.SetText("red")
 	p.add()
@@ -137,9 +150,9 @@ func TestThePaletteTilesStandInColumnsWithTheirButtonUnderTheirName(t *testing.T
 	for i, tile := range tiles {
 		label := treetest.All[*widget.Label](tile)[0]
 		caption := label.Bounds()
-		button := mustPartAt[*colorEditor](p.tiles[i].widget()).root.Bounds()
+		button := mustPartAt[*colorEditor](p.tiles[i].color.widget()).root.Bounds()
 		if gap := button.Y - caption.Y - label.Measure(widget.Column, caption.W).Nat; gap > choiceCardGap/2 {
-			t.Errorf("%s's button stands %dpx under its name", p.shown[i], gap)
+			t.Errorf("%s's button stands %dpx under its name", p.tiles[i].name, gap)
 		}
 	}
 }

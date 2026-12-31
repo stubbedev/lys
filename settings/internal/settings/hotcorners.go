@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"slices"
+
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -72,22 +74,37 @@ func (h *hotCorners) choose(i int) {
 	h.editor.Clear()
 	h.current = newHeadedWMSwitch(h.k, h.slots[i], wmItemFields(h.k.wm, wmObject(wmPath(h.paths[i]), "hot_corners.corner")), h.title)
 	h.editor.Append(h.current.widget(), false)
+	h.screen.mark()
 	h.screen.Invalidate()
 }
 
 func (h *hotCorners) refresh() {
 	h.current.refresh()
-	h.screen.Invalidate()
+	h.screen.mark()
 }
 
 type cornerScreen struct {
 	widget.Base
 	h       *hotCorners
 	handles []*spot[int]
+	// marked are the corners that do something.
+	marked []bool
+}
+
+// mark has the screen mark the corners that do something now.
+func (s *cornerScreen) mark() {
+	marked := make([]bool, len(s.handles))
+	for i := range marked {
+		marked[i] = s.h.set(i)
+	}
+	if !slices.Equal(marked, s.marked) {
+		s.marked = marked
+		s.Invalidate()
+	}
 }
 
 func newCornerScreen(h *hotCorners) *cornerScreen {
-	s := &cornerScreen{Base: widget.NewBase(), h: h}
+	s := &cornerScreen{Base: widget.NewBase(), h: h, marked: make([]bool, len(h.paths))}
 	for i, p := range h.paths {
 		c := newSpot(i, h.choose)
 		c.SetAccessibleName(locale.T().Get(wmKey(p)))
@@ -138,7 +155,7 @@ func (s *cornerScreen) Paint(cv *render.Canvas) {
 			fill, mark = th.Accent, th.OnAccent
 		}
 		cv.RoundedRect(d, cornerDotR, fill)
-		if s.h.set(i) {
+		if s.marked[i] {
 			m := render.Rect{X: d.X + cornerDotR - cornerMarkR, Y: d.Y + cornerDotR - cornerMarkR, W: 2 * cornerMarkR, H: 2 * cornerMarkR}
 			cv.RoundedRect(m, cornerMarkR, mark)
 		}

@@ -205,7 +205,6 @@ func refreshAll(p *settingsPage) {
 // keepsWhatItShowed are the pages with a part that does not show the config as
 // one built now would, whatever is refreshed, and what that part is.
 var keepsWhatItShowed = map[string]string{
-	"default-apps":     "the terminal found",
 	"notes":            "the folder's state",
 	"date-time":        "the clock, until it ticks",
 	"launcher-modes":   "the mode selected",
@@ -305,12 +304,6 @@ func costOf(root widget.Widget, fn func()) string {
 // those changed.
 var drawnAnew = []string{"bar.layout", "*settings.livePreview", "*settings.lockPreviewPanel", "*settings.dockPreview", "*settings.barItemHead"}
 
-// costsYet are the rows whose own editor still draws again what it shows.
-var costsYet = []string{
-	"styling.theming-monitor", "wallpaper.monitors", "wallpaper.widgets.monitors", "hot_corners.top_left", "modules.notifications.popup-monitor",
-	"osd.monitor", "launcher.monitor", "dock.monitors", "modules.systray.blacklist",
-}
-
 // Reading a part again that reads what it shows makes no widget, restyles
 // none and damages nothing, whatever the config holds.
 func TestAPartReadAgainThatReadsTheSameCostsNothing(t *testing.T) {
@@ -329,7 +322,7 @@ func TestAPartReadAgainThatReadsTheSameCostsNothing(t *testing.T) {
 					p := buildPage(&k, spec)
 					p.Arrange(pageRect)
 					again := func(part string, refresh func()) {
-						if cost := costOf(p, refresh); cost != "" && !slices.Contains(drawnAnew, part) && !slices.Contains(costsYet, part) {
+						if cost := costOf(p, refresh); cost != "" && !slices.Contains(drawnAnew, part) {
 							t.Errorf("%s: %s", part, cost)
 						}
 					}

@@ -71,20 +71,32 @@ func newMonitorPicker(k *kit, onPick func(name string)) *monitorPicker {
 }
 
 func (p *monitorPicker) setTiles(tiles []monitorTile) {
+	if slices.Equal(tiles, p.tiles) {
+		return
+	}
+	held := make(map[string]*spot[string], len(p.tiles))
+	for i, t := range p.tiles {
+		held[t.name] = p.handles[i]
+	}
 	p.tiles = tiles
-	p.handles = p.handles[:0]
-	for _, t := range tiles {
-		p.handles = append(p.handles, newSpot(t.name, p.choose))
+	p.handles = make([]*spot[string], len(tiles))
+	for i, t := range tiles {
+		h, ok := held[t.name]
+		if !ok {
+			h = newSpot(t.name, p.choose)
+			widget.SetParents(p, h)
+		}
+		p.handles[i] = h
 	}
 	p.nameHandles()
-	for _, h := range p.handles {
-		widget.SetParents(p, h)
-	}
 	p.InvalidateLayout()
 	p.Invalidate()
 }
 
 func (p *monitorPicker) setThumb(name string, th wallpaperThumb) {
+	if th.looksLike(p.thumbs[name]) {
+		return
+	}
 	if !th.loaded() {
 		delete(p.thumbs, name)
 	} else {
@@ -112,6 +124,9 @@ func (p *monitorPicker) current() string {
 }
 
 func (p *monitorPicker) setSelected(names []string) {
+	if slices.Equal(names, p.selected) {
+		return
+	}
 	p.selected = names
 	p.Invalidate()
 }

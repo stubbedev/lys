@@ -8,6 +8,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -30,11 +31,10 @@ type paletteGrid struct {
 	own     slot[map[string]any]
 	builtIn map[string]any
 	grid    *widget.FlowBox
-	tiles   []control
-	resets  []resetButton
+	tiles   []*paletteTile
+	kept    widgets.Kept[string, *paletteTile]
 	name    *widget.Entry
 	problem *inlineState
-	shown   []string
 }
 
 func newPaletteGrid(k *kit, s slot[map[string]any]) *paletteGrid {
@@ -113,41 +113,42 @@ func (p *paletteGrid) reset(name string) {
 }
 
 func (p *paletteGrid) refresh() {
-	if names := p.names(); !slices.Equal(names, p.shown) {
-		p.rebuild(names)
-	}
-	own := p.own.shown()
-	for i, name := range p.shown {
+	own, names := p.own.shown(), p.names()
+	p.tiles = make([]*paletteTile, len(names))
+	for i, name := range names {
+		tile := p.kept.Part(name, func() *paletteTile { return p.tile(name) })
 		_, overridden := own[name]
-		p.resets[i].show(overridden)
-		p.tiles[i].refresh()
+		tile.reset.show(overridden)
+		tile.color.refresh()
+		p.tiles[i] = tile
 	}
+	p.kept.Settle()
+	setFlow(p.grid, appendWidgets(nil, p.tiles))
 }
 
-func (p *paletteGrid) rebuild(names []string) {
-	p.shown = names
-	p.grid.Clear()
-	p.tiles = make([]control, len(names))
-	p.resets = make([]resetButton, len(names))
-	for i, name := range names {
-		p.tiles[i] = colorButton(p.k, p.colorSlot(name))
-		p.resets[i] = p.k.resetButton("wm-palette-reset", func() { p.reset(name) })
-		caption := p.k.label(wmColorLabel(name), css.Caption)
-		caption.SetEllipsize(widget.EllipsizeEnd)
-		caption.SetTooltip(name)
-		swatch := gapBox(widget.Row)
-		swatch.AppendAligned(p.tiles[i].widget(), true, widget.AlignCenter)
-		swatch.AppendAligned(p.resets[i].button, false, widget.AlignCenter)
-		tile := &paletteTile{captionTile(caption, p.k.commandBox(swatch))}
-		tile.AddClass("wm-palette-tile")
-		p.grid.Append(tile)
-	}
+func (p *paletteGrid) tile(name string) *paletteTile {
+	color := colorButton(p.k, p.colorSlot(name))
+	reset := p.k.resetButton("wm-palette-reset", func() { p.reset(name) })
+	caption := p.k.label(wmColorLabel(name), css.Caption)
+	caption.SetEllipsize(widget.EllipsizeEnd)
+	caption.SetTooltip(name)
+	swatch := gapBox(widget.Row)
+	swatch.AppendAligned(color.widget(), true, widget.AlignCenter)
+	swatch.AppendAligned(reset.button, false, widget.AlignCenter)
+	tile := &paletteTile{Box: captionTile(caption, p.k.commandBox(swatch)), name: name, color: color, reset: reset}
+	tile.AddClass("wm-palette-tile")
+	return tile
 }
 
 // paletteTile is one color of the palette: its name over its button and
 // reset, as wide as a choice card whatever the name, so the tiles stand
 // in columns.
-type paletteTile struct{ *widget.Box }
+type paletteTile struct {
+	*widget.Box
+	name  string
+	color control
+	reset resetButton
+}
 
 func (t *paletteTile) Measure(axis widget.Axis, forSize int) widget.Sizes {
 	if axis == widget.Row {

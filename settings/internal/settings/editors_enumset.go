@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -75,11 +76,14 @@ type enumSet struct {
 	slot     slot[[]string]
 	labels   map[string]string
 	order    []string
+	rows     *widgets.KeptRows[string, string]
 	switches map[string]*widget.Switch
+	arrows   map[string][2]*widget.Button
 }
 
 func newEnumSet(k *kit, s slot[[]string], elem config.FieldMeta) *enumSet {
-	c := &enumSet{k: k, slot: s, labels: map[string]string{}}
+	c := &enumSet{k: k, slot: s, labels: map[string]string{}, switches: map[string]*widget.Switch{}, arrows: map[string][2]*widget.Button{}}
+	c.rows = widgets.WholeRows(c.row)
 	c.root = rootBox{widget.NewBox(widget.Column, 0, 0), owned{c}}
 	c.root.AddClass("enum-set")
 	for i, label := range enumLabels(elem) {
@@ -113,28 +117,32 @@ func (c *enumSet) chosen() []string {
 	return out
 }
 
+// rebuild lays the rows out in their order, each switched as the list says.
 func (c *enumSet) rebuild() {
-	c.root.Clear()
 	listed := c.slot.shown()
-	c.switches = make(map[string]*widget.Switch, len(c.order))
+	c.root.SetChildren(c.rows.Of(c.order)...)
 	for i, v := range c.order {
-		sw := widget.NewSwitch(slices.Contains(listed, v))
-		sw.SetAccessibleName(c.labels[v])
-		sw.OnChanged = func(bool) { c.commit() }
-		c.switches[v] = sw
-		row := gapBox(widget.Row)
-		row.AddClass("enum-set-row")
-		label := c.k.label(c.labels[v])
-		label.SetWrap(true)
-		row.AppendAligned(label, true, widget.AlignCenter)
-		up, down := c.k.moveButtons(func(by int) { c.move(v, by) })
-		up.SetEnabled(i > 0)
-		down.SetEnabled(i < len(c.order)-1)
-		row.AppendAligned(up, false, widget.AlignCenter)
-		row.AppendAligned(down, false, widget.AlignCenter)
-		row.AppendAligned(sw, false, widget.AlignCenter)
-		c.root.Append(c.k.commandBox(row), false)
+		showOn(c.switches[v], slices.Contains(listed, v))
+		c.arrows[v][0].SetEnabled(i > 0)
+		c.arrows[v][1].SetEnabled(i < len(c.order)-1)
 	}
+}
+
+func (c *enumSet) row(v string) widget.Widget {
+	sw := widget.NewSwitch(false)
+	sw.SetAccessibleName(c.labels[v])
+	sw.OnChanged = func(bool) { c.commit() }
+	row := gapBox(widget.Row)
+	row.AddClass("enum-set-row")
+	label := c.k.label(c.labels[v])
+	label.SetWrap(true)
+	row.AppendAligned(label, true, widget.AlignCenter)
+	up, down := c.k.moveButtons(func(by int) { c.move(v, by) })
+	row.AppendAligned(up, false, widget.AlignCenter)
+	row.AppendAligned(down, false, widget.AlignCenter)
+	row.AppendAligned(sw, false, widget.AlignCenter)
+	c.switches[v], c.arrows[v] = sw, [2]*widget.Button{up, down}
+	return c.k.commandBox(row)
 }
 
 func (c *enumSet) commit() {
@@ -170,8 +178,8 @@ func (c *enumSet) refresh() {
 }
 
 func (c *enumSet) switchesMatch(listed []string) bool {
-	for v, sw := range c.switches {
-		if sw.On() != slices.Contains(listed, v) {
+	for _, v := range c.order {
+		if c.switches[v].On() != slices.Contains(listed, v) {
 			return false
 		}
 	}

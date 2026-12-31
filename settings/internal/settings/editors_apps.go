@@ -26,6 +26,26 @@ func appIconRow(icon string) widget.DropdownIcon {
 	return widget.NewDropdownIcon("app-icon", func() widget.Widget { return widget.NewThemeIcon(icon, widget.Current().Px(appIconPx)) })
 }
 
+// dropdownIcons are the icons of a dropdown's rows by what each shows: rows
+// that show the same hold the same icon, which tells them alike.
+type dropdownIcons[K comparable] struct {
+	build func(K) widget.DropdownIcon
+	made  map[K]widget.DropdownIcon
+}
+
+func newDropdownIcons[K comparable](build func(K) widget.DropdownIcon) *dropdownIcons[K] {
+	return &dropdownIcons[K]{build: build, made: map[K]widget.DropdownIcon{}}
+}
+
+func (d *dropdownIcons[K]) of(shows K) widget.DropdownIcon {
+	icon, ok := d.made[shows]
+	if !ok {
+		icon = d.build(shows)
+		d.made[shows] = icon
+	}
+	return icon
+}
+
 type installedApps struct {
 	byID  map[string]desktopentry.App
 	shown []desktopentry.App

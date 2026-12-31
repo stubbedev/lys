@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -40,15 +41,18 @@ func activeAccessPoint(st netState) (network.AccessPoint, bool) {
 // its dot: four strengths, each drawn apart.
 const signalArcs = 3
 
-// signalIcon draws strength as the Wi-Fi fan, its dot and the arcs it
+// signalFan draws a strength as the Wi-Fi fan, its dot and the arcs it
 // reaches lit and the rest faint, so every strength keeps the glyph's
 // shape and reads apart from the next; its percentage is its name.
-func signalIcon(strength uint8) *widget.DrawingArea {
-	lit := config.SignalIndex(strength, signalArcs+1)
+type signalFan struct {
+	area *widget.DrawingArea
+	lit  int
+}
+
+func newSignalFan(strength uint8) *signalFan {
 	px := widget.Current().Px(appIconPx)
-	fan := widget.NewDrawingArea(px, px)
-	fan.SetAccessibleName(locale.T().Get("settings-wifi-signal", i18n.Int("percent", int64(strength))))
-	fan.OnDraw = func(cv *render.Canvas, r render.Rect) {
+	fan := &signalFan{area: widget.NewDrawingArea(px, px)}
+	fan.area.OnDraw = func(cv *render.Canvas, r render.Rect) {
 		th := widget.Current()
 		unit := float64(r.W) / 24
 		cx, cy := float64(r.X)+float64(12*unit), float64(r.Y)+float64(20*unit)
@@ -56,31 +60,57 @@ func signalIcon(strength uint8) *widget.DrawingArea {
 		cv.Arc(cx, cy, unit/2, unit, 0, 2*math.Pi, th.Text)
 		for arc := 1; arc <= signalArcs; arc++ {
 			col := th.Border
-			if arc <= lit {
+			if arc <= fan.lit {
 				col = th.Text
 			}
 			cv.Arc(cx, cy, float64(5*arc)*unit, 2*unit, -math.Pi/2-half, 2*half, col)
 		}
 	}
+	fan.show(strength)
 	return fan
+}
+
+func (f *signalFan) show(strength uint8) {
+	f.area.SetAccessibleName(locale.T().Get("settings-wifi-signal", i18n.Int("percent", int64(strength))))
+	if lit := config.SignalIndex(strength, signalArcs+1); lit != f.lit {
+		f.lit = lit
+		f.area.Invalidate()
+	}
+}
+
+// signalMedia leads a row with the signal of its network.
+type signalMedia struct {
+	row *settingRow
+	fan *signalFan
+}
+
+func (m *signalMedia) show(strength uint8) {
+	if m.fan != nil {
+		m.fan.show(strength)
+		return
+	}
+	m.fan = newSignalFan(strength)
+	m.row.SetMedia(m.fan.area, widget.MediaBare)
+}
+
+// savedNet is a saved Wi-Fi network and what its row says of it.
+type savedNet struct {
+	profile network.Profile
+	detail  string
 }
 
 // showSaved lists the saved Wi-Fi networks, in range or not, each with
 // whether it joins by itself and Forget.
 func (p *networkPanel) showSaved() {
-	p.saved.Clear()
 	t := locale.T()
 	st := p.state
 	p.savedSec.SetVisible(st.wifi && len(st.saved) > 0)
-	if len(st.saved) == 0 {
-		return
-	}
 	inRange := map[string]bool{}
 	for _, ap := range st.aps {
 		inRange[ap.Name()] = true
 	}
-	list := widget.NewItemGroup()
-	for _, prof := range st.saved {
+	saved := make([]savedNet, len(st.saved))
+	for i, prof := range st.saved {
 		name := string(prof.SSID)
 		detail := t.Get("settings-wifi-out-of-range")
 		switch {
@@ -89,18 +119,28 @@ func (p *networkPanel) showSaved() {
 		case inRange[name]:
 			detail = t.Get("settings-wifi-in-range")
 		}
-		auto := widget.NewSwitch(prof.Autoconnect)
-		auto.SetAccessibleName(t.Get("settings-wifi-autojoin", i18n.Str("name", prof.ID)))
-		auto.OnChanged = func(on bool) {
-			p.run(func(ctx context.Context) error { return p.ctl.setAutoconnect(ctx, prof.Path, on) })
-		}
-		forget := p.k.destructiveButton(t.Get("settings-wifi-forget"), func() {
-			p.run(func(ctx context.Context) error { return p.ctl.remove(ctx, prof.Path) })
-		})
-		list.Append(p.k.row(prof.ID, detail).withActions(forget).withControl(auto))
+		saved[i] = savedNet{prof, detail}
 	}
-	p.saved.Append(p.k.note(t.Get("settings-wifi-autojoin-hint")), false)
-	p.saved.Append(list, false)
+	p.savedNets.SetItems(p.savedRows.Of(saved)...)
+}
+
+func (p *networkPanel) savedNetRow(n savedNet) widgets.KeptRow[savedNet] {
+	t := locale.T()
+	path := n.profile.Path
+	auto := widget.NewSwitch(false)
+	auto.OnChanged = func(on bool) {
+		p.run(func(ctx context.Context) error { return p.ctl.setAutoconnect(ctx, path, on) })
+	}
+	forget := p.k.destructiveButton(t.Get("settings-wifi-forget"), func() {
+		p.run(func(ctx context.Context) error { return p.ctl.remove(ctx, path) })
+	})
+	row := p.k.row("", "").withActions(forget).withControl(auto)
+	return widgets.KeptRow[savedNet]{Root: row, Show: func(n savedNet) {
+		row.SetTitle(n.profile.ID)
+		row.SetDescription(n.detail)
+		auto.SetAccessibleName(t.Get("settings-wifi-autojoin", i18n.Str("name", n.profile.ID)))
+		showOn(auto, n.profile.Autoconnect)
+	}}
 }
 
 func visibleNetworks(aps []network.AccessPoint) []network.AccessPoint {
@@ -124,46 +164,93 @@ func visibleNetworks(aps []network.AccessPoint) []network.AccessPoint {
 	return out
 }
 
-func (p *networkPanel) networkRow(ap network.AccessPoint) widget.Widget {
+// netRowShape is what the row of a network in range is built of.
+type netRowShape struct {
+	name                                         string
+	secured, known, connected, asking, signingIn bool
+}
+
+// netRow is a network in range as its row shows it.
+type netRow struct {
+	netRowShape
+	ap     network.AccessPoint
+	detail string
+}
+
+func (r netRow) shape() netRowShape { return r.netRowShape }
+
+// showNetworks lists the networks in range, the sign-in under the row of
+// the one it is for, and after them the hidden network's form.
+func (p *networkPanel) showNetworks() {
+	visible := visibleNetworks(p.state.aps)
+	rows := make([]netRow, len(visible))
+	signIn := -1
+	for i, ap := range visible {
+		rows[i] = p.netRow(ap)
+		if rows[i].signingIn {
+			signIn = i + 1
+		}
+	}
+	items := append(p.netRows.Of(rows), p.hidden.widget())
+	switch {
+	case signIn >= 0:
+		items = slices.Insert(items, signIn, p.eap.row.widget())
+	case p.eap.target != nil:
+		items = append(items, p.eap.row.widget())
+	}
+	p.nets.SetItems(items...)
+}
+
+func (p *networkPanel) netRow(ap network.AccessPoint) netRow {
 	t := locale.T()
 	name := ap.Name()
-	connected := name == p.state.active
-	known := p.state.known[name]
-	detail := ap.Security.String()
+	r := netRow{
+		ap: ap, detail: ap.Security.String(),
+		name: name, secured: ap.Security != network.SecurityNone, known: p.state.known[name],
+		connected: name == p.state.active, asking: p.asking == name, signingIn: p.signingIn(name),
+	}
 	switch {
 	case p.pending == name:
-		detail = t.Get("settings-wifi-connecting")
-	case connected:
-		detail = t.Get("settings-wifi-connected")
-	case known:
-		detail = t.Get("settings-wifi-saved")
+		r.detail = t.Get("settings-wifi-connecting")
+	case r.connected:
+		r.detail = t.Get("settings-wifi-connected")
+	case r.known:
+		r.detail = t.Get("settings-wifi-saved")
 	}
-	signal := signalIcon(ap.Strength)
+	return r
+}
+
+func (p *networkPanel) networkRow(r netRow) widgets.KeptRow[netRow] {
+	t := locale.T()
+	ap := r.ap
 	var controls []widget.Widget
-	if ap.Security != network.SecurityNone {
+	if r.secured {
 		controls = append(controls, widget.NewThemeIcon(symbolic.Lock, p.k.px(appIconPx)))
 	}
-	if known {
+	if r.known {
 		controls = append(controls, p.k.destructiveButton(t.Get("settings-wifi-forget"), func() {
-			p.run(func(ctx context.Context) error { return p.ctl.forget(ctx, name) })
+			p.run(func(ctx context.Context) error { return p.ctl.forget(ctx, r.name) })
 		}))
 	}
-	if connected {
+	if r.connected {
 		controls = append(controls, p.k.secondaryButton(t.Get("settings-wifi-disconnect"), func() {
 			p.run(func(ctx context.Context) error { return p.ctl.disconnect(ctx) })
 		}))
 	}
-	row := p.k.row(name, detail)
-	row.SetMedia(signal, widget.MediaBare)
-	if p.asking == name {
-		row.withControls(controls...)
+	row := p.k.row(r.name, "")
+	switch {
+	case r.asking:
 		row.AddDetail(p.passwordRow(func(password string) { p.connect(ap, password) }))
-		return row
+	case !r.connected && !r.signingIn:
+		controls = append(controls, p.k.primaryButton(t.Get("settings-wifi-connect"), func() { p.join(ap, r.known) }))
 	}
-	if !connected && !p.signingIn(name) {
-		controls = append(controls, p.k.primaryButton(t.Get("settings-wifi-connect"), func() { p.join(ap, known) }))
-	}
-	return row.withControls(controls...)
+	row.withControls(controls...)
+	signal := signalMedia{row: row}
+	return widgets.KeptRow[netRow]{Root: row, Show: func(now netRow) {
+		ap = now.ap
+		row.SetDescription(now.detail)
+		signal.show(ap.Strength)
+	}}
 }
 
 // signingIn reports whether the enterprise sign-in is open for the
@@ -275,6 +362,7 @@ func (p *networkPanel) hiddenForm() widget.Widget {
 			p.fail(network.ErrPasswordNeeded)
 			return
 		}
+		password.SetText("")
 		p.pending = net.Name()
 		p.run(func(ctx context.Context) error { return p.ctl.joinHidden(ctx, net, pass) })
 	})

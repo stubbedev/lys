@@ -123,21 +123,13 @@ func virtualModeChoices() []choice {
 	return out
 }
 
-// showVirtualRows puts the selected display's size and a remove button
-// over its other rows when it is a virtual one.
-func (p *displaysPanel) showVirtualRows(w *wmBackend, name string) {
-	displays, err := virtualOutputs(w).get()
-	if err != nil {
-		p.fail("settings-wm-unreadable", err)
-		return
-	}
-	if virtualAt(displays, name) < 0 {
-		return
-	}
+// addVirtualRows puts the selected display's size and a remove button
+// over its other rows, it being a virtual one.
+func (p *displaysPanel) addVirtualRows(w *wmBackend, name string) {
 	mode := newChoiceEditor(p.k, slotOf[string](nestedPlace(virtualPlace(w, name), []string{"mode"})), choiceSpec{list: fixedChoices(virtualModeChoices()), free: true})
-	p.addExtra(p.k.keyRow("settings-displays-virtual-mode").withControl(mode.widget()))
 	remove := p.k.removeButton("settings-displays-virtual-remove", func() { p.removeVirtual(w, name) })
-	p.addExtra(p.k.keyRow("settings-displays-virtual").withControl(remove))
+	p.extraCtls = append(p.extraCtls, mode)
+	p.extra = append(p.extra, p.k.keyRow("settings-displays-virtual-mode").withControl(mode.widget()), p.k.keyRow("settings-displays-virtual").withControl(remove))
 }
 
 // removeVirtual takes the virtual display name out of lys-wm's config,

@@ -78,8 +78,8 @@ func TestTheAppListBuildsEachRowWhenALayoutReachesIt(t *testing.T) {
 		t.Errorf("%d places wait after the layout reached the list, want none", n)
 	}
 	l.addApp("org.example.*")
-	if n := waitingPlaces(l.widget()); n != len(l.rows) {
-		t.Errorf("a rebuild left %d places waiting of %d rows, want every row waiting for the next layout", n, len(l.rows))
+	if n := waitingPlaces(l.widget()); n != 1 {
+		t.Errorf("an app added left %d places waiting of %d rows, want its own alone waiting for the next layout", n, len(l.rows))
 	}
 }
 

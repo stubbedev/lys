@@ -24,6 +24,11 @@ type wallpaperThumb struct {
 
 func (th wallpaperThumb) loaded() bool { return th.img != nil || th.err != nil }
 
+// looksLike reports whether o paints as th does.
+func (th wallpaperThumb) looksLike(o wallpaperThumb) bool {
+	return th.img == o.img && (th.err == nil) == (o.err == nil)
+}
+
 func decodeThumb(path string) wallpaperThumb {
 	img, err := helped.Open(path)
 	if err != nil {

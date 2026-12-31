@@ -60,6 +60,9 @@ func newFingerHands(k *kit, onPick func(finger string)) *fingerHands {
 }
 
 func (h *fingerHands) set(enrolled []string, enrolling string, progress float64, busy bool) {
+	if slices.Equal(enrolled, h.enrolled) && enrolling == h.enrolling && progress == h.progress && busy == h.busy {
+		return
+	}
 	h.enrolled, h.enrolling, h.progress, h.busy = enrolled, enrolling, progress, busy
 	h.Invalidate()
 }

@@ -15,13 +15,13 @@ func TestAListsArrowsMoveOnlyWhereThereIsARow(t *testing.T) {
 	s := memoryPlace(&stored, nil)
 	c := newListEditor(testKit(t, ""), slotOf[[]string](s), stringListSpec())
 	want := [][2]bool{{false, true}, {true, true}, {true, false}}
-	for i, a := range c.arrows {
-		if got := [2]bool{widget.IsEnabled(a[0]), widget.IsEnabled(a[1])}; got != want[i] {
+	for i, l := range c.items {
+		if got := [2]bool{widget.IsEnabled(l.up), widget.IsEnabled(l.down)}; got != want[i] {
 			t.Errorf("row %d's arrows are enabled %v, want %v", i, got, want[i])
 		}
 	}
 	c.end.add.OnClick()
-	if len(c.arrows) != 4 || !widget.IsEnabled(c.arrows[2][1]) || widget.IsEnabled(c.arrows[3][1]) {
-		t.Errorf("after an add the former last row moves down %v, the new last %v", widget.IsEnabled(c.arrows[2][1]), widget.IsEnabled(c.arrows[3][1]))
+	if len(c.items) != 4 || !widget.IsEnabled(c.items[2].down) || widget.IsEnabled(c.items[3].down) {
+		t.Errorf("after an add the former last row moves down %v, the new last %v", widget.IsEnabled(c.items[2].down), widget.IsEnabled(c.items[3].down))
 	}
 }

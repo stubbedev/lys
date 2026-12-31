@@ -230,11 +230,8 @@ func (f *proxyForm) show(st *proxyState) {
 	f.none.root.SetVisible(st == nil)
 	f.row.SetVisible(st != nil)
 	f.noManual.root.SetVisible(st != nil && f.wm == nil)
-	f.auto.SetVisible(false)
-	if f.manual != nil {
-		f.manual.SetVisible(false)
-	}
 	if st == nil {
+		f.showFields(proxyChoiceNone)
 		f.path = ""
 		return
 	}
@@ -247,14 +244,19 @@ func (f *proxyForm) show(st *proxyState) {
 		}
 	}
 	f.methods.show(slices.Index(f.choices, choice))
-	f.auto.SetVisible(choice == proxyChoiceAuto)
-	if f.manual != nil {
-		f.manual.SetVisible(choice == proxyChoiceManual)
-	}
+	f.showFields(choice)
 	if f.path != st.profile.Path || f.shown != st.proxy.PACURL() {
 		f.path, f.shown = st.profile.Path, st.proxy.PACURL()
 		f.pac.SetText(f.shown)
 		f.field.SetError("")
+	}
+}
+
+// showFields shows the fields choice has, and no other's.
+func (f *proxyForm) showFields(choice proxyChoice) {
+	f.auto.SetVisible(choice == proxyChoiceAuto)
+	if f.manual != nil {
+		f.manual.SetVisible(choice == proxyChoiceManual)
 	}
 }
 

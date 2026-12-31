@@ -157,6 +157,9 @@ const (
 	// aheadSearched is the first hit of the search shown, which Enter
 	// opens.
 	aheadSearched
+	// aheadSearchedBefore is the first hit's page before that one, which a
+	// query typed further often leads back to.
+	aheadSearchedBefore
 	// aheadNext and aheadPrevious are the pages below and above the open
 	// one in the sidebar, a key step away.
 	aheadNext
@@ -359,7 +362,7 @@ func (w *window) navigate(id string) {
 // the page again once the query is empty.
 func (w *window) filter(query string) {
 	if strings.TrimSpace(query) == "" {
-		w.ahead[aheadSearched] = ""
+		w.ahead[aheadSearched], w.ahead[aheadSearchedBefore] = "", ""
 		w.results.close()
 		if w.pageID != "" {
 			w.stack.Show(w.pageID)
@@ -369,7 +372,8 @@ func (w *window) filter(query string) {
 	w.results.show(w.finder.find(query))
 	w.stack.Show(searchPage)
 	w.after(aheadDwell, func() {
-		if hit, ok := w.results.first(); ok && w.search.Text() == query {
+		if hit, ok := w.results.first(); ok && w.search.Text() == query && w.ahead[aheadSearched] != hit.page {
+			w.ahead[aheadSearchedBefore] = w.ahead[aheadSearched]
 			w.buildAhead(aheadSearched, hit.page)
 		}
 	})

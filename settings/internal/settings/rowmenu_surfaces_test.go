@@ -278,6 +278,8 @@ func TestUserRowsOfferTheAccountCommands(t *testing.T) {
 	bob := accounts.Account{Name: "bob", UID: 1001, FullName: "Bob"}
 	p := &usersPanel{k: k, self: &self, admin: gapBox(widget.Column)}
 	p.root = rootBox{gapBox(widget.Column), owned{p}}
+	p.people = p.newPeopleList()
+	p.admin.Append(p.people.rows, false)
 	p.showAdmin(otherUsersListing{users: []accounts.Account{self, bob}})
 	root, host := hosted(p.admin)
 	tr := locale.T()

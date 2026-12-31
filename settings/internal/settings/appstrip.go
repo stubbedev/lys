@@ -6,6 +6,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -32,6 +33,7 @@ type appStrip struct {
 	apps  installedApps
 	ids   []string
 	chips *widget.ChipBox
+	kept  widgets.Kept[stripFace, *widget.Chip]
 	none  *inlineState
 	add   *widget.Button
 }
@@ -68,10 +70,13 @@ func (c *appStrip) show(ids []string) {
 }
 
 func (c *appStrip) rebuild() {
-	c.chips.Clear()
-	for _, id := range c.ids {
-		c.chips.Append(c.chip(id))
+	chips := make([]*widget.Chip, len(c.ids))
+	for i, id := range c.ids {
+		face := c.face(id)
+		chips[i] = c.kept.Part(face, func() *widget.Chip { return c.chip(face) })
 	}
+	c.kept.Settle()
+	layChips(c.chips, chips)
 	c.chips.SetVisible(len(c.ids) > 0)
 	if len(c.ids) > 0 {
 		c.none.Clear()
@@ -80,21 +85,23 @@ func (c *appStrip) rebuild() {
 	c.none.Empty("", locale.T().Get(c.spec.none))
 }
 
+// stripFace is an app as its chip shows it.
+type stripFace struct{ id, name, icon string }
+
 // face is what app id is called and its icon: its installed app's, else
 // the id and the fallback icon.
-func (c *appStrip) face(id string) (name, icon string) {
+func (c *appStrip) face(id string) stripFace {
 	if a, ok := c.apps.byID[id]; ok {
-		return cmp.Or(a.DisplayName(), id), cmp.Or(a.Icon(), symbolic.NoApp)
+		return stripFace{id, cmp.Or(a.DisplayName(), id), cmp.Or(a.Icon(), symbolic.NoApp)}
 	}
-	return id, symbolic.NoApp
+	return stripFace{id, id, symbolic.NoApp}
 }
 
-func (c *appStrip) chip(id string) *widget.Chip {
-	name, icon := c.face(id)
-	chip := widget.NewChip(c.k.face, name)
+func (c *appStrip) chip(face stripFace) *widget.Chip {
+	chip := widget.NewChip(c.k.face, face.name)
 	chip.AddClass(c.spec.class + "-app")
-	chip.SetContent(widget.NewThemeIcon(icon, appStripIconPx))
-	chip.SetTooltip(name)
+	chip.SetContent(widget.NewThemeIcon(face.icon, appStripIconPx))
+	chip.SetTooltip(face.name)
 	chip.SetDismiss(chipRemoveName(locale.T()), func() { c.drop(c.chips.IndexOf(chip)) })
 	return chip
 }
@@ -110,8 +117,7 @@ func (c *appStrip) drop(at int) {
 	c.ids = slices.Delete(c.ids, at, at+1)
 	c.write(slices.Clone(c.ids))
 	c.rebuild()
-	name, _ := c.face(id)
-	c.k.offerUndo(name, func() {
+	c.k.offerUndo(c.face(id).name, func() {
 		if slices.Contains(c.ids, id) {
 			return
 		}

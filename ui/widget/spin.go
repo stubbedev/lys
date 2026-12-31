@@ -248,6 +248,9 @@ func (s *SpinButton) SetStep(step float64) {
 // SetDigits changes the shown decimals, re-rounding the value
 // silently; an empty field stays empty.
 func (s *SpinButton) SetDigits(digits int) {
+	if max0(digits) == s.digits {
+		return
+	}
 	s.digits = max0(digits)
 	s.fitRange()
 	s.reclamp()

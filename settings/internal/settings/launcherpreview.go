@@ -93,6 +93,11 @@ func drawLauncherOnScreen(k *kit, cfg *config.Config, font render.Font, state *l
 	column := widget.NewBox(widget.Column, widget.Current().Spacing, 0)
 	noMatch := k.note("", "settings-preview-state")
 	var session *launcherview.Session
+	showRows := func() {
+		session.SetRows(len(rows))
+		session.List.SetSelected(0)
+		showNoMatch(noMatch, state.query, len(rows))
+	}
 	session = launcherview.NewSession(launcherview.Spec{
 		Font: font, Variants: variants, Config: cfg, Look: look,
 		Row: func(pos int) widget.Widget {
@@ -103,11 +108,11 @@ func drawLauncherOnScreen(k *kit, cfg *config.Config, font render.Font, state *l
 			widget.SetParents(session.List, row)
 			return row
 		},
+		Shows: func(pos int) launcherview.Row { return rows[pos] },
 		OnQuery: func(query string) {
 			state.query = query
 			rows = launcherSampleRows(query, cfg.Launcher)
-			session.SetRows(len(rows))
-			showNoMatch(noMatch, query, len(rows))
+			showRows()
 		},
 	})
 	session.Entry.SetPlaceholder(t.Get("settings-launcher-preview-query"))
@@ -119,8 +124,7 @@ func drawLauncherOnScreen(k *kit, cfg *config.Config, font render.Font, state *l
 			session.SetTabs(modes, cfg.Launcher.DisplayNames, 0, func(int) {})
 		}
 	}
-	session.SetRows(len(rows))
-	showNoMatch(noMatch, state.query, len(rows))
+	showRows()
 
 	still := launcherview.NewStill(session)
 	if sheet, ok := look.Stylesheet(apptheme.Priority); ok {

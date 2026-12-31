@@ -146,14 +146,22 @@ func defaultResetName(title string) string {
 	return locale.T().Get("settings-default-reset-named", i18n.Str("name", title))
 }
 
+// shownButtonName is the name of a button that shows, "" for a hidden one.
+func shownButtonName(b *widget.Button) string {
+	if !b.Visible() {
+		return ""
+	}
+	return buttonName(b)
+}
+
 func hasDefaultResetButton(root widget.Widget, title string) bool {
-	_, ok := named(root, defaultResetName(title), buttonName)
+	_, ok := named(root, defaultResetName(title), shownButtonName)
 	return ok
 }
 
 func defaultResetButton(t testing.TB, root widget.Widget, title string) *widget.Button {
 	t.Helper()
-	return mustNamed(t, root, "reset button", defaultResetName(title), buttonName)
+	return mustNamed(t, root, "reset button", defaultResetName(title), shownButtonName)
 }
 
 func pickFromTile(t *testing.T, w *window, f *fakePickers, title, app string) []string {

@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/settingspage"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
@@ -123,6 +124,8 @@ type grantsList struct {
 	release   func()
 	watch     *dbusx.Watch
 	rows      *widget.ItemGroup
+	heads     *widgets.KeptRows[grantHeadShape, grantHead]
+	grants    *widgets.KeptRows[grantShape, grantLine]
 	state     *cardState
 	view      *choicePick
 	apps      []permissions.App
@@ -150,6 +153,7 @@ var privacyLinks = []pageLink{
 func grantsFooter(k *kit) widget.Widget {
 	t := locale.T()
 	l := &grantsList{k: k, rows: widget.NewItemGroup(), state: k.cardState(), opened: map[privacyResource]bool{}}
+	l.heads, l.grants = widgets.NewKeptRows(grantHead.shape, l.headRow), widgets.NewKeptRows(grantLine.shape, l.grantRow)
 	l.root = rootBox{sectionStack(), owned{l}}
 	l.view = newChoicePick(k, []string{t.Get("settings-privacy-by-permission"), t.Get("settings-privacy-by-app")}, grantsByResource)
 	l.view.SetAccessibleName(t.Get("settings-privacy-view"))
@@ -215,32 +219,140 @@ func (l *grantsList) reload() {
 
 func (l *grantsList) render() {
 	t := locale.T()
-	l.rows.Clear()
-	l.rows.Append(l.state.widget())
-	group := l.rows
+	var heads []grantHead
 	switch {
 	case l.unreadable != nil:
 		l.state.Unavailable(symbolic.ShieldCheck, t.Get("settings-privacy-unavailable"), l.unreadable)
-		return
-	case l.failure != nil:
-		l.state.Error(t.Get(l.failedKey), l.failure, nil)
-		l.failure = nil
-	case len(l.apps) == 0:
+	case l.failure == nil && len(l.apps) == 0:
 		l.state.Empty(symbolic.ShieldCheck, t.Get("settings-privacy-none"))
-		return
 	default:
-		l.state.Clear()
-	}
-	if l.view.Selected() == grantsByResource {
-		l.renderByResource(group)
-		return
-	}
-	for _, app := range l.apps {
-		group.Append(l.appHeader(app.ID))
-		for _, g := range app.Grants {
-			group.Append(l.grantRow(app.ID, g, i18n.Detail(t.Get("settings-privacy-table-"+string(g.Table)), g.ID)))
+		if l.failure != nil {
+			l.state.Error(t.Get(l.failedKey), l.failure, nil)
+			l.failure = nil
+		} else {
+			l.state.Clear()
+		}
+		heads = l.byApp()
+		if l.view.Selected() == grantsByResource {
+			heads = l.byResource()
 		}
 	}
+	l.show(heads)
+}
+
+// show lists the grants under heads.
+func (l *grantsList) show(heads []grantHead) {
+	var lines []grantLine
+	for _, h := range heads {
+		lines = append(lines, h.grants...)
+	}
+	grants := l.grants.Of(lines)
+	rows := []widget.Widget{l.state.widget()}
+	for i, row := range l.heads.Of(heads) {
+		n := len(heads[i].grants)
+		rows = append(append(rows, row), grants[:n]...)
+		grants = grants[n:]
+	}
+	l.rows.SetItems(rows...)
+}
+
+// grantHead heads the grants of an app or of a resource, which folds: the
+// grants listed under it are those it shows.
+type grantHead struct {
+	grantHeadShape
+	title, detail string
+	open          bool
+	grants        []grantLine
+}
+
+// grantHeadShape is what a heading is built of: the app it is for, or the
+// resource.
+type grantHeadShape struct {
+	app, icon string
+	resource  privacyResource
+	folds     bool
+}
+
+func (h grantHead) shape() grantHeadShape { return h.grantHeadShape }
+
+// grantLine is a grant as its row shows it, led by icon unless that is "".
+type grantLine struct {
+	app, title, icon string
+	grant            permissions.Grant
+}
+
+// grantShape is what the row of a grant is built of.
+type grantShape struct {
+	app, icon, id string
+	table         permissions.Table
+}
+
+func (g grantLine) shape() grantShape { return grantShape{g.app, g.icon, g.grant.ID, g.grant.Table} }
+
+func (l *grantsList) byApp() []grantHead {
+	heads := make([]grantHead, len(l.apps))
+	for i, app := range l.apps {
+		h := grantHead{app: app.ID, icon: l.appIcon(app.ID), title: l.appTitle(app.ID)}
+		if h.title != app.ID && app.ID != unidentifiedApp {
+			h.detail = app.ID
+		}
+		for _, g := range app.Grants {
+			h.grants = append(h.grants, grantLine{app: app.ID, title: i18n.Detail(locale.T().Get("settings-privacy-table-"+string(g.Table)), g.ID), grant: g})
+		}
+		heads[i] = h
+	}
+	return heads
+}
+
+func (l *grantsList) byResource() []grantHead {
+	t := locale.T()
+	var heads []grantHead
+	for _, r := range privacyResources {
+		held := resourceGrants(l.apps, r)
+		if len(held) == 0 && !r.core {
+			continue
+		}
+		h := grantHead{
+			resource: r, icon: r.icon, folds: len(held) > 0,
+			title: t.Get(r.key), detail: t.Get("settings-privacy-resource-apps", i18n.Int("count", countApps(held))),
+			open: l.opened[r],
+		}
+		if h.folds && h.open {
+			for _, g := range held {
+				h.grants = append(h.grants, grantLine{app: g.app, title: l.appTitle(g.app), icon: l.appIcon(g.app), grant: g.grant})
+			}
+		}
+		heads = append(heads, h)
+	}
+	return heads
+}
+
+func (l *grantsList) headRow(h grantHead) widgets.KeptRow[grantHead] {
+	row := l.k.row("", "")
+	row.AddClass("settings-privacy-app")
+	if h.resource == (privacyResource{}) {
+		row.SetMedia(widget.NewThemeIcon(h.icon, l.k.px(appIconPx)), widget.MediaBare)
+	} else {
+		row.SetMedia(l.k.icon(h.icon), widget.MediaTile)
+	}
+	describe := func(h grantHead) {
+		row.SetTitle(h.title)
+		row.SetDescription(h.detail)
+	}
+	if !h.folds {
+		return widgets.KeptRow[grantHead]{Root: row, Show: describe}
+	}
+	r := h.resource
+	fold := l.k.rowDisclosure(row, h.open, func(open bool) {
+		if open != l.opened[r] {
+			l.opened[r] = open
+			l.render()
+		}
+	})
+	return widgets.KeptRow[grantHead]{Root: row, Show: func(h grantHead) {
+		describe(h)
+		fold.setOpen(h.open)
+	}}
 }
 
 // appTitle names the app an ID stands for: its installed name, the apps
@@ -259,18 +371,6 @@ func (l *grantsList) appTitle(id string) string {
 	return id
 }
 
-func (l *grantsList) appHeader(id string) *settingRow {
-	title := l.appTitle(id)
-	detail := ""
-	if title != id && id != unidentifiedApp {
-		detail = id
-	}
-	header := l.k.row(title, detail)
-	header.AddClass("settings-privacy-app")
-	header.SetMedia(widget.NewThemeIcon(l.appIcon(id), l.k.px(appIconPx)), widget.MediaBare)
-	return header
-}
-
 func (l *grantsList) appIcon(id string) string {
 	if a, ok := l.installed.byID[id]; ok && a.Icon() != "" {
 		return a.Icon()
@@ -278,46 +378,24 @@ func (l *grantsList) appIcon(id string) string {
 	return symbolic.NoApp
 }
 
-func (l *grantsList) renderByResource(group *widget.ItemGroup) {
+func (l *grantsList) grantRow(line grantLine) widgets.KeptRow[grantLine] {
 	t := locale.T()
-	for _, r := range privacyResources {
-		held := resourceGrants(l.apps, r)
-		if len(held) == 0 && !r.core {
-			continue
-		}
-		header := l.k.row(t.Get(r.key), t.Get("settings-privacy-resource-apps", i18n.Int("count", countApps(held))))
-		header.AddClass("settings-privacy-app")
-		header.SetMedia(l.k.icon(r.icon), widget.MediaTile)
-		group.Append(header)
-		if len(held) == 0 {
-			continue
-		}
-		l.k.rowDisclosure(header, l.opened[r], func(open bool) {
-			if open != l.opened[r] {
-				l.opened[r] = open
-				l.render()
-			}
-		})
-		if !l.opened[r] {
-			continue
-		}
-		for _, h := range held {
-			row := l.grantRow(h.app, h.grant, l.appTitle(h.app))
-			row.SetMedia(widget.NewThemeIcon(l.appIcon(h.app), l.k.px(appIconPx)), widget.MediaBare)
-			group.Append(row)
-		}
-	}
-}
-
-func (l *grantsList) grantRow(app string, g permissions.Grant, title string) *settingRow {
-	t := locale.T()
-	row := l.k.row(title, grantWords(g))
+	app, g := line.app, line.grant
+	row := l.k.row("", "")
 	row.AddClass("settings-privacy-grant")
+	if line.icon != "" {
+		row.SetMedia(widget.NewThemeIcon(line.icon, l.k.px(appIconPx)), widget.MediaBare)
+	}
+	describe := func(line grantLine) {
+		row.SetTitle(line.title)
+		row.SetDescription(grantWords(line.grant))
+	}
 	switch {
 	case slices.Contains(readOnlyTables, g.Table):
 		row.withControl(l.k.label(t.Get("settings-privacy-read-only"), css.Caption, css.DimLabel))
+		return widgets.KeptRow[grantLine]{Root: row, Show: describe}
 	case slices.Contains(switchedTables, g.Table):
-		sw := widget.NewSwitch(slices.Contains(strings.Split(g.Value, ","), "yes"))
+		sw := widget.NewSwitch(false)
 		sw.SetAccessibleName(app + " " + t.Get("settings-privacy-table-"+string(g.Table)))
 		sw.OnChanged = func(on bool) {
 			perms := permissionNo
@@ -327,12 +405,18 @@ func (l *grantsList) grantRow(app string, g permissions.Grant, title string) *se
 			l.act(func(ctx context.Context, s grantStore) error { return s.Set(ctx, app, g.Table, g.ID, perms) }, "settings-privacy-set-failed")
 		}
 		row.withControl(sw)
-	default:
-		var revoke *widget.Button
-		revoke = l.k.removeButton("settings-privacy-revoke", func() { l.confirmRevoke(revoke, app, g) })
-		row.withControl(revoke)
+		return widgets.KeptRow[grantLine]{Root: row, Show: func(line grantLine) {
+			describe(line)
+			showOn(sw, slices.Contains(strings.Split(line.grant.Value, ","), "yes"))
+		}}
 	}
-	return row
+	var revoke *widget.Button
+	revoke = l.k.removeButton("settings-privacy-revoke", func() { l.confirmRevoke(revoke, app, g) })
+	row.withControl(revoke)
+	return widgets.KeptRow[grantLine]{Root: row, Show: func(line grantLine) {
+		describe(line)
+		revoke.SetEnabled(true)
+	}}
 }
 
 // confirmRevoke asks before revoking app's grant g, revoke going inert

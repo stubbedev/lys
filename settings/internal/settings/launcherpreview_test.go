@@ -274,7 +274,12 @@ func TestTheLauncherPreviewListStylesItsRowsOnce(t *testing.T) {
 	if again := widget.RestyledAgainCount(list); again != 0 {
 		t.Errorf("the preview list styled its rows and parts again %d times, want each once", again)
 	}
-	previewQuery(t, p).SetText("term")
+	first := sampleName(launcherSamples[0].key)
+	previewQuery(t, p).SetText(first)
+	if got := launcherRowTexts(t, panel); !slices.Equal(got, []string{first}) {
+		t.Fatalf("the query %q lists %q", first, got)
+	}
+	previewQuery(t, p).SetText("")
 	panel, _ = previewedLauncher(t, p)
 	list = treetest.First[*launcherview.List](t, panel)
 	if again := widget.RestyledAgainCount(list); again != 0 {

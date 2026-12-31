@@ -11,6 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/intconv"
 	"github.com/stubbedev/lys/lib/systemd1"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -134,6 +135,7 @@ type pausing struct {
 	listing pauseListing
 	problem *inlineState
 	rows    *widget.ItemGroup
+	units   *widgets.KeptRows[pausedUnit, pausedUnit]
 	state   *cardState
 	add     *widget.Button
 	addRow  *insetRow
@@ -141,6 +143,7 @@ type pausing struct {
 
 func newPausing(k *kit) *pausing {
 	s := &pausing{k: k, uid: intconv.Must[uint32](os.Getuid()), rows: widget.NewItemGroup(), state: k.cardState()}
+	s.units = widgets.NewKeptRows(func(u pausedUnit) pausedUnit { return u }, s.row)
 	body := gapBox(widget.Column)
 	s.problem = k.inlineState()
 	body.Append(s.problem.widget(), false)
@@ -176,11 +179,10 @@ func (s *pausing) fail(err error) {
 func (s *pausing) show(l pauseListing) {
 	t := locale.T()
 	s.listing = l
-	s.rows.Clear()
-	s.rows.Append(s.state.widget())
 	s.addRow.root.SetVisible(l.err == nil)
 	if l.err != nil {
 		s.state.Unavailable(symbolic.BatteryFull, t.Get("settings-power-pause-unavailable"), l.err)
+		s.showUnits(nil)
 		return
 	}
 	st := l.state.VisibleTo(s.uid)
@@ -191,12 +193,24 @@ func (s *pausing) show(l pauseListing) {
 	units = pause.Sorted(units)
 	if len(units) == 0 {
 		s.state.Empty(symbolic.BatteryFull, t.Get("settings-power-pause-none"))
-		return
+	} else {
+		s.state.Clear()
 	}
-	s.state.Clear()
-	for _, u := range units {
-		s.rows.Append(s.row(st, u))
+	s.showUnits(units)
+}
+
+// pausedUnit is a unit with a row, and whether the user picked it.
+type pausedUnit struct {
+	unit   pause.Unit
+	picked bool
+}
+
+func (s *pausing) showUnits(units []pause.Unit) {
+	rows := make([]pausedUnit, len(units))
+	for i, u := range units {
+		rows[i] = pausedUnit{u, slices.Contains(s.listing.state.Picks, u)}
 	}
+	s.rows.SetItems(underState(s.state, s.units.Of(rows))...)
 }
 
 func scopeText(u pause.Unit) string {
@@ -228,22 +242,29 @@ func entryText(st pause.State, u pause.Unit) (text string, failed rowProblem) {
 	return text, rowProblem{}
 }
 
-func (s *pausing) row(st pause.State, u pause.Unit) widget.Widget {
+// row is p's row, showing the listing's state.
+func (s *pausing) row(p pausedUnit) widgets.KeptRow[pausedUnit] {
+	u := p.unit
 	name := u.Name()
-	if i := slices.IndexFunc(s.listing.candidates, func(c pauseCandidate) bool { return c.unit == u }); i >= 0 {
-		name = cmp.Or(s.listing.candidates[i].description, name)
-	}
-	text, failed := entryText(st, u)
-	row := s.k.row(name, i18n.Detail(u.Name(), text))
+	row := s.k.row("", "")
 	row.AddClass("pause-unit")
-	row.showProblem(failed)
-	if slices.Contains(st.Picks, u) {
+	if p.picked {
 		row.AddAction(s.k.removeButton("settings-power-pause-remove", func() {
+			undone := name
 			s.set(u, false)
-			s.k.offerUndo(name, func() { s.set(u, true) })
+			s.k.offerUndo(undone, func() { s.set(u, true) })
 		}))
 	}
-	return row
+	return widgets.KeptRow[pausedUnit]{Root: row, Show: func(pausedUnit) {
+		name = u.Name()
+		if i := slices.IndexFunc(s.listing.candidates, func(c pauseCandidate) bool { return c.unit == u }); i >= 0 {
+			name = cmp.Or(s.listing.candidates[i].description, name)
+		}
+		text, failed := entryText(s.listing.state, u)
+		row.SetTitle(name)
+		row.SetDescription(i18n.Detail(u.Name(), text))
+		row.showProblem(failed)
+	}}
 }
 
 func (s *pausing) set(u pause.Unit, on bool) {

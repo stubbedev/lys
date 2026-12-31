@@ -69,6 +69,13 @@ func (s listSpec[E]) stored(items []E) any {
 	return s.encode(items)
 }
 
+// listLine is an item's row; up and down move it, nil without reordering.
+type listLine[E any] struct {
+	listItem[E]
+	row      *widget.Box
+	up, down *widget.Button
+}
+
 type listEditor[E comparable] struct {
 	onBox
 	k     *kit
@@ -76,10 +83,7 @@ type listEditor[E comparable] struct {
 	spec  listSpec[E]
 	rows  *widget.Box
 	end   listEnd
-	items []listItem[E]
-	// arrows are each row's move up and move down buttons, nil without
-	// reordering.
-	arrows [][2]*widget.Button
+	items []*listLine[E]
 	// drafting says the config refused the rows, which stay for their user
 	// to finish while it still holds drafted.
 	drafting bool
@@ -105,7 +109,6 @@ func newListEditor[E comparable](k *kit, s slot[[]E], spec listSpec[E]) *listEdi
 			return
 		}
 		c.appendRow(spec.blank(c.values()))
-		c.fit()
 		if !c.shows(c.slot.shown()) {
 			c.addDraft()
 		}
@@ -135,8 +138,9 @@ func (c *listEditor[E]) values() []E {
 
 // commit writes the rows, or puts them back to the stored list.
 func (c *listEditor[E]) commit() {
+	err := c.write()
 	c.drafting = false
-	restoreOn(c, c.write())
+	restoreOn(c, err)
 }
 
 // draft writes the rows as an item is edited: refused, they stay to be
@@ -157,8 +161,8 @@ func (c *listEditor[E]) addDraft() {
 
 // discardDraft puts the rows back to the stored list.
 func (c *listEditor[E]) discardDraft() {
+	c.rebuild(c.slot.shown())
 	c.drafting = false
-	c.refresh()
 }
 
 // write stores the rows over the list they were edited from: one that
@@ -179,12 +183,34 @@ func (c *listEditor[E]) write() error {
 	return c.slot.set(c.values())
 }
 
+// rebuild makes values the rows, each held by a row that has it: the rows of
+// a refused draft are marked, so none of them stays.
 func (c *listEditor[E]) rebuild(values []E) {
-	c.rows.Clear()
-	c.items, c.arrows = nil, nil
-	for _, v := range values {
-		c.appendRow(v)
+	held := slices.Clone(c.items)
+	if c.drafting {
+		held = nil
 	}
+	c.items = make([]*listLine[E], len(values))
+	for i, v := range values {
+		at := slices.IndexFunc(held, func(l *listLine[E]) bool { return l != nil && l.itemValue() == v })
+		if i < len(held) && held[i] != nil && held[i].itemValue() == v {
+			at = i
+		}
+		if at < 0 {
+			c.items[i] = c.line(v)
+			continue
+		}
+		c.items[i], held[at] = held[at], nil
+	}
+	c.lay()
+}
+
+func (c *listEditor[E]) lay() {
+	rows := make([]widget.Widget, len(c.items))
+	for i, l := range c.items {
+		rows[i] = l.row
+	}
+	c.rows.SetChildren(rows...)
 	c.fit()
 }
 
@@ -197,9 +223,12 @@ func (c *listEditor[E]) fit() {
 	takes := c.spec.full == nil || !c.spec.full(c.values())
 	c.end.add.SetVisible(takes)
 	c.root.SetEnabled(takes || len(c.items) > 0)
-	for i, a := range c.arrows {
-		a[0].SetEnabled(i > 0)
-		a[1].SetEnabled(i < len(c.arrows)-1)
+	if !c.spec.reorder {
+		return
+	}
+	for i, l := range c.items {
+		l.up.SetEnabled(i > 0)
+		l.down.SetEnabled(i < len(c.items)-1)
 	}
 }
 
@@ -221,22 +250,24 @@ func (c *listEditor[E]) pickNew() {
 }
 
 func (c *listEditor[E]) appendRow(v E) {
-	item := c.spec.item(c.k, v, c.draft)
-	row := gapBox(widget.Row)
-	row.AddClass(c.spec.rowClass)
-	row.AppendAligned(item.widget(), true, widget.AlignCenter)
-	if c.spec.reorder {
-		up, down := c.k.moveButtons(func(by int) { c.move(item, by) })
-		c.arrows = append(c.arrows, [2]*widget.Button{up, down})
-		row.AppendAligned(up, false, widget.AlignCenter)
-		row.AppendAligned(down, false, widget.AlignCenter)
-	}
-	row.AppendAligned(c.k.removeButton("settings-list-remove", func() { c.remove(item) }), false, widget.AlignCenter)
-	c.rows.Append(row, false)
-	c.items = append(c.items, item)
+	c.items = append(c.items, c.line(v))
+	c.lay()
 }
 
-func (c *listEditor[E]) remove(item listItem[E]) {
+func (c *listEditor[E]) line(v E) *listLine[E] {
+	l := &listLine[E]{listItem: c.spec.item(c.k, v, c.draft), row: gapBox(widget.Row)}
+	l.row.AddClass(c.spec.rowClass)
+	l.row.AppendAligned(l.widget(), true, widget.AlignCenter)
+	if c.spec.reorder {
+		l.up, l.down = c.k.moveButtons(func(by int) { c.move(l, by) })
+		l.row.AppendAligned(l.up, false, widget.AlignCenter)
+		l.row.AppendAligned(l.down, false, widget.AlignCenter)
+	}
+	l.row.AppendAligned(c.k.removeButton("settings-list-remove", func() { c.remove(l) }), false, widget.AlignCenter)
+	return l
+}
+
+func (c *listEditor[E]) remove(item *listLine[E]) {
 	i := slices.Index(c.items, item)
 	if i < 0 {
 		return
@@ -263,7 +294,7 @@ func listEntryName(v any) string {
 	return ""
 }
 
-func (c *listEditor[E]) move(item listItem[E], delta int) {
+func (c *listEditor[E]) move(item *listLine[E], delta int) {
 	i := slices.Index(c.items, item)
 	j := i + delta
 	if i < 0 || j < 0 || j >= len(c.items) {
@@ -282,10 +313,10 @@ func (c *listEditor[E]) refresh() {
 	if c.drafting && sameStored(stored, c.drafted) {
 		return
 	}
-	c.drafting = false
 	if !c.shows(stored) {
 		c.rebuild(stored)
 	}
+	c.drafting = false
 }
 
 // listRow makes a full-width row with the list editor spec builds.

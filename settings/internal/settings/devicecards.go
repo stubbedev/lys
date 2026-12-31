@@ -106,7 +106,7 @@ func newDeviceCards(k *kit, kind deviceKind) *deviceCards {
 	c.root.Append(c.list, false)
 	c.reload = k.reloadButton("wm-devices-reload", c.load)
 	c.root.AppendAligned(c.reload, false, widget.AlignStart)
-	c.rebuild()
+	c.refresh()
 	c.load()
 	return c
 }
@@ -121,7 +121,7 @@ func (c *deviceCards) load() {
 	}, func(r devicesRead) {
 		c.read, c.connected, c.err = true, slices.DeleteFunc(r.devices, func(d wmipc.Device) bool { return !c.kind.lists(d) }), r.err
 		c.reload.SetEnabled(true)
-		c.rebuild()
+		c.refresh()
 	})
 }
 
@@ -154,15 +154,34 @@ func (c *deviceCards) card(name string, class wmipc.DeviceClass, connected bool)
 		_, ok := c.k.wm.schema.Field(scope.keys(r.path))
 		return !ok
 	})
-	return &deviceCard{name: name, class: class, connected: connected, scope: scope, specs: allowed}
+	card := &deviceCard{name: name, class: class, connected: connected, scope: scope, specs: allowed}
+	if i := slices.IndexFunc(c.cards, card.same); i >= 0 {
+		return c.cards[i]
+	}
+	return card
 }
 
-func (c *deviceCards) rebuild() {
-	c.list.Clear()
+// same reports whether the cards are one device's, built of the same.
+func (cd *deviceCard) same(o *deviceCard) bool {
+	return cd.name == o.name && cd.class == o.class && cd.connected == o.connected
+}
+
+// refresh lists the devices and rereads their rows: a device listed before
+// keeps its card.
+func (c *deviceCards) refresh() {
 	c.cards = c.shown()
-	for _, cd := range c.cards {
-		c.list.Append(c.cardWidget(cd), false)
+	cards := make([]widget.Widget, len(c.cards))
+	for i, cd := range c.cards {
+		if cd.root == nil {
+			c.build(cd)
+		}
+		cards[i] = cd.root
+		for _, row := range cd.rows {
+			row.refresh()
+		}
+		c.follow(cd)
 	}
+	c.list.SetChildren(cards...)
 	c.showState()
 }
 
@@ -189,7 +208,7 @@ func (c *deviceCards) showState() {
 	}
 }
 
-func (c *deviceCards) cardWidget(cd *deviceCard) *widget.Box {
+func (c *deviceCards) build(cd *deviceCard) {
 	t := locale.T()
 	header := gapBox(widget.Row)
 	header.AddClass(cardFormClasses.header)
@@ -209,7 +228,6 @@ func (c *deviceCards) cardWidget(cd *deviceCard) *widget.Box {
 	if !cd.connected {
 		header.AppendAligned(c.k.removeButton("wm-device-forget", func() { c.forget(cd) }), false, widget.AlignCenter)
 	}
-	return cd.root
 }
 
 // fill builds the card's rows, each a row of its class's section over
@@ -265,25 +283,8 @@ func (c *deviceCards) forget(cd *deviceCard) {
 	c.k.offerUndo(cd.name, func() { c.edit(undo) })
 }
 
-// edit applies the edits and rebuilds the cards.
+// edit applies the edits and lists the cards anew.
 func (c *deviceCards) edit(edits []wmconfig.Edit) {
 	c.k.wm.edit(edits...)
-	c.rebuild()
-}
-
-// refresh follows the config: the same devices keep their cards and
-// reread their rows, a device that gained or lost its last key rebuilds
-// the list.
-func (c *deviceCards) refresh() {
-	shown := c.shown()
-	if !slices.EqualFunc(shown, c.cards, func(a, b *deviceCard) bool { return a.name == b.name && a.connected == b.connected }) {
-		c.rebuild()
-		return
-	}
-	for _, cd := range c.cards {
-		for _, row := range cd.rows {
-			row.refresh()
-		}
-		c.follow(cd)
-	}
+	c.refresh()
 }

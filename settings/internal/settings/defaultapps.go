@@ -14,6 +14,7 @@ import (
 	"github.com/stubbedev/lys/desktop/opener"
 	"github.com/stubbedev/lys/desktop/portal/permissions"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/mediatype"
 	"github.com/stubbedev/lys/lib/render"
@@ -156,6 +157,15 @@ type defaultApps struct {
 	shown   []widget.Widget
 	filter  *widget.SearchEntry
 	problem *inlineState
+	// indexed says the apps are read, which the tiles wait for.
+	indexed  bool
+	tiles    []*appTile
+	terminal *appTile
+	// heading holds the types' filter, over the rows, and more says that
+	// more types match than are listed.
+	heading, more widget.Widget
+	rows          *widgets.KeptRows[string, string]
+	icons         *dropdownIcons[string]
 }
 
 type defaultsWriter interface {
@@ -202,7 +212,8 @@ func withUserAssociations(ix appIndex) indexedApps {
 }
 
 func defaultAppsFooter(k *kit) widget.Widget {
-	d := &defaultApps{k: k}
+	d := &defaultApps{k: k, icons: newDropdownIcons(appIconRow)}
+	d.rows = widgets.NewKeptRows(func(mimeType string) string { return mimeType }, d.chooser)
 	d.root = rootBox{sectionStack(), owned{d}}
 	d.problem = k.inlineState()
 	d.root.Append(d.problem.widget(), false)
@@ -211,7 +222,9 @@ func defaultAppsFooter(k *kit) widget.Widget {
 	d.filter = widget.NewSearchEntry(widget.TextFace{Font: k.face, Px: k.textPx()}, locale.T().Get("settings-default-types-filter"))
 	d.filter.SetDelay(0)
 	d.filter.OnSearchChanged = func(string) { d.showTypes() }
-	d.types = widget.NewItemGroup(newInsetRow(d.filter).widget())
+	d.heading = newInsetRow(d.filter).widget()
+	d.more = newInsetRow(k.note(locale.T().Get("settings-default-types-more"))).widget()
+	d.types = widget.NewItemGroup(d.heading)
 	d.root.Append(newSection(k, "settings-section-default-types", d.types), false)
 	async(k, func() indexedApps {
 		return withUserAssociations(indexApps(k.scanApps, k.env, k.host.entryLocales(), k.mime))
@@ -241,61 +254,93 @@ func (d *defaultApps) write(change func(opener.Resolver) error) {
 
 func (d *defaultApps) show(ix appIndex) {
 	d.ix = ix
-	d.cats.Clear()
-	tiles := widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyEqual)
-	tiles.AddClass("default-app-tiles")
-	t := locale.T()
-	for _, c := range appCategories {
-		tiles.Append(d.categoryTile(t.Get(c.key), c.types).widget())
+	if !d.indexed {
+		d.indexed = true
+		d.layTiles()
 	}
-	if d.k.parts.shell {
-		tiles.Append(d.terminalTile().widget())
+	for i, c := range appCategories {
+		d.tiles[i].show(d.categoryDefault(c.types))
 	}
-	d.cats.Append(newInsetRow(tiles).widget(), false)
+	d.configChanged()
 	d.showTypes()
 }
 
+func (d *defaultApps) layTiles() {
+	t := locale.T()
+	tiles := widget.NewWrapBox(choiceCardGap, choiceCardGap, widget.JustifyEqual)
+	tiles.AddClass("default-app-tiles")
+	for _, c := range appCategories {
+		tile := d.tile(t.Get(c.key))
+		d.tiles = append(d.tiles, tile)
+		tiles.Append(tile.widget())
+	}
+	if d.k.parts.shell {
+		d.terminal = d.tile(t.Get("settings-default-terminal"))
+		tiles.Append(d.terminal.widget())
+	}
+	d.cats.Append(newInsetRow(tiles).widget(), false)
+}
+
+// configChanged shows the terminal the config names now.
+func (d *defaultApps) configChanged() {
+	if d.terminal != nil {
+		d.terminal.show(d.terminalDefault())
+	}
+}
+
+// appTile is what opens with an app: its title over the app, reset below
+// while the app is the user's own choice.
 type appTile struct {
 	onBox
 	button *widget.Button
+	icon   *widget.Icon
 	title  *widget.Label
 	app    *widget.Label
+	reset  *widget.Button
+	shown  shownDefault
 }
 
-// shownApp is the app a tile shows as the default: its icon ("" for
-// the fallback) and its name, or the words standing in for one.
-type shownApp struct{ icon, name string }
+// shownDefault is what a tile shows as the default: the app's icon ("" for
+// the fallback) and its name, or the words standing in for one, what picks
+// another, nil where there is none, and what goes back to the system's, nil
+// where that is it.
+type shownDefault struct {
+	icon, name string
+	pick       func(anchor widget.Widget)
+	reset      func()
+}
 
-func (d *defaultApps) tile(title string, shown shownApp, pick func(anchor widget.Widget), reset func()) *appTile {
-	icon, app := shown.icon, shown.name
+func (d *defaultApps) tile(title string) *appTile {
 	th := widget.Current()
 	face := widget.NewBox(widget.Column, th.Spacing/2, 0)
 	face.SetPadding(render.Insets{Top: th.Spacing, Bottom: th.Spacing, Left: th.Padding, Right: th.Padding})
-	face.AppendAligned(widget.NewThemeIcon(cmp.Or(icon, symbolic.NoApp), appTileIconPx), false, widget.AlignCenter)
-	tile := &appTile{title: d.k.label(title), app: d.k.label(app, css.Caption, css.DimLabel)}
+	tile := &appTile{icon: widget.NewThemeIcon(symbolic.NoApp, appTileIconPx), title: d.k.label(title), app: d.k.label("", css.Caption, css.DimLabel)}
 	tile.root = rootBox{widget.NewBox(widget.Column, th.Spacing/2, 0), owned{tile}}
+	face.AppendAligned(tile.icon, false, widget.AlignCenter)
 	for _, l := range []*widget.Label{tile.title, tile.app} {
 		l.SetEllipsize(widget.EllipsizeEnd)
 		face.AppendAligned(l, false, widget.AlignCenter)
 	}
-	tile.button = d.k.roleButton(roleTile, face, nil)
+	tile.button = d.k.roleButton(roleTile, face, func() {
+		if d.k.pickers != nil {
+			tile.shown.pick(tile.button)
+		}
+	})
 	tile.button.SetSizeRequest(appTileW, -1)
 	tile.button.SetAccessibleName(title)
-	tile.button.SetTooltip(app)
-	if pick == nil {
-		tile.button.SetEnabled(false)
-	} else {
-		tile.button.OnClick = func() {
-			if d.k.pickers != nil {
-				pick(tile.button)
-			}
-		}
-	}
 	tile.root.Append(tile.button, false)
-	if reset != nil {
-		tile.root.AppendAligned(d.resetFor(title, reset), false, widget.AlignCenter)
-	}
+	tile.reset = d.resetFor(title, func() { tile.shown.reset() })
+	tile.root.AppendAligned(tile.reset, false, widget.AlignCenter)
 	return tile
+}
+
+func (a *appTile) show(now shownDefault) {
+	a.shown = now
+	a.icon.SetThemeName(cmp.Or(now.icon, symbolic.NoApp))
+	a.app.SetText(now.name)
+	a.button.SetTooltip(now.name)
+	a.button.SetEnabled(now.pick != nil)
+	a.reset.SetVisible(now.reset != nil)
 }
 
 func (d *defaultApps) resetFor(title string, reset func()) *widget.Button {
@@ -308,17 +353,22 @@ func (d *defaultApps) typesReset(types []string) func() {
 	if !d.ix.user.Overrides(types) {
 		return nil
 	}
-	return func() { d.write(func(r opener.Resolver) error { return d.k.defaults.resetDefaults(r, types) }) }
+	return func() { d.reset(types) }
 }
 
-func (d *defaultApps) categoryTile(title string, types []string) *appTile {
+func (d *defaultApps) reset(types []string) {
+	d.write(func(r opener.Resolver) error { return d.k.defaults.resetDefaults(r, types) })
+}
+
+func (d *defaultApps) categoryDefault(types []string) shownDefault {
 	t := locale.T()
-	reset := d.typesReset(types)
+	shown := shownDefault{reset: d.typesReset(types)}
 	apps := d.ix.candidates(types)
 	if len(apps) == 0 {
-		return d.tile(title, shownApp{"", t.Get("settings-default-none")}, nil, reset)
+		shown.name = t.Get("settings-default-none")
+		return shown
 	}
-	pick := func(anchor widget.Widget) {
+	shown.pick = func(anchor widget.Widget) {
 		openAppPicker(d.k, anchor, apps, func(a desktopentry.App) {
 			d.write(func(r opener.Resolver) error { return d.k.defaults.setDefaults(r, a.ID, types) })
 		})
@@ -327,28 +377,27 @@ func (d *defaultApps) categoryTile(title string, types []string) *appTile {
 	i := slices.IndexFunc(apps, func(a desktopentry.App) bool { return a.ID == current })
 	switch {
 	case mixed:
-		return d.tile(title, shownApp{"", t.Get("settings-default-mixed")}, pick, reset)
+		shown.name = t.Get("settings-default-mixed")
 	case i < 0:
-		return d.tile(title, shownApp{"", t.Get("settings-default-unset")}, pick, reset)
+		shown.name = t.Get("settings-default-unset")
+	default:
+		shown.icon, shown.name = apps[i].Icon(), apps[i].DisplayName()
 	}
-	return d.tile(title, shownApp{apps[i].Icon(), apps[i].DisplayName()}, pick, reset)
+	return shown
 }
 
-func (d *defaultApps) terminalTile() *appTile {
-	t := locale.T()
-	title := t.Get("settings-default-terminal")
-	current := d.k.store.svc.Config().Launcher.Terminal
-	var reset func()
+func (d *defaultApps) terminalDefault() shownDefault {
+	current := d.k.store.config(terminalPath).Launcher.Terminal
+	shown := shownDefault{icon: terminalIcon, name: cmp.Or(current, locale.T().Get("settings-default-terminal-auto"))}
 	if !d.k.store.isDefault(terminalPath) {
-		reset = func() {
+		shown.reset = func() {
 			d.fail(d.k.store.reset(terminalPath))
-			d.show(d.ix)
+			d.configChanged()
 		}
 	}
 	apps := d.ix.terminals()
-	var pick func(anchor widget.Widget)
 	if len(apps) > 0 {
-		pick = func(anchor widget.Widget) {
+		shown.pick = func(anchor widget.Widget) {
 			openAppPicker(d.k, anchor, apps, func(a desktopentry.App) {
 				program, ok := execProgram(a.Exec())
 				if !ok {
@@ -356,80 +405,87 @@ func (d *defaultApps) terminalTile() *appTile {
 					return
 				}
 				d.fail(d.k.store.set(terminalPath, program))
-				d.show(d.ix)
+				d.configChanged()
 			})
 		}
 	}
-	if current == "" {
-		return d.tile(title, shownApp{terminalIcon, t.Get("settings-default-terminal-auto")}, pick, reset)
-	}
 	for _, a := range apps {
 		if program, ok := execProgram(a.Exec()); ok && program == current {
-			return d.tile(title, shownApp{cmp.Or(a.Icon(), terminalIcon), a.DisplayName()}, pick, reset)
+			shown.icon, shown.name = cmp.Or(a.Icon(), terminalIcon), a.DisplayName()
+			break
 		}
 	}
-	return d.tile(title, shownApp{terminalIcon, current}, pick, reset)
+	return shown
 }
 
 func (d *defaultApps) showTypes() {
-	for _, w := range d.shown {
-		d.types.Remove(w)
-	}
-	d.shown = d.shown[:0]
 	filter := newWordFilter(d.filter.Text())
+	var types []string
+	more := false
 	for _, mimeType := range d.ix.types {
-		name := d.ix.names[mimeType]
-		if !filter.matches(mimeType, name) {
+		if !filter.matches(mimeType, d.ix.names[mimeType]) {
 			continue
 		}
-		if len(d.shown) == fileTypesShown {
-			d.showType(newInsetRow(d.k.note(locale.T().Get("settings-default-types-more"))).widget())
+		if len(types) == fileTypesShown {
+			more = true
 			break
 		}
-		d.showType(d.chooser(name, []string{mimeType}))
+		types = append(types, mimeType)
 	}
+	d.shown = d.rows.Of(types)
+	if more {
+		d.shown = append(d.shown, d.more)
+	}
+	d.types.SetItems(append([]widget.Widget{d.heading}, d.shown...)...)
 }
 
-func (d *defaultApps) showType(w widget.Widget) {
-	d.types.Append(w)
-	d.shown = append(d.shown, w)
-}
-
-func (d *defaultApps) chooser(title string, types []string) widget.Widget {
-	apps := d.ix.candidates(types)
+// chooser is the row of a file type: a dropdown of the apps that open it, or
+// that there is none.
+func (d *defaultApps) chooser(mimeType string) widgets.KeptRow[string] {
+	title, types := d.ix.names[mimeType], []string{mimeType}
 	row := d.k.row(title, "")
 	row.AddClass("default-app")
-	if reset := d.typesReset(types); reset != nil {
-		row.withActions(d.resetFor(title, reset))
-	}
-	if len(apps) == 0 {
-		row.SetDescription(locale.T().Get("settings-default-none"))
-		return row
-	}
-	current, mixed := d.ix.currentOf(types)
-	items := make([]widget.DropdownRow, 0, len(apps)+1)
-	selected := 0
-	switch {
-	case mixed:
-		items = append(items, widget.DropdownRow{Label: locale.T().Get("settings-default-mixed")})
-	case !slices.ContainsFunc(apps, func(a desktopentry.App) bool { return a.ID == current }):
-		items = append(items, widget.DropdownRow{Label: locale.T().Get("settings-default-unset")})
-	}
-	for _, a := range apps {
-		if a.ID == current {
-			selected = len(items)
-		}
-		items = append(items, widget.DropdownRow{Label: a.DisplayName(), Leading: appIconRow(a.Icon())})
-	}
-	offset := len(items) - len(apps)
-	dd := widget.NewDropdownRows(widget.TextFace{Font: d.k.face, Px: d.k.textPx()}, items, selected)
+	reset := d.resetFor(title, func() { d.reset(types) })
+	row.withActions(reset)
+	dd := widget.NewDropdownRows(widget.TextFace{Font: d.k.face, Px: d.k.textPx()}, nil, -1)
 	dd.SetAccessibleName(title)
+	row.withControl(dd)
+	// ids are the apps of the dropdown's rows, "" for one that is none.
+	var ids []string
 	dd.OnSelect = func(i int) {
-		if i < offset {
+		if id := ids[i]; id != "" {
+			d.write(func(r opener.Resolver) error { return d.k.defaults.setDefaults(r, id, types) })
+		}
+	}
+	return widgets.KeptRow[string]{Root: row, Show: func(string) {
+		reset.SetVisible(d.ix.user.Overrides(types))
+		var rows []widget.DropdownRow
+		var selected int
+		rows, ids, selected = d.typeChoices(types)
+		dd.SetVisible(len(rows) > 0)
+		if len(rows) == 0 {
+			row.SetDescription(locale.T().Get("settings-default-none"))
 			return
 		}
-		id := apps[i-offset].ID
-		d.write(func(r opener.Resolver) error { return d.k.defaults.setDefaults(r, id, types) })
+		row.SetDescription("")
+		dd.SetRows(rows, selected)
+	}}
+}
+
+// typeChoices are the rows a dropdown chooses the app of types among, the app
+// of each and the one selected; none where no app opens them.
+func (d *defaultApps) typeChoices(types []string) (rows []widget.DropdownRow, ids []string, selected int) {
+	apps := d.ix.candidates(types)
+	if len(apps) == 0 {
+		return nil, nil, -1
 	}
-	return row.withControl(dd)
+	if current, _ := d.ix.currentOf(types); !slices.ContainsFunc(apps, func(a desktopentry.App) bool { return a.ID == current }) {
+		rows, ids = append(rows, widget.DropdownRow{Label: locale.T().Get("settings-default-unset")}), append(ids, "")
+	} else {
+		selected = slices.IndexFunc(apps, func(a desktopentry.App) bool { return a.ID == current })
+	}
+	for _, a := range apps {
+		rows, ids = append(rows, widget.DropdownRow{Label: a.DisplayName(), Leading: d.icons.of(a.Icon())}), append(ids, a.ID)
+	}
+	return rows, ids, selected
 }

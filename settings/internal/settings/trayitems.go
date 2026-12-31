@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/shell/service/sni"
@@ -68,6 +69,7 @@ var trayItemsRow = func(r *rowSpec) {
 	r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
 		c := &trayItemsList{k: k, blacklist: slotOf[[]string](s), overrides: slotAt[[]map[string]any](k.store, trayOverridesPath)}
 		c.liveList = newLiveList(k, "settings-tray-items-reading", "settings-tray-items-reload", func() { c.load() })
+		c.items = widgets.NewKeptRows(func(it trayItem) trayItem { return it }, c.itemRow)
 		c.root.claim(c)
 		c.load()
 		return c
@@ -80,6 +82,7 @@ type trayItemsList struct {
 	blacklist slot[[]string]
 	overrides slot[[]map[string]any]
 	listing   *trayListing
+	items     *widgets.KeptRows[trayItem, trayItem]
 }
 
 func (c *trayItemsList) load() {
@@ -98,10 +101,7 @@ func (c *trayItemsList) refresh() {
 		return
 	}
 	t := locale.T()
-	c.clearRows()
-	for _, it := range c.listing.items {
-		c.rows.Append(c.itemRow(it))
-	}
+	c.setRows(c.items.Of(c.listing.items))
 	switch {
 	case c.listing.err != nil && len(c.listing.items) == 0:
 		c.state.Unavailable(symbolic.PanelTop, t.Get("settings-tray-items-unreadable"), c.listing.err)
@@ -123,25 +123,29 @@ func hidingPattern(patterns []string, it trayItem) (string, bool) {
 	return "", false
 }
 
-func (c *trayItemsList) itemRow(it trayItem) *settingRow {
-	t := locale.T()
-	patterns := c.blacklist.shown()
-	pattern, hidden := hidingPattern(patterns, it)
-	byRule := hidden && !slices.Contains(patterns, it.id) && !slices.Contains(patterns, it.title)
-	detail := it.id
-	if byRule {
-		detail = t.Get("settings-tray-item-hidden-by", i18n.Str("pattern", pattern))
-	}
-	row := c.k.row(it.name(), detail)
+func (c *trayItemsList) itemRow(it trayItem) widgets.KeptRow[trayItem] {
+	row := c.k.row(it.name(), "")
 	row.AddClass("tray-item")
 	row.SetMedia(c.k.icon(cmp.Or(it.icon, symbolic.NoApp)), widget.MediaTile)
-	row.AddAction(newIconEditor(c.k, c.overrideIcon(it.id)).widget())
-	sw := widget.NewSwitch(!hidden)
+	icon := newIconEditor(c.k, c.overrideIcon(it.id))
+	row.AddAction(icon.widget())
+	sw := widget.NewSwitch(true)
 	sw.SetAccessibleName(it.name())
-	sw.SetEnabled(!byRule)
 	sw.OnChanged = func(on bool) { c.setShown(it, on) }
 	row.withControl(sw)
-	return row
+	return widgets.KeptRow[trayItem]{Root: row, Show: func(trayItem) {
+		patterns := c.blacklist.shown()
+		pattern, hidden := hidingPattern(patterns, it)
+		byRule := hidden && !slices.Contains(patterns, it.id) && !slices.Contains(patterns, it.title)
+		detail := it.id
+		if byRule {
+			detail = locale.T().Get("settings-tray-item-hidden-by", i18n.Str("pattern", pattern))
+		}
+		row.SetDescription(detail)
+		icon.refresh()
+		showOn(sw, !hidden)
+		sw.SetEnabled(!byRule)
+	}}
 }
 
 func (c *trayItemsList) setShown(it trayItem, on bool) {

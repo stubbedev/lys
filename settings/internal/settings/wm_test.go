@@ -1304,12 +1304,12 @@ func TestHotCornersArePickedOnAScreen(t *testing.T) {
 func TestThePaletteIsAGridOfSwatchesThatPinsOnlyWhatChanges(t *testing.T) {
 	k, w, _, files := wmKit(t, "")
 	p := mustPartAt[*paletteGrid](fieldControl(k, w, wmPaletteRow()).widget())
-	if !slices.Equal(p.shown, []string{"blue", "red"}) {
-		t.Fatalf("the grid shows %q, want the built-in colours", p.shown)
+	if !slices.Equal(paletteNames(p), []string{"blue", "red"}) {
+		t.Fatalf("the grid shows %q, want the built-in colours", paletteNames(p))
 	}
-	for i, tile := range p.tiles {
-		if _, ok := partAt[*colorEditor](tile.widget()); !ok {
-			t.Fatalf("%s is a %T, not the colour button alone: lys-wm's palette takes no names", p.shown[i], tile)
+	for _, tile := range p.tiles {
+		if _, ok := partAt[*colorEditor](tile.color.widget()); !ok {
+			t.Fatalf("%s is a %T, not the colour button alone: lys-wm's palette takes no names", tile.name, tile.color)
 		}
 	}
 	if err := p.colorSlot("red").set("#ff0000"); err != nil {
@@ -1320,8 +1320,8 @@ func TestThePaletteIsAGridOfSwatchesThatPinsOnlyWhatChanges(t *testing.T) {
 	}
 	p.name.SetText("mint")
 	p.add()
-	if !slices.Contains(p.shown, "mint") {
-		t.Fatalf("an added colour is missing: %q", p.shown)
+	if !slices.Contains(paletteNames(p), "mint") {
+		t.Fatalf("an added colour is missing: %q", paletteNames(p))
 	}
 	p.name.SetText("blue")
 	p.add()

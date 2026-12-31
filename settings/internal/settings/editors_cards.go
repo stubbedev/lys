@@ -219,6 +219,8 @@ type cardAside interface {
 }
 
 type card struct {
+	// at is where the card's item stands in the list, -1 once it is gone.
+	at int
 	// place is where the card stands in its list until a layout builds
 	// it; root is what it was built as, nil before.
 	place   *widget.Deferred
@@ -291,8 +293,8 @@ type picked struct {
 
 func (c *cardList) appendItem(item map[string]any) {
 	c.local = append(c.local, item)
-	c.rebuild()
-	c.cards[len(c.cards)-1].opens = true
+	c.addCard(len(c.local) - 1).opens = true
+	c.settle()
 	c.commit()
 }
 
@@ -322,7 +324,7 @@ func (c *cardList) pickButton(pick cardPick) *widget.Button {
 func (c *cardList) written() []map[string]any {
 	out := make([]map[string]any, 0, len(c.local))
 	for _, m := range c.local {
-		if c.spec.keep != nil && !c.spec.keep(m) {
+		if !c.keeps(m) {
 			continue
 		}
 		if c.spec.clean != nil {
@@ -375,9 +377,19 @@ func (c *cardList) discardDraft() {
 	c.checks++
 	c.drafting = false
 	c.draft.Clear()
-	if c.spec.keep != nil && slices.ContainsFunc(c.local, func(m map[string]any) bool { return !c.spec.keep(m) }) {
-		c.local = slices.DeleteFunc(c.local, func(m map[string]any) bool { return !c.spec.keep(m) })
-		c.rebuild()
+	c.dropUnkept()
+	c.settle()
+}
+
+func (c *cardList) keeps(item map[string]any) bool { return c.spec.keep == nil || c.spec.keep(item) }
+
+// dropUnkept takes away the cards whose items are not stored.
+func (c *cardList) dropUnkept() {
+	for i, item := range slices.Backward(c.local) {
+		if !c.keeps(item) {
+			c.local = slices.Delete(c.local, i, i+1)
+			c.dropCard(i)
+		}
 	}
 }
 
@@ -390,36 +402,39 @@ func (c *cardList) hold(err error) {
 
 // fieldSlot is the slot of one key of card i: unset removes the key.
 func (c *cardList) fieldSlot(i int, key string) valuePlace {
-	return cardPlace{cards: c, i: i, key: key}
+	return cardPlace{cards: c, card: c.cards[i], key: key}
 }
 
-// cardPlace is one key of card i of cards.
+// cardPlace is one key of a card's item, wherever the card stands.
 type cardPlace struct {
 	cards *cardList
-	i     int
+	card  *card
 	key   string
 }
 
 func (p cardPlace) get() (any, error) {
-	if p.i < len(p.cards.local) {
-		return p.cards.local[p.i][p.key], nil
+	if at := p.card.at; at >= 0 && at < len(p.cards.local) {
+		return p.cards.local[at][p.key], nil
 	}
 	return nil, nil
 }
 
 // edit commits what change makes of the card's item.
 func (p cardPlace) edit(change func(item map[string]any)) {
-	c := p.cards
-	if p.i >= len(c.local) {
+	c, at := p.cards, p.card.at
+	if at < 0 || at >= len(c.local) {
 		return
 	}
-	if c.local[p.i] == nil {
-		c.local[p.i] = map[string]any{}
+	if c.local[at] == nil {
+		c.local[at] = map[string]any{}
 	}
-	change(c.local[p.i])
+	change(c.local[at])
 	c.commit()
-	c.retitle(p.i)
-	c.regroup(p.i)
+	if at = p.card.at; at < 0 {
+		return
+	}
+	c.retitle(at)
+	c.regroup(at)
 }
 
 func (p cardPlace) set(v any) error {
@@ -433,7 +448,7 @@ func (p cardPlace) unset() error {
 }
 
 func (p cardPlace) unread(err error) {
-	p.cards.slot.unread(fmt.Errorf("item %d: %s: %w", p.i+1, p.key, err))
+	p.cards.slot.unread(fmt.Errorf("item %d: %s: %w", p.card.at+1, p.key, err))
 }
 
 func (c *cardList) rebuild() {
@@ -441,9 +456,15 @@ func (c *cardList) rebuild() {
 	c.cards = nil
 	c.groups = nil
 	for i := range c.local {
-		c.appendCard(i)
+		c.addCard(i)
 	}
+	c.settle()
+}
+
+// settle shows what the cards around one say of it, once cards came or went.
+func (c *cardList) settle() {
 	c.end.show(len(c.local))
+	c.retitleAll()
 	c.validate()
 	c.applyFilter()
 }
@@ -451,16 +472,19 @@ func (c *cardList) rebuild() {
 // removeItem takes card i away, its Undo putting the item back where it
 // stood.
 func (c *cardList) removeItem(i int) {
-	if i >= len(c.local) {
+	if i < 0 || i >= len(c.local) {
 		return
 	}
 	item, name := c.local[i], c.itemName(i)
 	c.local = append(c.local[:i:i], c.local[i+1:]...)
-	c.rebuild()
+	c.dropCard(i)
+	c.settle()
 	c.commit()
 	c.k.offerUndo(name, func() {
-		c.local = insertAt(c.local, i, item)
-		c.rebuild()
+		at := min(i, len(c.local))
+		c.local = insertAt(c.local, at, item)
+		c.addCard(at)
+		c.settle()
 		c.commit()
 	})
 }
@@ -478,7 +502,7 @@ func (c *cardList) itemName(i int) string {
 
 // refresh follows the store (the watcher): with as many items as the
 // cards keep, those cards take the stored values in place; with
-// another count the cards are replaced.
+// another count cards come or go where the lists differ.
 func (c *cardList) refresh() {
 	if c.drafting && reflect.DeepEqual(c.slot.shown(), c.drafted) {
 		return
@@ -489,17 +513,16 @@ func (c *cardList) refresh() {
 	if !reflect.DeepEqual(stored, c.local) {
 		var kept []int
 		for i, m := range c.local {
-			if c.spec.keep == nil || c.spec.keep(m) {
+			if c.keeps(m) {
 				kept = append(kept, i)
 			}
 		}
 		if len(kept) != len(stored) {
-			c.local = stored
-			c.rebuild()
-			return
-		}
-		for j, i := range kept {
-			c.local[i] = stored[j]
+			c.recount(stored)
+		} else {
+			for j, i := range kept {
+				c.local[i] = stored[j]
+			}
 		}
 	}
 	for i, cd := range c.cards {
@@ -517,6 +540,28 @@ func (c *cardList) refresh() {
 		c.regroup(i)
 	}
 	c.validate()
+}
+
+// recount makes stored, of another count than the cards, their items: a card
+// comes or goes past the items both start with, ahead of those both end with.
+func (c *cardList) recount(stored []map[string]any) {
+	c.dropUnkept()
+	first, last := 0, 0
+	for first < min(len(c.local), len(stored)) && reflect.DeepEqual(c.local[first], stored[first]) {
+		first++
+	}
+	for last < min(len(c.local), len(stored))-first && reflect.DeepEqual(c.local[len(c.local)-1-last], stored[len(stored)-1-last]) {
+		last++
+	}
+	was := len(c.local)
+	c.local = stored
+	for at := was - last - 1; at >= max(first, len(stored)-last); at-- {
+		c.dropCard(at)
+	}
+	for at := was - last; at < len(stored)-last; at++ {
+		c.addCard(at)
+	}
+	c.settle()
 }
 
 // cardRow makes a full-width row with the card list spec builds.

@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log"
@@ -12,6 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/dbusx"
 	"github.com/stubbedev/lys/lib/intconv"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
@@ -117,30 +119,33 @@ func openKeyring(ctx context.Context) (*client.Client, func(), error) {
 
 type passwordsPanel struct {
 	onBox
-	k          *kit
-	c          *client.Client
-	release    func()
-	watch      *dbusx.Watch
-	colls      []client.Collection
-	coll       dbus.ObjectPath
-	paths      []dbus.ObjectPath
-	items      []client.Item
-	shownTo    int
-	seen       map[dbus.ObjectPath]time.Time
-	now        func() time.Time
-	problem    *inlineState
-	collTitle  *widget.Label
-	collPick   *choicePick
-	collCount  *widget.Label
-	collHead   *widget.Box
-	head       *insetRow
-	add        *widget.Button
-	lock       *widget.Button
-	lockFace   *widget.ButtonContent
-	filter     *widget.SearchEntry
-	list       *widget.ItemGroup
-	state      *cardState
-	rows       []widget.Widget
+	k         *kit
+	c         *client.Client
+	release   func()
+	watch     *dbusx.Watch
+	colls     []client.Collection
+	coll      dbus.ObjectPath
+	paths     []dbus.ObjectPath
+	items     []client.Item
+	shownTo   int
+	seen      map[dbus.ObjectPath]time.Time
+	now       func() time.Time
+	problem   *inlineState
+	collTitle *widget.Label
+	collPick  *choicePick
+	collCount *widget.Label
+	collHead  *widget.Box
+	head      *insetRow
+	add       *widget.Button
+	lock      *widget.Button
+	lockFace  *widget.ButtonContent
+	filter    *widget.SearchEntry
+	list      *widget.ItemGroup
+	state     *cardState
+	// heads are the rows over the items.
+	heads      []widget.Widget
+	rows       *widgets.KeptRows[itemShape, client.Item]
+	groups     *widgets.KeptRows[string, string]
 	more       *widget.Button
 	expanded   dbus.ObjectPath
 	detail     *widget.Box
@@ -183,7 +188,12 @@ func passwordsKeyring(k *kit) widget.Widget {
 	p.filter.OnSearchChanged = func(string) { p.showItems() }
 	p.state = k.cardState()
 	p.head = newInsetRow(head)
-	p.list = widget.NewItemGroup(p.head.widget(), newInsetRow(p.filter).widget(), p.state.widget())
+	p.heads = []widget.Widget{p.head.widget(), newInsetRow(p.filter).widget(), p.state.widget()}
+	p.list = widget.NewItemGroup(p.heads...)
+	p.rows = widgets.NewKeptRows(shapeOfItem, p.itemRow)
+	p.groups = widgets.WholeRows(func(group string) widget.Widget {
+		return newInsetRow(k.label(group, "password-group", css.CaptionHeading, css.DimLabel)).widget()
+	})
 	p.more, _ = k.contentButton(roleSecondary, symbolic.ChevronDown, t.Get("settings-passwords-more"), p.loadMore)
 	p.more.SetHAlign(widget.AlignCenter)
 	p.more.SetVisible(false)
@@ -415,49 +425,55 @@ func (p *passwordsPanel) loadMore() {
 }
 
 func (p *passwordsPanel) showItems() {
-	t := locale.T()
-	for _, r := range p.rows {
-		p.list.Remove(r)
-	}
-	p.rows = p.rows[:0]
-	add := func(w widget.Widget) {
-		p.list.Append(w)
-		p.rows = append(p.rows, w)
-	}
 	filter := newWordFilter(p.filter.Text())
-	shown := slices.DeleteFunc(slices.Clone(p.items), func(it client.Item) bool { return !filter.matches(keyringItemTexts(it)...) })
-	slices.SortStableFunc(shown, func(a, b client.Item) int { return strings.Compare(itemGroup(a), itemGroup(b)) })
-	expandedShown := false
-	group := ""
-	for i, it := range shown {
-		if g := itemGroup(it); i == 0 || g != group {
-			group = g
-			add(newInsetRow(p.k.label(group, "password-group", css.CaptionHeading, css.DimLabel)).widget())
-		}
-		add(p.itemRow(it))
-		if it.Path == p.expanded {
-			add(p.detailRow.widget())
-			expandedShown = true
-		}
+	items := slices.Clone(p.items)
+	slices.SortStableFunc(items, func(a, b client.Item) int { return strings.Compare(itemGroup(a), itemGroup(b)) })
+	groups := make([]string, len(items))
+	for i, it := range items {
+		groups[i] = itemGroup(it)
 	}
-	if !expandedShown {
+	groups = slices.Compact(groups)
+	headings := p.groups.Of(groups)
+	matches := func(it client.Item) bool { return filter.matches(keyringItemTexts(it)...) }
+	if !slices.ContainsFunc(items, func(it client.Item) bool { return it.Path == p.expanded && matches(it) }) {
 		p.expanded = ""
 		p.hideSecret()
 	}
-	if len(p.rows) == 0 {
-		p.state.Empty(symbolic.KeyRound, t.Get("settings-passwords-none"))
+	shown := slices.Clone(p.heads)
+	headed := -1
+	for i, row := range p.rows.Of(items) {
+		it := items[i]
+		if !matches(it) {
+			continue
+		}
+		if g := slices.Index(groups, itemGroup(it)); g != headed {
+			headed = g
+			shown = append(shown, headings[g])
+		}
+		shown = append(shown, row)
+		if it.Path == p.expanded {
+			shown = append(shown, p.detailRow.widget())
+		}
+	}
+	p.list.SetItems(shown...)
+	if len(shown) == len(p.heads) {
+		p.state.Empty(symbolic.KeyRound, locale.T().Get("settings-passwords-none"))
 	} else {
 		p.state.Clear()
 	}
 	p.more.SetVisible(p.shownTo < len(p.paths))
 }
 
-func (p *passwordsPanel) itemRow(it client.Item) *settingRow {
-	title := it.Label
-	if title == "" {
-		title = locale.T().Get("settings-passwords-locked-item")
-	}
-	row := p.k.row(title, itemSummary(it.Attributes))
+// itemShape is what the row of a keyring item is built of.
+type itemShape struct {
+	path dbus.ObjectPath
+	icon string
+}
+
+func shapeOfItem(it client.Item) itemShape { return itemShape{it.Path, itemIcon(it)} }
+
+func (p *passwordsPanel) itemRow(it client.Item) widgets.KeptRow[client.Item] {
+	row := p.k.row("", "")
 	row.AddClass("password-item")
 	row.SetMedia(p.k.icon(itemIcon(it)), widget.MediaTile)
 	var more *widget.Button
@@ -466,12 +482,17 @@ func (p *passwordsPanel) itemRow(it client.Item) *settingRow {
 	})
 	more.SetAccessibleName(locale.T().Get("settings-passwords-item-options"))
 	row.AddAction(more)
-	p.k.rowDisclosure(row, it.Path == p.expanded, func(open bool) {
+	details := p.k.rowDisclosure(row, it.Path == p.expanded, func(open bool) {
 		if open != (it.Path == p.expanded) {
 			p.toggleDetail(it)
 		}
 	})
-	return row
+	return widgets.KeptRow[client.Item]{Root: row, Show: func(now client.Item) {
+		it = now
+		row.SetTitle(cmp.Or(it.Label, locale.T().Get("settings-passwords-locked-item")))
+		row.SetDescription(itemSummary(it.Attributes))
+		details.setOpen(it.Path == p.expanded)
+	}}
 }
 
 func itemAccount(attrs map[string]string) (string, bool) {

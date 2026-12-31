@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/mime"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/desktop/thumbnail"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -48,15 +49,18 @@ type pictureListing struct {
 // a grid of tiles under the row's text.
 type wallpaperGrid struct {
 	onBox
-	k        *kit
-	slot     slot[string]
-	path     *fileEditor
-	under    *widget.Box
-	grid     *widget.FlowBox
-	note     *widget.Label
-	problem  *inlineState
-	thumbs   *thumbCache
-	tiles    []*wallpaperTile
+	k       *kit
+	slot    slot[string]
+	path    *fileEditor
+	under   *widget.Box
+	grid    *widget.FlowBox
+	note    *widget.Label
+	problem *inlineState
+	thumbs  *thumbCache
+	tiles   []*wallpaperTile
+	kept    widgets.Kept[string, *wallpaperTile]
+	// marked is the picture whose tile has the ring, the wallpaper.
+	marked   string
 	pictures string
 	unfound  error
 	dirs     []string
@@ -99,10 +103,8 @@ func (g *wallpaperGrid) current() string { return g.slot.shown() }
 
 func (g *wallpaperGrid) refresh() {
 	g.path.refresh()
-	for _, tile := range g.tiles {
-		tile.Invalidate()
-	}
-	dirs := g.k.store.svc.Config().Wallpaper.PickerDirs(g.pictures)
+	g.mark(g.current())
+	dirs := g.k.store.config("wallpaper.picker-directories", "wallpaper.cycling-directory").Wallpaper.PickerDirs(g.pictures)
 	if g.listed && slices.Equal(dirs, g.dirs) {
 		return
 	}
@@ -118,16 +120,32 @@ func (g *wallpaperGrid) refresh() {
 	})
 }
 
+// mark moves the ring to the tile of the picture at path.
+func (g *wallpaperGrid) mark(path string) {
+	if path == g.marked {
+		return
+	}
+	for _, tile := range g.tiles {
+		if tile.path == path || tile.path == g.marked {
+			tile.Invalidate()
+		}
+	}
+	g.marked = path
+}
+
 func (g *wallpaperGrid) show(l pictureListing) {
 	t := locale.T()
-	g.grid.Clear()
-	g.tiles = g.tiles[:0]
-	for _, path := range l.images {
-		tile := &wallpaperTile{g: g, path: path}
-		tile.tile = newTile(tile, func() { g.choose(path) })
-		g.tiles = append(g.tiles, tile)
-		g.grid.Append(tile)
+	g.tiles = make([]*wallpaperTile, len(l.images))
+	for i, path := range l.images {
+		g.tiles[i] = g.kept.Part(path, func() *wallpaperTile {
+			tile := &wallpaperTile{g: g, path: path}
+			tile.tile = newTile(tile, func() { g.choose(path) })
+			tile.SetAccessibleName(filepath.Base(path))
+			return tile
+		})
 	}
+	g.kept.Settle()
+	setFlow(g.grid, appendWidgets(nil, g.tiles))
 	g.paintThumbs()
 	g.grid.SetVisible(len(l.images) > 0)
 	switch {
@@ -146,7 +164,11 @@ func (g *wallpaperGrid) show(l pictureListing) {
 
 func (g *wallpaperGrid) paintThumbs() {
 	for _, tile := range g.tiles {
-		tile.thumb = g.thumbs.get(tile.path)
+		thumb := g.thumbs.get(tile.path)
+		if thumb.looksLike(tile.thumb) {
+			continue
+		}
+		tile.thumb = thumb
 		tile.SetAccessibleName(thumbName(filepath.Base(tile.path), tile.thumb))
 		tile.Invalidate()
 	}
@@ -177,7 +199,7 @@ func (w *wallpaperTile) Paint(cv *render.Canvas) {
 	paintThumb(w.g.k, cv, b, w.thumb)
 	corners := render.UniformCorners(tileRadius)
 	switch {
-	case w.path == w.g.current():
+	case w.path == w.g.marked:
 		cv.RoundedBorder(b, corners, render.UniformInsets(monitorRing), th.Accent)
 	case widget.FocusVisible(w):
 		cv.RoundedBorder(b, corners, render.UniformInsets(focusRing), th.Text)

@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/desktopentry"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/ui/widget"
 )
 
@@ -43,16 +44,35 @@ type appList struct {
 	pending []string
 	rows    []string
 	list    *widget.Box
+	kept    *widgets.KeptRows[appRowShape, appRowShape]
 	end     listEnd
 	// syncing is set while show sets the controls, so their handlers
 	// write nothing.
 	syncing bool
 }
 
+// appRowShape is what an app's row is built of: the app, and how it reads
+// once it is installed.
+type appRowShape struct {
+	app, name, icon string
+	installed       bool
+}
+
+func (c *appList) shape(app string) appRowShape {
+	a, ok := c.apps.byID[app]
+	if !ok {
+		return appRowShape{app: app}
+	}
+	return appRowShape{app, a.DisplayName(), a.Icon(), true}
+}
+
 func newAppList(k *kit, spec appListSpec) *appList {
 	c := &appList{k: k, spec: spec, list: gapBox(widget.Column)}
 	c.root = rootBox{gapBox(widget.Column), owned{c}}
 	c.list.SetLazy(true)
+	c.kept = widgets.WholeRows(func(of appRowShape) widget.Widget {
+		return widget.NewDeferred(func() widget.Widget { return c.row(of.app) })
+	})
 	c.root.Append(c.list, false)
 	var beside []widget.Widget
 	if spec.extra != nil {
@@ -134,27 +154,30 @@ func (c *appList) face(app string) *widget.Box {
 	return appFace(c.k, "", app, app)
 }
 
-// rebuild builds the rows again: each in its place in the list, built
-// when a layout's reach meets it.
+// row is app's row, built when a layout's reach meets its place in the list.
+func (c *appList) row(app string) widget.Widget {
+	row := gapBox(widget.Row)
+	row.AddClass(c.spec.rowClass)
+	row.AppendAligned(c.face(app), true, widget.AlignCenter)
+	for _, w := range c.spec.controls(c, app) {
+		row.AppendAligned(w, false, widget.AlignCenter)
+	}
+	row.AppendAligned(c.k.removeButton("settings-list-remove", func() { c.remove(app) }), false, widget.AlignCenter)
+	c.syncing = true
+	c.spec.show([]string{app})
+	c.syncing = false
+	return row
+}
+
+// rebuild lists the apps named now, those listed before in the rows they had.
 func (c *appList) rebuild() {
-	c.list.Clear()
 	c.rows = c.named()
 	c.end.show(len(c.rows))
-	for _, app := range c.rows {
-		c.list.AppendDeferred(func() widget.Widget {
-			row := gapBox(widget.Row)
-			row.AddClass(c.spec.rowClass)
-			row.AppendAligned(c.face(app), true, widget.AlignCenter)
-			for _, w := range c.spec.controls(c, app) {
-				row.AppendAligned(w, false, widget.AlignCenter)
-			}
-			row.AppendAligned(c.k.removeButton("settings-list-remove", func() { c.remove(app) }), false, widget.AlignCenter)
-			c.syncing = true
-			c.spec.show([]string{app})
-			c.syncing = false
-			return row
-		})
+	shapes := make([]appRowShape, len(c.rows))
+	for i, app := range c.rows {
+		shapes[i] = c.shape(app)
 	}
+	c.list.SetChildren(c.kept.Of(shapes)...)
 	c.refresh()
 }
 

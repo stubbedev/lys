@@ -5,6 +5,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -23,6 +24,7 @@ type monitorSet struct {
 	picker  *monitorPicker
 	state   *cardState
 	away    *widget.ItemGroup
+	gone    *widgets.KeptRows[string, string]
 	tiles   []monitorTile
 	feed    *tileFeed
 	syncing bool
@@ -50,6 +52,10 @@ func newMonitorSet(k *kit, s slot[[]string]) *monitorSet {
 	c.picker.SetAccessibleName(t.Get("settings-monitors"))
 	c.state = k.cardState()
 	c.away = widget.NewItemGroup()
+	c.gone = widgets.WholeRows(func(name string) widget.Widget {
+		remove := k.removeButton("settings-list-remove", func() { c.removeAway(name) })
+		return k.row(name, t.Get("settings-monitors-away")).withControl(remove)
+	})
 	c.root.Append(widget.NewItemGroup(k.keyRow("settings-monitors-all").withControl(c.all)), false)
 	c.root.Append(c.picker, false)
 	c.root.Append(c.state.lone(), false)
@@ -108,16 +114,8 @@ func (c *monitorSet) refresh() {
 	} else {
 		c.state.Clear()
 	}
-	c.away.Clear()
 	c.away.SetVisible(!all && len(away) > 0)
-	if all {
-		return
-	}
-	t := locale.T()
-	for _, name := range away {
-		remove := c.k.removeButton("settings-list-remove", func() { c.removeAway(name) })
-		c.away.Append(c.k.row(name, t.Get("settings-monitors-away")).withControl(remove))
-	}
+	c.away.SetItems(c.gone.Of(away)...)
 }
 
 // removeAway takes the display name, not connected, off the list, its

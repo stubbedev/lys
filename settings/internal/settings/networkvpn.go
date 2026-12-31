@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
 	"github.com/stubbedev/lys/desktop/service/network"
 	"github.com/stubbedev/lys/desktop/service/network/vpntext"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -331,32 +332,33 @@ func (f *vpnForm) close() {
 }
 
 func (p *networkPanel) showVPNs() {
-	p.vpn.Clear()
-	t := locale.T()
 	p.vpnSec.SetVisible(true)
-	if len(p.state.vpns) == 0 {
-		return
-	}
-	list := widget.NewItemGroup()
-	for _, v := range p.state.vpns {
-		on := widget.NewSwitch(v.up && v.state != network.ActiveDeactivating)
-		on.SetAccessibleName(v.profile.ID)
-		on.OnChanged = func(up bool) {
-			p.run(func(ctx context.Context) error {
-				if up {
-					return p.ctl.activate(ctx, v.profile.Path)
-				}
-				return p.ctl.deactivate(ctx, v.profile.UUID)
-			})
-		}
-		edit := p.k.linkButton(shelllocale.T("dropdown-network-vpn-edit"), func() { p.editVPN(v.profile) })
-		remove := p.k.removeButton("settings-vpn-remove", func() {
-			p.run(func(ctx context.Context) error { return p.ctl.remove(ctx, v.profile.Path) })
+	p.vpn.SetVisible(len(p.state.vpns) > 0)
+	p.vpns.SetItems(p.vpnRows.Of(p.state.vpns)...)
+}
+
+func (p *networkPanel) vpnRow(v vpnRow) widgets.KeptRow[vpnRow] {
+	on := widget.NewSwitch(false)
+	on.OnChanged = func(up bool) {
+		p.run(func(ctx context.Context) error {
+			if up {
+				return p.ctl.activate(ctx, v.profile.Path)
+			}
+			return p.ctl.deactivate(ctx, v.profile.UUID)
 		})
-		list.Append(p.k.row(v.profile.ID, vpnDetail(v)).withActions(edit, remove).withControl(on))
 	}
-	p.vpn.Append(list, false)
-	p.vpn.Append(newInsetRow(p.k.note(t.Get("settings-vpn-secrets"))).widget(), false)
+	edit := p.k.linkButton(shelllocale.T("dropdown-network-vpn-edit"), func() { p.editVPN(v.profile) })
+	remove := p.k.removeButton("settings-vpn-remove", func() {
+		p.run(func(ctx context.Context) error { return p.ctl.remove(ctx, v.profile.Path) })
+	})
+	row := p.k.row("", "").withActions(edit, remove).withControl(on)
+	return widgets.KeptRow[vpnRow]{Root: row, Show: func(now vpnRow) {
+		v = now
+		row.SetTitle(v.profile.ID)
+		row.SetDescription(vpnDetail(v))
+		on.SetAccessibleName(v.profile.ID)
+		showOn(on, v.up && v.state != network.ActiveDeactivating)
+	}}
 }
 
 func (p *networkPanel) editVPN(prof network.Profile) {

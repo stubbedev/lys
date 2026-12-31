@@ -798,6 +798,11 @@ func TestASetterGivenWhatItHasKeepsWhatThePersonDid(t *testing.T) {
 			beside(e, r, 0, grip)
 			return func(other bool) { e.SetHandles(!other) }, func() bool { return e.handles.at == 0 }
 		},
+		"the text typed in a spin button": func(t *testing.T) (func(bool), func() bool) {
+			s := NewSpinButton(TextFace{Font: goldenFace(t), Px: 14}, 0, 0, 10, 0.25, 2)
+			s.SetText("7")
+			return func(other bool) { s.SetDigits(map[bool]int{false: 2, true: 1}[other]) }, func() bool { return s.Text() == "7" }
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			set, kept := c(t)

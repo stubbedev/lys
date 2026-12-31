@@ -7,6 +7,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/service/wallpaper/wallpapermode"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -42,6 +43,8 @@ type monitorWallpapers struct {
 	picker *monitorPicker
 	detail *widget.ItemGroup
 	away   *widget.ItemGroup
+	gone   *widgets.KeptRows[string, string]
+	own    *monitorOwn
 	note   *widget.Label
 	feed   *tileFeed
 	tiles  []monitorTile
@@ -58,6 +61,10 @@ func newMonitorWallpapers(k *kit, s slot[[]map[string]any]) *monitorWallpapers {
 	c.note = k.note("")
 	c.detail = widget.NewItemGroup()
 	c.away = widget.NewItemGroup()
+	c.gone = widgets.WholeRows(func(name string) widget.Widget {
+		remove := k.removeButton("settings-list-remove", func() { c.removeAway(name) })
+		return k.row(name, locale.T().Get("settings-wallpaper-monitor-away")).withControl(remove)
+	})
 	c.root.Append(c.picker, false)
 	c.root.Append(c.note, false)
 	c.root.Append(c.detail, false)
@@ -89,7 +96,7 @@ func (c *monitorWallpapers) wallpaperOf(name string) string {
 			return p
 		}
 	}
-	return c.k.store.svc.Config().Wallpaper.Wallpaper
+	return c.k.store.config(wallpaperPath).Wallpaper.Wallpaper
 }
 
 func (c *monitorWallpapers) paintThumbs() {
@@ -108,17 +115,44 @@ func (c *monitorWallpapers) refresh() {
 	c.showAway()
 }
 
+// monitorOwn are the rows of the display selected: whether it has its own
+// wallpaper, and which and how while it does.
+type monitorOwn struct {
+	name     string
+	on       *widget.Switch
+	row      widget.Widget
+	settings []widget.Widget
+	controls []control
+}
+
 func (c *monitorWallpapers) showDetail() {
-	c.detail.Clear()
 	name := c.picker.current()
 	if name == "" {
+		c.own = nil
+		c.detail.Clear()
 		return
 	}
-	t := locale.T()
+	if c.own == nil || c.own.name != name {
+		c.own = c.newOwn(name)
+	}
 	own := monitorAt(c.slot.shown(), name) >= 0
-	sw := widget.NewSwitch(own)
-	sw.SetAccessibleName(t.Get("settings-wallpaper-monitor-own", i18n.Str("monitor", name)))
-	sw.OnChanged = func(on bool) {
+	showOn(c.own.on, own)
+	rows := []widget.Widget{c.own.row}
+	if own {
+		for _, ctl := range c.own.controls {
+			ctl.refresh()
+		}
+		rows = append(rows, c.own.settings...)
+	}
+	c.detail.SetItems(rows...)
+}
+
+func (c *monitorWallpapers) newOwn(name string) *monitorOwn {
+	t := locale.T()
+	title := t.Get("settings-wallpaper-monitor-own", i18n.Str("monitor", name))
+	o := &monitorOwn{name: name, on: widget.NewSwitch(false)}
+	o.on.SetAccessibleName(title)
+	o.on.OnChanged = func(on bool) {
 		c.slot.change(c, func(entries []map[string]any) []map[string]any {
 			if on {
 				return withMonitorField(entries, name, "wallpaper", c.wallpaperOf(name))
@@ -127,14 +161,15 @@ func (c *monitorWallpapers) showDetail() {
 		})
 		c.refresh()
 	}
-	c.detail.Append(c.k.row(t.Get("settings-wallpaper-monitor-own", i18n.Str("monitor", name)), description("settings-wallpaper-monitor-own")).withControl(sw))
-	if !own {
-		return
-	}
+	o.row = c.k.row(title, description("settings-wallpaper-monitor-own")).withControl(o.on)
 	path := newFileEditor(c.k, c.field(name, "wallpaper"))
 	fit := newChoiceCards(c.k, c.field(name, "fit-mode"), config.MetaOf[wallpapermode.FitMode](), fitPictures)
-	c.detail.Append(c.k.row(t.Get("settings-wallpaper-path-label"), "").withControl(path.widget()))
-	c.detail.Append(c.k.row(t.Get("settings-wallpaper-monitor-fit"), "").withControl(fit.widget()))
+	o.controls = []control{path, fit}
+	o.settings = []widget.Widget{
+		c.k.row(t.Get("settings-wallpaper-path-label"), "").withControl(path.widget()),
+		c.k.row(t.Get("settings-wallpaper-monitor-fit"), "").withControl(fit.widget()),
+	}
+	return o
 }
 
 // field is the text under key of the entry of the display name.
@@ -165,16 +200,14 @@ func (c *monitorWallpapers) field(name, key string) slot[string] {
 }
 
 func (c *monitorWallpapers) showAway() {
-	c.away.Clear()
-	t := locale.T()
+	var away []string
 	for _, m := range c.slot.shown() {
 		name := valueText(m["name"])
-		if slices.ContainsFunc(c.tiles, func(tile monitorTile) bool { return tile.name == name }) {
-			continue
+		if !slices.ContainsFunc(c.tiles, func(tile monitorTile) bool { return tile.name == name }) {
+			away = append(away, name)
 		}
-		remove := c.k.removeButton("settings-list-remove", func() { c.removeAway(name) })
-		c.away.Append(c.k.row(name, t.Get("settings-wallpaper-monitor-away")).withControl(remove))
 	}
+	c.away.SetItems(c.gone.Of(away)...)
 }
 
 // removeAway takes the wallpaper of the display name, not connected, off

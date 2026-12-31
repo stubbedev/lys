@@ -11,6 +11,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/dbusx"
 	dbus "github.com/stubbedev/lys/lib/third_party/godbus"
 	"github.com/stubbedev/lys/login/fprintd"
@@ -112,6 +113,7 @@ type fingerprintSection struct {
 	fp        *fprint
 	fail      func(error)
 	enrolled  []string
+	rows      *widgets.KeptRows[string, string]
 	enrol     *settingRow
 	hands     *fingerHands
 	progress  *settingRow
@@ -179,6 +181,7 @@ func newFingerprintSection(k *kit, r fingerReader, fail func(error)) *fingerprin
 	t := locale.T()
 	s := &fingerprintSection{k: k, fp: r.fp, fail: fail, enrolled: r.enrolled}
 	s.root = rootItemGroup{widget.NewItemGroup(), owned{s}}
+	s.rows = widgets.NewKeptRows(func(finger string) string { return finger }, s.enrolledRow)
 	s.hands = newFingerHands(k, s.enroll)
 	s.hands.SetAccessibleName(t.Get("settings-fingerprint-progress"))
 	s.enrol = k.keyRow("settings-fingerprint-enrol")
@@ -200,18 +203,11 @@ func fingerName(finger string) string {
 }
 
 func (s *fingerprintSection) show() {
-	s.root.Clear()
 	enrolling := ""
 	if s.busy {
 		enrolling = s.ring.finger
 	}
 	s.hands.set(s.enrolled, enrolling, s.ring.fraction(), s.busy)
-	for _, f := range fingers {
-		if slices.Contains(s.enrolled, f) {
-			s.root.Append(s.enrolledRow(f))
-		}
-	}
-	s.root.Append(s.state.widget())
 	if len(s.enrolled) == 0 {
 		s.state.Empty(symbolic.LockOpen, locale.T().Get("settings-fingerprint-none"))
 	} else {
@@ -222,12 +218,11 @@ func (s *fingerprintSection) show() {
 	s.progress.SetDescription(s.hint)
 	s.progress.SetVisible(s.hint != "")
 	s.deleteAll.root.SetVisible(!s.busy && len(s.enrolled) > 0)
-	for _, w := range []widget.Widget{s.enrol, s.progress, s.deleteAll.widget(), s.note.widget()} {
-		s.root.Append(w)
-	}
+	enrolled := slices.DeleteFunc(slices.Clone(fingers), func(f string) bool { return !slices.Contains(s.enrolled, f) })
+	s.root.SetItems(append(s.rows.Of(enrolled), s.state.widget(), s.enrol, s.progress, s.deleteAll.widget(), s.note.widget())...)
 }
 
-func (s *fingerprintSection) enrolledRow(finger string) *settingRow {
+func (s *fingerprintSection) enrolledRow(finger string) widgets.KeptRow[string] {
 	name := fingerName(finger)
 	row := s.k.row(name, "")
 	row.AddClass("fingerprint-enrolled")
@@ -235,9 +230,8 @@ func (s *fingerprintSection) enrolledRow(finger string) *settingRow {
 	del := s.k.removeButton("settings-fingerprint-delete", func() { s.confirmDeleteFinger(finger) })
 	del.SetTooltip(label)
 	del.SetAccessibleName(label)
-	del.SetEnabled(!s.busy)
 	row.AddAction(del)
-	return row
+	return widgets.KeptRow[string]{Root: row, Show: func(string) { del.SetEnabled(!s.busy) }}
 }
 
 func deleteLabel(finger string) string {

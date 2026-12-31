@@ -42,10 +42,31 @@ func TestAnUnsetWMColourWithoutADefaultReadsNone(t *testing.T) {
 func TestOnlyAColourRowLeadsWithASwatch(t *testing.T) {
 	k := testKit(t, "")
 	c := mustPartAt[*swatchPicker](fieldControl(k, k.store, field("modules.clock.icon-color")).widget())
-	for i, row := range dropdownRows(c.shown) {
+	for i, row := range c.dropdownRows(c.shown) {
 		if has := row.Leading.Set(); has != c.shown[i].swatch {
 			t.Errorf("the %q row leads with a swatch %v, has a colour %v", row.Label, has, c.shown[i].swatch)
 		}
+	}
+}
+
+// Filling the dropdown again with the colours it lists closes no open list
+// and makes no swatch.
+func TestTheSameColoursFillTheSameRows(t *testing.T) {
+	k := testKit(t, "")
+	c := mustPartAt[*swatchPicker](fieldControl(k, k.store, field("modules.clock.icon-color")).widget())
+	c.widget().Arrange(render.Rect{W: 400, H: 40})
+	fill := func(names []swatchName) func() {
+		return func() { c.drop.SetRows(c.dropdownRows(names), 0) }
+	}
+	fill(c.shown)()
+	if cost := costOf(c.drop, fill(c.shown)); cost != "" {
+		t.Errorf("the same colours cost %s", cost)
+	}
+	others := slices.Clone(c.shown)
+	at := slices.IndexFunc(others, func(n swatchName) bool { return n.swatch })
+	others[at].color = render.RGBA(1, 2, 3, 255)
+	if cost := costOf(c.drop, fill(others)); cost == "" {
+		t.Error("another colour cost nothing")
 	}
 }
 

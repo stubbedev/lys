@@ -44,16 +44,16 @@ func (c *cardList) keyCount(key, value string) int {
 	return n
 }
 
-// addClash builds card i's clash row, last in the card, the first time
+// addClash builds cd's clash row, last in the card, the first time
 // its value clashes.
-func (c *cardList) addClash(cd *card, i int) {
+func (c *cardList) addClash(cd *card) {
 	cd.clash = gapBox(widget.Row)
 	cd.clash.AddClass("card-clash")
 	cd.clash.SetPadding(cardInsets())
 	cd.clashMsg = c.k.label("", css.Caption, css.Warning)
 	cd.clashMsg.SetWrap(true)
 	cd.clash.AppendAligned(cd.clashMsg, true, widget.AlignCenter)
-	cd.clashFix = c.k.secondaryButton(locale.T().Get("settings-clash-replace"), func() { c.replace(i) })
+	cd.clashFix = c.k.secondaryButton(locale.T().Get("settings-clash-replace"), func() { c.replace(cd.at) })
 	cd.clash.AppendAligned(cd.clashFix, false, widget.AlignCenter)
 	cd.root.Append(cd.clash, false)
 }
@@ -118,7 +118,7 @@ func (c *cardList) markClash(i int, cd *card) {
 		return
 	}
 	if cd.clash == nil {
-		c.addClash(cd, i)
+		c.addClash(cd)
 	}
 	cd.clash.SetVisible(true)
 	values := len(c.local)
@@ -152,7 +152,7 @@ func (c *cardList) markReset(i int, cd *card) {
 
 // resetItem puts card i's item back to the one reset gives.
 func (c *cardList) resetItem(i int) {
-	if i >= len(c.local) || i >= len(c.cards) {
+	if i < 0 || i >= len(c.local) {
 		return
 	}
 	item, ok := c.spec.reset(c.local, i)
@@ -170,7 +170,7 @@ func (c *cardList) resetItem(i int) {
 
 func (c *cardList) replace(i int) {
 	partners := c.clashPartners()
-	if i >= len(partners) || partners[i] < 0 || partners[i] >= len(c.local) {
+	if i < 0 || i >= len(partners) || partners[i] < 0 || partners[i] >= len(c.local) {
 		return
 	}
 	p := partners[i]

@@ -27,6 +27,7 @@ import (
 const (
 	launcherAIPageID       = "launcher-ai"
 	launcherSourcesPageID  = "launcher-sources"
+	launcherAIPath         = "launcher.search.ai"
 	launcherAIProviderPath = "launcher.search.ai.provider"
 
 	launcherAIBackendPath     = "launcher.search.ai.backend"

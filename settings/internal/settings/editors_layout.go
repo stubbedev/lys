@@ -10,6 +10,7 @@ import (
 	"github.com/stubbedev/lys/desktop/config"
 	"github.com/stubbedev/lys/desktop/i18n"
 	"github.com/stubbedev/lys/desktop/resources/symbolic"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
@@ -44,7 +45,16 @@ type layoutEditor struct {
 	k       *kit
 	slot    slot[[]config.BarLayout]
 	tabs    *widget.ToggleGroup
+	names   []*widget.Label
 	at      int
+	monitor *layoutChoice
+	extends *layoutChoice
+	show    *widget.Switch
+	hidden  *widget.Label
+	columns [zoneCount]*widget.Box
+	boxes   [zoneCount]*widget.ChipBox
+	modules widgets.Kept[config.BarModule, *widget.Chip]
+	chips   widgets.Kept[*config.BarGroup, *groupChip]
 	header  *reflow
 	preview *livePreview
 	body    *reflow
@@ -140,6 +150,11 @@ func newLayoutEditor(k *kit, s slot[[]config.BarLayout]) *layoutEditor {
 	c.body = newReflow(widget.Current().Spacing)
 	c.body.AddClass("layout-card-body")
 	c.body.setEven()
+	c.zones = map[*widget.ChipBox]*zoneView{}
+	c.groups = map[*widget.ChipBox]*config.BarGroup{}
+	c.members = map[*widget.Chip]*widget.ChipBox{}
+	c.fillHeader()
+	c.fillBody()
 	c.root.Append(tabRow, false)
 	c.root.Append(c.header, false)
 	c.root.Append(c.preview.widget(), false)
@@ -192,6 +207,7 @@ func (c *layoutEditor) commit() { c.slot.commit(c, c.layouts) }
 
 func (c *layoutEditor) refresh() {
 	if stored := c.slot.shown(); !reflect.DeepEqual(config.Encode(c.layouts), config.Encode(stored)) {
+		c.adoptGroups(stored)
 		c.layouts = stored
 		c.rebuild()
 	}
@@ -199,7 +215,10 @@ func (c *layoutEditor) refresh() {
 }
 
 func (c *layoutEditor) zone(i, z int) *[]config.BarItem {
-	l := &c.layouts[i]
+	return layoutZone(&c.layouts[i], z)
+}
+
+func layoutZone(l *config.BarLayout, z int) *[]config.BarItem {
 	switch z {
 	case zoneLeft:
 		return &l.Left
@@ -212,92 +231,153 @@ func (c *layoutEditor) zone(i, z int) *[]config.BarItem {
 func (c *layoutEditor) rebuild() {
 	c.at = min(c.at, max(len(c.layouts)-1, 0))
 	c.tabs.OnChanged = nil
-	c.tabs.Clear()
-	for _, l := range c.layouts {
-		c.tabs.Append(c.k.label(monitorLabel(l.Monitor)))
+	if len(c.names) > len(c.layouts) {
+		c.tabs.Clear()
+		c.names = nil
+	}
+	for i, l := range c.layouts {
+		if i == len(c.names) {
+			c.names = append(c.names, c.k.label(""))
+			c.tabs.Append(c.names[i])
+		}
+		c.names[i].SetText(monitorLabel(l.Monitor))
 	}
 	c.tabs.SetActive(c.at)
-	c.tabs.OnChanged = c.show
+	c.tabs.OnChanged = c.showLayout
 	c.showCard()
 }
 
-func (c *layoutEditor) show(i int) {
+// adoptGroups has the groups of stored that the layouts held already, by
+// their zone and name, be those held, so the chips of both stay.
+func (c *layoutEditor) adoptGroups(stored []config.BarLayout) {
+	for i := range min(len(c.layouts), len(stored)) {
+		for z := range zoneCount {
+			held := slices.Clone(*c.zone(i, z))
+			items := *layoutZone(&stored[i], z)
+			for j, item := range items {
+				if !item.IsGroup() {
+					continue
+				}
+				at := slices.IndexFunc(held, func(h config.BarItem) bool { return h.IsGroup() && h.Group.Name == item.Group.Name })
+				if at < 0 {
+					continue
+				}
+				held[at].Group.Modules = item.Group.Modules
+				items[j] = held[at]
+				held = slices.Delete(held, at, at+1)
+			}
+		}
+	}
+}
+
+func (c *layoutEditor) showLayout(i int) {
 	c.at = i
 	c.showCard()
 	c.preview.configChanged()
 }
 
+// showCard shows the layout chosen in the card, whose parts stay.
 func (c *layoutEditor) showCard() {
-	c.header.clear()
-	c.body.clear()
-	c.zones = map[*widget.ChipBox]*zoneView{}
-	c.groups = map[*widget.ChipBox]*config.BarGroup{}
-	c.members = map[*widget.Chip]*widget.ChipBox{}
-	if len(c.layouts) == 0 {
+	has := len(c.layouts) > 0
+	c.header.SetVisible(has)
+	c.body.SetVisible(has)
+	if !has {
 		return
 	}
-	c.fillHeader(c.at)
-	c.fillBody(c.at)
+	c.showHeader()
+	c.showBody()
 }
 
-// fillHeader heads layout i's card: its display, the layout it starts
+// fillHeader heads the card: its display, the layout it starts
 // from and whether it shows, each read by its label, then its removal;
 // the start's choice takes the line's spare width, so Show and the
 // removal end on the card's edge. A card too narrow for them side by
 // side stacks them, each label over its control, as a form's row does.
-func (c *layoutEditor) fillHeader(i int) {
+func (c *layoutEditor) fillHeader() {
 	t := locale.T()
-	l := &c.layouts[i]
-	monitor := c.choiceDropdown(layoutMonitorChoices(c.k.lists[listMonitors], l.Monitor), l.Monitor, func(v string) {
-		c.layouts[i].Monitor = v
+	c.monitor = newLayoutChoice(c.k, func(v string) {
+		c.layouts[c.at].Monitor = v
 		c.commit()
 		c.rebuild()
 	})
-	monitor.AddClass("layout-monitor-input")
-	monitor.SetAccessibleName(t.Get("settings-layout-monitor-label"))
-	extendsValue := ""
-	if name, ok := l.ExtendsName(); ok {
-		extendsValue = name
-	}
-	extends := c.choiceDropdown(c.extendsChoices(i), extendsValue, func(v string) {
-		c.layouts[i].Extends = nil
+	c.monitor.pick.AddClass("layout-monitor-input")
+	c.monitor.pick.SetAccessibleName(t.Get("settings-layout-monitor-label"))
+	c.extends = newLayoutChoice(c.k, func(v string) {
+		c.layouts[c.at].Extends = nil
 		if v != "" {
-			c.layouts[i].Extends = &v
+			c.layouts[c.at].Extends = &v
 		}
 		c.commit()
 	})
-	extends.AddClass("layout-extends-input")
-	extends.SetAccessibleName(t.Get("settings-layout-extends-label"))
-	show := widget.NewSwitch(l.Show)
-	show.AddClass("layout-show-toggle")
-	show.SetAccessibleName(t.Get("settings-layout-show-label"))
-	show.OnChanged = func(on bool) {
-		if c.layouts[i].Show != on {
-			c.layouts[i].Show = on
-			c.commit()
-			c.showCard()
-		}
+	c.extends.pick.AddClass("layout-extends-input")
+	c.extends.pick.SetAccessibleName(t.Get("settings-layout-extends-label"))
+	c.show = widget.NewSwitch(false)
+	c.show.AddClass("layout-show-toggle")
+	c.show.SetAccessibleName(t.Get("settings-layout-show-label"))
+	c.show.OnChanged = func(on bool) {
+		c.layouts[c.at].Show = on
+		c.commit()
+		c.showCard()
 	}
-	remove := c.k.removeButton("settings-list-remove", func() { c.removeLayout(i) })
+	remove := c.k.removeButton("settings-list-remove", func() { c.removeLayout(c.at) })
 	label := func(key string) aligned { return c.k.label(t.Get(key), "layout-extends-label", css.DimLabel) }
 	c.header.add(label("settings-layout-monitor-label"), false, widget.AlignCenter)
-	c.header.add(monitor, false, widget.AlignCenter)
+	c.header.add(c.monitor.pick, false, widget.AlignCenter)
 	c.header.add(label("settings-layout-extends-label"), false, widget.AlignCenter)
-	c.header.add(extends, true, widget.AlignCenter)
+	c.header.add(c.extends.pick, true, widget.AlignCenter)
 	c.header.add(label("settings-layout-show-label"), false, widget.AlignCenter)
-	c.header.add(show, false, widget.AlignCenter)
+	c.header.add(c.show, false, widget.AlignCenter)
 	c.header.add(remove, false, widget.AlignCenter)
 }
 
-func (c *layoutEditor) fillBody(i int) {
-	if !c.layouts[i].Show {
-		hidden := c.k.label(locale.T().Get("settings-layout-hidden"), "layout-hidden-label", css.DimLabel)
-		hidden.SetAlignment(render.AlignCenter)
-		c.body.add(hidden, true, widget.AlignFill)
+func (c *layoutEditor) showHeader() {
+	l := c.layouts[c.at]
+	c.monitor.show(layoutMonitorChoices(c.k.lists[listMonitors], l.Monitor), l.Monitor)
+	extends, _ := l.ExtendsName()
+	c.extends.show(c.extendsChoices(c.at), extends)
+	showOn(c.show, l.Show)
+}
+
+// fillBody builds what the card's body shows: a layout's zones, or that it
+// is hidden.
+func (c *layoutEditor) fillBody() {
+	c.hidden = c.k.label(locale.T().Get("settings-layout-hidden"), "layout-hidden-label", css.DimLabel)
+	c.hidden.SetAlignment(render.AlignCenter)
+	for z := range zoneCount {
+		c.boxes[z] = widget.NewChipBox()
+		c.columns[z] = c.zoneColumn(z, c.boxes[z])
+	}
+}
+
+func (c *layoutEditor) showBody() {
+	if !c.layouts[c.at].Show {
+		c.layBody(c.hidden)
 		return
 	}
+	c.layBody(c.columns[zoneLeft], c.columns[zoneCenter], c.columns[zoneRight])
+	clear(c.groups)
+	clear(c.members)
+	var chips [zoneCount][]*widget.Chip
 	for z := range zoneCount {
-		c.body.add(c.zoneColumn(zoneRef{i, z}), true, widget.AlignFill)
+		chips[z] = c.chipsOf(*c.zone(c.at, z))
+	}
+	c.modules.Settle()
+	c.chips.Settle()
+	for z, box := range c.boxes {
+		layChips(box, chips[z])
+		c.zones[box].at.card = c.at
+		c.syncGather(box)
+	}
+}
+
+// layBody makes parts the body's, unless they are.
+func (c *layoutEditor) layBody(parts ...aligned) {
+	if slices.EqualFunc(c.body.parts, parts, func(p reflowPart, w aligned) bool { return p.w == w }) {
+		return
+	}
+	c.body.clear()
+	for _, w := range parts {
+		c.body.add(w, true, widget.AlignFill)
 	}
 }
 
@@ -345,9 +425,26 @@ func (c *layoutEditor) unusedMonitor() string {
 	return everyMonitor
 }
 
-// choiceDropdown is a dropdown of choices, which follow the displays and
-// the layouts, current selected, set hearing a pick of another.
-func (c *layoutEditor) choiceDropdown(choices []choice, current string, set func(value string)) *choicePick {
+// layoutChoice is a dropdown of choices, which follow the displays and the
+// layouts, set hearing a pick of another than the one shown.
+type layoutChoice struct {
+	pick    *choicePick
+	choices []choice
+	current string
+}
+
+func newLayoutChoice(k *kit, set func(value string)) *layoutChoice {
+	d := &layoutChoice{pick: newDropdownPick(k, nil, -1)}
+	d.pick.OnSelect = func(i int) {
+		if v := d.choices[i].value; v != d.current {
+			d.current = v
+			set(v)
+		}
+	}
+	return d
+}
+
+func (d *layoutChoice) show(choices []choice, current string) {
 	labels := make([]string, len(choices))
 	for i, ch := range choices {
 		labels[i] = ch.label
@@ -356,47 +453,37 @@ func (c *layoutEditor) choiceDropdown(choices []choice, current string, set func
 	if at < 0 {
 		log.Panicf("settings: the layout choice %q is not among %v", current, labels)
 	}
-	d := newDropdownPick(c.k, labels, at)
-	d.OnSelect = func(i int) {
-		if choices[i].value != current {
-			current = choices[i].value
-			set(current)
-		}
-	}
-	return d
+	d.choices, d.current = choices, current
+	d.pick.setLabels(labels, at)
 }
 
-func (c *layoutEditor) zoneColumn(at zoneRef) *widget.Box {
+// zoneColumn is the card's zone z over its chips.
+func (c *layoutEditor) zoneColumn(z int, chips *widget.ChipBox) *widget.Box {
 	t := locale.T()
 	column := gapBox(widget.Column)
 	column.AddClass("layout-zone")
-	chips := widget.NewChipBox()
-	for _, item := range *c.zone(at.card, at.zone) {
-		chips.Append(c.chip(item))
-	}
 	chips.OnMoved = func(src *widget.ChipBox, from, to int) { c.moved(src, from, chips, to) }
 	chips.AddClass("layout-zone-items")
 	var addModule *widget.Button
 	addModule = c.k.addButton("settings-layout-add-module", func() {
 		c.pickModule(addModule, func(m config.BarModule) {
-			items := c.zone(at.card, at.zone)
+			items := c.zone(c.at, z)
 			*items = append(*items, config.BarItem{Module: m})
 			c.commit()
 			c.showCard()
 		})
 	})
 	addGroup := c.k.iconButton(symbolic.Layers, "settings-layout-add-group", func() {
-		items := c.zone(at.card, at.zone)
+		items := c.zone(c.at, z)
 		*items = append(*items, config.BarItem{Group: &config.BarGroup{Name: t.Get("settings-layout-default-group")}})
 		c.commit()
 		c.showCard()
 	})
 	head := gapBox(widget.Row)
-	head.AppendAligned(c.k.label(t.Get(zoneKeys[at.zone]), "layout-zone-label", css.CaptionHeading, css.DimLabel), true, widget.AlignCenter)
+	head.AppendAligned(c.k.label(t.Get(zoneKeys[z]), "layout-zone-label", css.CaptionHeading, css.DimLabel), true, widget.AlignCenter)
 	head.AppendAligned(addModule, false, widget.AlignCenter)
 	head.AppendAligned(addGroup, false, widget.AlignCenter)
-	c.zones[chips] = &zoneView{at: at, head: head}
-	c.syncGather(chips)
+	c.zones[chips] = &zoneView{at: zoneRef{zone: z}, head: head}
 	column.Append(head, false)
 	column.Append(chips, true)
 	return column
@@ -417,9 +504,8 @@ func (c *layoutEditor) syncGather(box *widget.ChipBox) {
 	}
 	switch {
 	case gathers && v.gather == nil:
-		at := v.at
 		v.gather = c.k.iconButton(symbolic.Activity, "settings-layout-group-status", func() {
-			items := c.zone(at.card, at.zone)
+			items := c.zone(v.at.card, v.at.zone)
 			*items = gatherStatus(*items)
 			c.commit()
 			c.showCard()
@@ -431,27 +517,42 @@ func (c *layoutEditor) syncGather(box *widget.ChipBox) {
 	}
 }
 
-func (c *layoutEditor) chip(item config.BarItem) *widget.Chip {
-	if item.Group == nil {
-		chip := c.moduleChip(item.Module)
-		chip.SetDismiss(chipRemoveName(locale.T()), func() { c.removeItem(chip) })
-		return chip
+// chipsOf are the chips of items, those shown before staying.
+func (c *layoutEditor) chipsOf(items []config.BarItem) []*widget.Chip {
+	out := make([]*widget.Chip, len(items))
+	for i, item := range items {
+		if !item.IsGroup() {
+			out[i] = c.modules.Part(item.Module, func() *widget.Chip {
+				chip := c.moduleChip(item.Module)
+				chip.SetDismiss(chipRemoveName(locale.T()), func() { c.removeItem(chip) })
+				return chip
+			})
+			continue
+		}
+		g := c.chips.Part(item.Group, func() *groupChip { return c.groupChip(item.Group) })
+		c.groups[g.members], c.members[g.chip] = item.Group, g.members
+		layChips(g.members, c.chipsOf(item.Group.Modules))
+		out[i] = g.chip
 	}
-	g := item.Group
+	return out
+}
+
+// groupChip is a group's chip and the box of its members in it.
+type groupChip struct {
+	chip    *widget.Chip
+	members *widget.ChipBox
+}
+
+func (c *layoutEditor) groupChip(g *config.BarGroup) *groupChip {
 	chip := widget.NewChip(c.k.face, g.Name)
 	chip.AddClass(layoutGroupClass)
 	members := widget.NewChipBox()
 	members.AddClass("layout-group-members")
-	for _, m := range g.Modules {
-		members.Append(c.chip(m))
-	}
 	members.OnMoved = func(src *widget.ChipBox, from, to int) { c.moved(src, from, members, to) }
 	members.Accepts = func(ch *widget.Chip) bool {
 		_, group := c.members[ch]
 		return !group
 	}
-	c.groups[members] = g
-	c.members[chip] = members
 	ungroup := c.k.textButton(roleQuiet, locale.T().Get("settings-layout-ungroup"), func() { c.ungroup(g) })
 	ungroup.AddClass("layout-ungroup")
 	ungroup.SetHAlign(widget.AlignStart)
@@ -459,7 +560,7 @@ func (c *layoutEditor) chip(item config.BarItem) *widget.Chip {
 	chip.AppendBelow(members)
 	chip.AppendBelow(ungroup)
 	chip.SetDismiss(chipRemoveName(locale.T()), func() { c.removeItem(chip) })
-	return chip
+	return &groupChip{chip, members}
 }
 
 // layoutGroupClass styles a group's chip as a card holding its members,

@@ -139,7 +139,9 @@ func newChoiceListEditor[E comparable](k *kit, s slot[[]E], list lister, shape c
 	c.root.claim(c)
 	async(k, list, func(cs []choice) {
 		items, loaded = cs, true
-		c.rebuild(withPinned(items, c.values(), shape))
+		values := withPinned(items, c.values(), shape)
+		c.items = nil
+		c.rebuild(values)
 	})
 	return c
 }

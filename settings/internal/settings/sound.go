@@ -273,7 +273,7 @@ type streamList struct {
 }
 
 func newStreamList(p *soundPanel, kind streamKind) *streamList {
-	l := &streamList{p: p, kind: kind, body: gapBox(widget.Column), group: widget.NewItemGroup(), rows: map[pulse.StreamKey]*appRow{}}
+	l := &streamList{p: p, kind: kind, body: gapBox(widget.Column), group: widget.NewItemGroup()}
 	l.state = p.k.cardState()
 	l.body.Append(l.state.lone(), false)
 	l.body.Append(l.group, false)
@@ -281,29 +281,24 @@ func newStreamList(p *soundPanel, kind streamKind) *streamList {
 }
 
 func (l *streamList) show(streams []pulse.AudioStream, devices []pulse.Device) {
-	keys := make([]pulse.StreamKey, len(streams))
+	rows, items := make(map[pulse.StreamKey]*appRow, len(streams)), make([]widget.Widget, len(streams))
+	l.keys = make([]pulse.StreamKey, len(streams))
 	for i, s := range streams {
-		keys[i] = s.Key
-	}
-	if !slices.Equal(keys, l.keys) {
-		l.group.Clear()
-		clear(l.rows)
-		for _, s := range streams {
-			row := newAppRow(l.p, l.kind, s.Key)
-			l.rows[s.Key] = row
-			l.group.Append(row.widget())
+		row, ok := l.rows[s.Key]
+		if !ok {
+			row = newAppRow(l.p, l.kind, s.Key)
 		}
-		l.keys = keys
+		row.show(s, devices)
+		rows[s.Key], l.keys[i], items[i] = row, s.Key, row.widget()
 	}
+	l.rows = rows
+	l.group.SetItems(items...)
 	if len(streams) == 0 {
 		l.state.Empty(l.kind.emptyIcon, locale.T().Get(l.kind.emptyKey))
 	} else {
 		l.state.Clear()
 	}
 	l.group.SetVisible(len(streams) > 0)
-	for _, s := range streams {
-		l.rows[s.Key].show(s, devices)
-	}
 }
 
 type deviceControls struct {

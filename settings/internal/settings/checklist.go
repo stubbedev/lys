@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/desktop/config"
+	"github.com/stubbedev/lys/desktop/shell/widgets"
 	"github.com/stubbedev/lys/settings/internal/locale"
 	"github.com/stubbedev/lys/ui/widget"
 )
@@ -37,6 +38,7 @@ func checklistRow(spec checklistSpec) rowOpt {
 		r.editor = func(k *kit, s valuePlace, _ config.FieldMeta) control {
 			c := &checklist{k: k, slot: spec.slot(s), spec: spec}
 			c.liveList = newLiveList(k, spec.readingKey, spec.reloadKey, func() { c.load() })
+			c.items = widgets.NewKeptRows(func(it checkItem) checkItem { return it }, c.itemRow)
 			c.root.claim(c)
 			c.load()
 			return c
@@ -50,14 +52,7 @@ type checklist struct {
 	slot    slot[[]string]
 	spec    checklistSpec
 	listing *checkListing
-	items   []*checkRow
-	syncing bool
-}
-
-// checkRow is an item's row and the switch that checks it.
-type checkRow struct {
-	checkItem
-	sw *widget.Switch
+	items   *widgets.KeptRows[checkItem, checkItem]
 }
 
 func (c *checklist) load() {
@@ -93,20 +88,7 @@ func (c *checklist) refresh() {
 		}
 	}
 	items = append(items, c.listing.items...)
-	if !slices.EqualFunc(items, c.items, func(it checkItem, shown *checkRow) bool { return it == shown.checkItem }) {
-		c.clearRows()
-		c.items = make([]*checkRow, len(items))
-		for i, it := range items {
-			c.items[i] = c.addRow(it)
-		}
-	}
-	c.syncing = true
-	for _, it := range c.items {
-		on := slices.Contains(chosen, it.value)
-		it.sw.SetOn(on)
-		it.sw.SetEnabled(!on || !c.spec.keepOne || len(chosen) > 1)
-	}
-	c.syncing = false
+	c.setRows(c.items.Of(items))
 	switch {
 	case c.listing.failure != "":
 		c.state.Unavailable(c.spec.icon, c.listing.failure, c.listing.err)
@@ -117,7 +99,7 @@ func (c *checklist) refresh() {
 	}
 }
 
-func (c *checklist) addRow(it checkItem) *checkRow {
+func (c *checklist) itemRow(it checkItem) widgets.KeptRow[checkItem] {
 	title, detail := c.title(it.value), it.detail
 	if detail == "" && title != it.value {
 		detail = it.value
@@ -127,13 +109,13 @@ func (c *checklist) addRow(it checkItem) *checkRow {
 	row.SetMedia(c.k.icon(c.spec.icon), widget.MediaTile)
 	sw := widget.NewSwitch(false)
 	sw.SetAccessibleName(title)
-	sw.OnChanged = func(on bool) {
-		if !c.syncing {
-			c.choose(it.value, on)
-		}
-	}
-	c.rows.Append(row.withControl(sw))
-	return &checkRow{checkItem: it, sw: sw}
+	sw.OnChanged = func(on bool) { c.choose(it.value, on) }
+	return widgets.KeptRow[checkItem]{Root: row.withControl(sw), Show: func(checkItem) {
+		chosen := c.slot.shown()
+		on := slices.Contains(chosen, it.value)
+		showOn(sw, on)
+		sw.SetEnabled(!on || !c.spec.keepOne || len(chosen) > 1)
+	}}
 }
 
 func (c *checklist) choose(value string, on bool) {

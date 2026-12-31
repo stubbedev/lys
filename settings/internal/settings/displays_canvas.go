@@ -27,6 +27,7 @@ type displaysCanvas struct {
 	widget.Base
 	p *displaysPanel
 	arrangement
+	tiles   []canvasTile
 	rects   []displays.Rect
 	index   []int
 	handles []*outputHandle
@@ -46,20 +47,41 @@ type outputHandle struct {
 }
 
 func newDisplaysCanvas(p *displaysPanel) *displaysCanvas {
-	return &displaysCanvas{Base: widget.NewBase(), p: p, drag: -1}
+	return &displaysCanvas{
+		Base: widget.NewBase(), p: p, drag: -1,
+		mark: locale.T().Get("settings-displays-primary-mark"), virtual: locale.T().Get("settings-displays-virtual-mark"),
+	}
 }
 
+// canvasTile is an enabled display as the canvas draws it: marks is what
+// it is besides a display.
+type canvasTile struct {
+	rect        displays.Rect
+	at          int
+	name, label string
+	marks       string
+	selected    bool
+}
+
+// layout has the canvas draw the panel's displays.
 func (c *displaysCanvas) layout() {
 	c.rects, c.index = c.p.enabledRects()
+	c.labels = headLabels(c.p.heads)
+	tiles := make([]canvasTile, len(c.rects))
+	for i, r := range c.rects {
+		name := c.p.draft[c.index[i]].Name
+		tiles[i] = canvasTile{r, c.index[i], name, cmp.Or(c.labels[name], name), i18n.Detail(c.marks(i)...), c.index[i] == c.p.selected}
+	}
+	if slices.Equal(tiles, c.tiles) {
+		return
+	}
+	c.tiles = tiles
 	for len(c.handles) < len(c.rects) {
 		h := &outputHandle{Base: widget.NewBase(), c: c, at: len(c.handles)}
 		c.handles = append(c.handles, h)
 		widget.SetParents(c, h)
 	}
 	c.handles = c.handles[:len(c.rects)]
-	c.labels = headLabels(c.p.heads)
-	c.mark = locale.T().Get("settings-displays-primary-mark")
-	c.virtual = locale.T().Get("settings-displays-virtual-mark")
 	for i, h := range c.handles {
 		name := c.p.draft[c.index[i]].Name
 		h.SetAccessibleName(strings.Join(append([]string{cmp.Or(c.labels[name], name) + " (" + name + ")"}, c.marks(i)...), ", "))
@@ -163,6 +185,7 @@ func (c *displaysCanvas) PressEnd() {
 	c.drag = -1
 	rects := append([]displays.Rect(nil), c.rects...)
 	rects[i] = c.dragged
+	c.Invalidate()
 	c.p.moved(c.index, displays.Settle(rects, i))
 }
 
