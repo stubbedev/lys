@@ -1,0 +1,78 @@
+package common
+
+import (
+	"image/color"
+	"sync"
+
+	"github.com/alecthomas/chroma/v2"
+	chromastyles "github.com/alecthomas/chroma/v2/styles"
+
+	"github.com/stubbedev/lys/agents/internal/tui/styles"
+)
+
+// Building a chroma style from a theme (chroma.MustNewStyle) parses every
+// token rule and resolves inheritance, which is expensive. Syntax
+// highlighting and diff formatting both did it on every call, so a chat
+// full of code views and diffs rebuilt the same style hundreds of times
+// per frame on resize. The result depends only on the theme (and, for
+// highlighting, an optional background override), so we memoize it.
+var (
+	chromaStyleMu   sync.Mutex
+	chromaStyleFor  *styles.Styles
+	chromaStyleBase *chroma.Style
+	chromaStyleByBg map[[3]uint8]*chroma.Style
+)
+
+// InvalidateChromaStyle drops every memoized chroma style. A theme is
+// applied by mutating the shared *Styles value, which the pointer the
+// cache compares cannot see, so the code that applies a theme must call
+// this. Without it a switched theme keeps its old colours for diffs and
+// code views while markdown blocks switch.
+func InvalidateChromaStyle() {
+	chromaStyleMu.Lock()
+	defer chromaStyleMu.Unlock()
+	chromaStyleFor = nil
+	chromaStyleBase = nil
+	chromaStyleByBg = nil
+}
+
+// ChromaStyle returns the chroma style for the given theme, memoized. When
+// bg is non-nil the style's background is overridden with it (also
+// memoized per color). The cache resets whenever the active theme changes.
+func ChromaStyle(st *styles.Styles, bg color.Color) *chroma.Style {
+	chromaStyleMu.Lock()
+	defer chromaStyleMu.Unlock()
+
+	if chromaStyleFor != st {
+		chromaStyleFor = st
+		chromaStyleBase = nil
+		chromaStyleByBg = nil
+	}
+	if chromaStyleBase == nil {
+		chromaStyleBase = chroma.MustNewStyle("lys", st.ChromaTheme())
+	}
+	if bg == nil {
+		return chromaStyleBase
+	}
+
+	r, g, b, _ := bg.RGBA()
+	key := [3]uint8{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8)} //nolint:gosec // fits: a channel of a color or a width
+	if s, ok := chromaStyleByBg[key]; ok {
+		return s
+	}
+
+	built, err := chromaStyleBase.Builder().Transform(
+		func(t chroma.StyleEntry) chroma.StyleEntry {
+			t.Background = chroma.NewColour(key[0], key[1], key[2])
+			return t
+		},
+	).Build()
+	if err != nil {
+		built = chromastyles.Fallback
+	}
+	if chromaStyleByBg == nil {
+		chromaStyleByBg = map[[3]uint8]*chroma.Style{}
+	}
+	chromaStyleByBg[key] = built
+	return built
+}

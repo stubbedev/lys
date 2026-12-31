@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"image"
 	"image/color"
 	"os"
@@ -8,9 +9,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/stubbedev/lys/agents/internal/servicetest"
 	"github.com/stubbedev/lys/desktop/shell/windowtest"
@@ -23,37 +22,29 @@ func TestTheScreensAreDrawn(t *testing.T) {
 	if os.Getenv(windowtest.ShotDir) == "" {
 		t.Skip("nobody looks")
 	}
-	opened := []tea.KeyPressMsg{onward, up, up, enter, down, down, down, enter, onward}
 	for name, of := range map[string]struct {
-		fill       func(*servicetest.Service)
-		cols, rows int
-		keys       []tea.KeyPressMsg
+		fill func(*servicetest.Service)
+		from seat
 	}{
-		"terminal-start":    {fill: projects, cols: 110, rows: 32},
-		"terminal-approval": {fill: editing, cols: 110, rows: 56, keys: opened},
-		"terminal-narrow":   {fill: editing, cols: 60, rows: 48, keys: opened},
+		"terminal-start":    {fill: projects, from: at(110, 32)},
+		"terminal-approval": {fill: editing, from: at(110, 56).open(talked)},
+		"terminal-narrow":   {fill: editing, from: at(60, 48).open(talked)},
 	} {
-		run(t, of.fill, of.cols, of.rows, func(h *harness) {
-			h.press(of.keys...)
-			windowtest.Goldens(nil).Keep(t, dark.drawn(t, h.c.View(), of.cols, of.rows), name)
+		run(t, of.fill, of.from, func(c *client) {
+			windowtest.Goldens(nil).Keep(t, dark.drawn(t, c.ui.View(), of.from.cols, of.from.rows), name)
 		})
 	}
 }
 
-// terminal is the colors that one gives, and how many pixels of the output a
-// pixel takes.
+// terminal is the colors that one begins with, and how many pixels of the
+// output a pixel takes.
 type terminal struct {
 	paper, ink color.RGBA
-	colors     map[ansi.BasicColor]color.RGBA
 	scale      int
 }
 
-var dark = terminal{
-	paper:  color.RGBA{0x1e, 0x1e, 0x2e, 0xff},
-	ink:    color.RGBA{0xcd, 0xd6, 0xf4, 0xff},
-	scale:  1,
-	colors: map[ansi.BasicColor]color.RGBA{lipgloss.Green: {0xa6, 0xe3, 0xa1, 0xff}, lipgloss.Red: {0xf3, 0x8b, 0xa8, 0xff}, lipgloss.Blue: {0x89, 0xb4, 0xfa, 0xff}, lipgloss.BrightBlack: {0x7f, 0x84, 0x9c, 0xff}},
-}
+// dark is one of the theme that the manual shows, catppuccin-mocha.
+var dark = terminal{paper: color.RGBA{0x1e, 0x1e, 0x2e, 0xff}, ink: color.RGBA{0xcd, 0xd6, 0xf4, 0xff}, scale: 1}
 
 const (
 	cellW, cellH = 9, 19
@@ -74,24 +65,34 @@ func (in terminal) drawn(t *testing.T, v tea.View, cols, rows int) *image.NRGBA 
 	data := make([]byte, render.Stride(w)*h)
 	cv := render.New(data, render.Stride(w), w, h)
 	of := func(c color.Color, otherwise color.RGBA) render.Color {
-		out := otherwise
-		if basic, ok := c.(ansi.BasicColor); ok {
-			out = in.colors[basic]
+		if c == nil {
+			c = otherwise
 		}
-		return render.RGBA(out.R, out.G, out.B, out.A)
+		r, g, b, a := c.RGBA()
+		return render.RGBA(uint8(r>>8), uint8(g>>8), uint8(b>>8), uint8(a>>8))
 	}
 	cv.FillRect(render.Rect{W: w, H: h}, of(nil, in.paper))
 	for y := range rows {
 		for x := range cols {
 			cell := screen.CellAt(x, y)
-			if cell == nil || strings.TrimSpace(cell.Content) == "" {
+			if cell == nil {
+				continue
+			}
+			fg, bg := cell.Style.Fg, cell.Style.Bg
+			if cell.Style.Attrs&uv.AttrReverse != 0 {
+				fg, bg = cmp.Or[color.Color](bg, in.paper), cmp.Or[color.Color](fg, in.ink)
+			}
+			if bg != nil {
+				cv.FillRect(render.Rect{X: x * cellW, Y: y * cellH, W: cellW, H: cellH}, of(bg, in.paper))
+			}
+			if strings.TrimSpace(cell.Content) == "" {
 				continue
 			}
 			f := face
 			if cell.Style.Attrs&uv.AttrBold != 0 {
 				f = face.Weighted(700)
 			}
-			f.Draw(cv, f.Shape(cell.Content, float64(fontPx*in.scale)), x*cellW, y*cellH+baseline*in.scale, of(cell.Style.Fg, in.ink))
+			f.Draw(cv, f.Shape(cell.Content, float64(fontPx*in.scale)), x*cellW, y*cellH+baseline*in.scale, of(fg, in.ink))
 		}
 	}
 	if v.Cursor != nil {

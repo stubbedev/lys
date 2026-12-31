@@ -1,0 +1,450 @@
+package dialog
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
+
+	"github.com/stubbedev/lys/agents/internal/tui/browser"
+	"github.com/stubbedev/lys/agents/internal/tui/catalog"
+	"github.com/stubbedev/lys/agents/internal/tui/common"
+	"github.com/stubbedev/lys/agents/internal/tui/keys"
+	"github.com/stubbedev/lys/agents/internal/tui/oauth"
+)
+
+// OAuthState represents the current state of the device flow.
+type OAuthState int
+
+const (
+	OAuthStateInitializing OAuthState = iota
+	OAuthStateDisplay
+	OAuthStateSuccess
+	OAuthStateSaving
+	OAuthStateError
+)
+
+// OAuthID is the identifier for the model selection dialog.
+const OAuthID ID = "oauth"
+
+// OAuth handles the OAuth flow authentication.
+type OAuth struct {
+	com *common.Common
+
+	provider   catalog.Provider
+	flow       oauth.DeviceFlow
+	cancelPoll context.CancelFunc
+
+	State OAuthState
+
+	spinner spinner.Model
+	keyMap  struct {
+		Copy    key.Binding
+		CopyURL key.Binding
+		Submit  key.Binding
+		Close   key.Binding
+	}
+
+	width           int
+	userCode        string
+	verificationURL string
+	token           *oauth.Token
+	// err is why the flow failed. It stays on screen until the dialog is
+	// dismissed: the reason a sign-in failed is what the user needs to
+	// act on, and a transient status line was losing it.
+	err error
+}
+
+var _ Dialog = (*OAuth)(nil)
+
+// NewOAuth creates the dialog that signs in to provider through flow.
+func NewOAuth(com *common.Common, provider catalog.Provider, flow oauth.DeviceFlow) (*OAuth, tea.Cmd) {
+	t := com.Styles
+
+	m := OAuth{}
+	m.com = com
+	m.provider = provider
+	m.flow = flow
+	m.width = 0 // Set dynamically in Draw().
+	m.State = OAuthStateInitializing
+
+	m.spinner = spinner.New(
+		spinner.WithSpinner(spinner.Dot),
+		spinner.WithStyle(t.Dialog.OAuth.Spinner),
+	)
+
+	km := dialogKeys()
+	m.keyMap.Copy = km.OAuth.Copy
+	m.keyMap.CopyURL = km.OAuth.CopyURL
+	m.keyMap.Submit = keys.WithDesc(km.Select, "copy & open")
+	m.keyMap.Close = km.Close
+
+	return &m, tea.Batch(m.spinner.Tick, requestDeviceCode(flow))
+}
+
+// ID implements Dialog.
+func (m *OAuth) ID() ID {
+	return OAuthID
+}
+
+// HandleMsg handles messages and state transitions.
+func (m *OAuth) HandleMsg(msg tea.Msg) Action {
+	switch msg := msg.(type) {
+	case spinner.TickMsg:
+		switch m.State {
+		case OAuthStateInitializing, OAuthStateDisplay, OAuthStateSaving:
+			var cmd tea.Cmd
+			m.spinner, cmd = m.spinner.Update(msg)
+			if cmd != nil {
+				return ActionCmd{cmd}
+			}
+		default:
+		}
+
+	case tea.KeyPressMsg:
+		switch {
+		case key.Matches(msg, m.keyMap.Copy):
+			cmd := m.copyCode()
+			return ActionCmd{cmd}
+
+		case key.Matches(msg, m.keyMap.CopyURL):
+			cmd := m.copyURL()
+			return ActionCmd{cmd}
+
+		case key.Matches(msg, m.keyMap.Submit):
+			switch m.State {
+			case OAuthStateSuccess:
+				return m.confirm()
+
+			case OAuthStateSaving:
+				// Save in progress; ignore submits until it finishes.
+				return nil
+
+			default:
+				cmd := m.copyCodeAndOpenURL()
+				return ActionCmd{cmd}
+			}
+
+		case key.Matches(msg, m.keyMap.Close):
+			switch m.State {
+			case OAuthStateSuccess:
+				return m.confirm()
+
+			case OAuthStateSaving:
+				// Save in progress; ignore submits until it finishes.
+				return nil
+
+			default:
+				return ActionClose{}
+			}
+		}
+
+	case ActionInitiateOAuth:
+		m.userCode = msg.Code.UserCode
+		m.verificationURL = msg.Code.VerificationURI
+		m.State = OAuthStateDisplay
+		ctx, cancel := context.WithCancel(context.Background())
+		m.cancelPoll = cancel
+		return ActionCmd{pollForToken(ctx, m.flow, msg.Code)}
+
+	case ActionCompleteOAuth:
+		// The device flow finished and we have a token. Immediately
+		// persist it and fetch models in the background (this triggers a
+		// config reload that can take a few seconds), showing a spinner.
+		// The success screen is presented only once that work completes,
+		// so it truthfully means "ready to use" rather than gating the
+		// work behind a keypress.
+		m.State = OAuthStateSaving
+		m.token = msg.Token
+		m.stopPolling()
+		return ActionCmd{tea.Batch(
+			m.spinner.Tick,
+			m.saveCredential(),
+		)}
+
+	case ActionOAuthErrored:
+		m.State = OAuthStateError
+		m.err = msg.Error
+		m.stopPolling()
+		return nil
+
+	case oauthSaveDoneMsg:
+		m.State = OAuthStateSuccess
+		return nil
+
+	case oauthSaveErrMsg:
+		// Save failed; surface the error and move to the error state so
+		// the user can dismiss and retry the flow.
+		m.State = OAuthStateError
+		m.err = msg.err
+		return nil
+	}
+	return nil
+}
+
+type oauthSaveDoneMsg struct{}
+
+// oauthSaveErrMsg is emitted by the background save command when persisting
+// the credential fails.
+type oauthSaveErrMsg struct {
+	err error
+}
+
+// View renders the device flow dialog.
+func (m *OAuth) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
+	var (
+		t           = m.com.Styles
+		dialogWidth = DialogWidth(t, area)
+		dialogStyle = ActiveFrame(t).Width(dialogWidth)
+	)
+	m.width = dialogWidth
+	view := dialogStyle.Render(m.dialogContent())
+	DrawCenter(scr, area, view)
+	return nil
+}
+
+func (m *OAuth) dialogContent() string {
+	switch m.State {
+	case OAuthStateInitializing, OAuthStateSaving:
+		return m.innerDialogContent()
+
+	default:
+		elements := []string{
+			m.headerContent(),
+			m.innerDialogContent(),
+		}
+		return strings.Join(elements, "\n")
+	}
+}
+
+func (m *OAuth) headerContent() string {
+	var (
+		t            = m.com.Styles
+		titleStyle   = t.Dialog.Title
+		dialogStyle  = ActiveFrame(t).Width(m.width)
+		headerOffset = titleStyle.GetHorizontalFrameSize() + dialogStyle.GetHorizontalFrameSize()
+		dialogTitle  = "Let’s authenticate with " + cmp.Or(m.provider.Name, string(m.provider.ID))
+	)
+	return common.DialogTitle(t, titleStyle.Render(dialogTitle), m.width-headerOffset, t.Dialog.TitleGradFromColor, t.Dialog.TitleGradToColor)
+}
+
+func (m *OAuth) innerDialogContent() string {
+	var (
+		t                = m.com.Styles
+		instructionStyle = t.Dialog.OAuth.Instructions
+		enterKeyStyle    = t.Dialog.OAuth.Enter
+		successStyle     = t.Dialog.OAuth.Success
+		linkStyle        = t.Dialog.OAuth.Link
+		errorStyle       = t.Dialog.OAuth.ErrorText
+		statusTextStyle  = t.Dialog.OAuth.StatusText
+	)
+
+	// innerWidth is the dialog's content area: total width minus the
+	// View frame (border). Every block sizes to this so nothing gets
+	// re-wrapped when the dialog frame renders it.
+	innerWidth := DialogInnerWidth(t, m.width)
+
+	switch m.State {
+	case OAuthStateInitializing:
+		return lipgloss.NewStyle().
+			Width(innerWidth).
+			Align(lipgloss.Center).
+			Render(
+				successStyle.Render(m.spinner.View()) +
+					statusTextStyle.Render("Initializing..."),
+			)
+
+	case OAuthStateDisplay:
+		// Render each text segment with its own style. Wrapping the
+		// whole concatenation in a single style would lose the text
+		// color after enterKeyStyle's reset code.
+		instructionText := instructionStyle.Render("Press ") +
+			enterKeyStyle.Render(m.keyMap.Submit.Help().Key) +
+			instructionStyle.Render(" to copy the code below and open the browser.")
+		instructions := lipgloss.NewStyle().
+			Width(innerWidth).
+			Padding(0, 1).
+			Render(instructionText)
+
+		codeBox := lipgloss.NewStyle().
+			Width(innerWidth).
+			Height(7).
+			Align(lipgloss.Center, lipgloss.Center).
+			Background(t.Dialog.OAuth.UserCodeBg).
+			Render(
+				t.Dialog.OAuth.UserCode.Render(m.userCode),
+			)
+
+		link := linkStyle.Hyperlink(m.verificationURL, "id=oauth-verify").Render(m.verificationURL)
+		url := statusTextStyle.
+			Width(innerWidth).
+			Padding(0, 1).
+			Render("Browser not opening? Pay a visit to:\n" + link)
+
+		waiting := statusTextStyle.
+			Width(innerWidth).
+			Padding(0, 1).
+			Render(
+				successStyle.Render(m.spinner.View()) + statusTextStyle.Render("Verifying..."),
+			)
+
+		return lipgloss.JoinVertical(
+			lipgloss.Left,
+			"",
+			instructions,
+			"",
+			codeBox,
+			"",
+			url,
+			"",
+			waiting,
+			"",
+		)
+
+	case OAuthStateSuccess:
+		return successStyle.
+			Width(innerWidth).
+			Padding(1).
+			Render("Authentication successful!")
+
+	case OAuthStateSaving:
+		return lipgloss.NewStyle().
+			Width(innerWidth).
+			Align(lipgloss.Center).
+			Render(
+				successStyle.Render(m.spinner.View()) +
+					statusTextStyle.Render(" Fetching models..."),
+			)
+
+	case OAuthStateError:
+		message := "Authentication failed."
+		if m.err != nil {
+			message += "\n\n" + m.err.Error()
+		}
+		return errorStyle.
+			Width(innerWidth).
+			Padding(1).
+			Render(message)
+
+	default:
+		return ""
+	}
+}
+
+// FullHelp returns the full help view.
+func (m *OAuth) FullHelp() [][]key.Binding {
+	return [][]key.Binding{m.ShortHelp()}
+}
+
+// ShortHelp returns the full help view.
+func (m *OAuth) ShortHelp() []key.Binding {
+	switch m.State {
+	case OAuthStateError:
+		return []key.Binding{m.keyMap.Close}
+
+	case OAuthStateSuccess:
+		return []key.Binding{
+			keys.Merge("finish", m.keyMap.Submit, m.keyMap.Close),
+		}
+
+	case OAuthStateSaving:
+		// No actionable keys while the save completes.
+		return nil
+
+	default:
+		return []key.Binding{
+			m.keyMap.Copy,
+			m.keyMap.CopyURL,
+			m.keyMap.Submit,
+			m.keyMap.Close,
+		}
+	}
+}
+
+func (m *OAuth) copyCode() tea.Cmd {
+	if m.State != OAuthStateDisplay {
+		return nil
+	}
+	return common.CopyToClipboard(m.userCode, "Code copied to clipboard")
+}
+
+func (m *OAuth) copyURL() tea.Cmd {
+	if m.State != OAuthStateDisplay {
+		return nil
+	}
+	return common.CopyToClipboard(m.verificationURL, "URL copied to clipboard")
+}
+
+func (m *OAuth) copyCodeAndOpenURL() tea.Cmd {
+	if m.State != OAuthStateDisplay {
+		return nil
+	}
+	return common.CopyToClipboardWithCallback(
+		m.userCode,
+		"Code copied and URL opened",
+		func() tea.Msg {
+			if err := browser.OpenURL(m.verificationURL); err != nil {
+				return ActionOAuthErrored{fmt.Errorf("failed to open browser: %w", err)}
+			}
+			return nil
+		},
+	)
+}
+
+// saveCredential returns a command that persists the OAuth token and
+// triggers the config reload (including model discovery) off the UI update
+// loop. It reports completion via oauthSaveDoneMsg or oauthSaveErrMsg.
+func (m *OAuth) saveCredential() tea.Cmd {
+	// Capture the fields the command needs so it does not race with
+	// dialog state.
+	com := m.com
+	return func() tea.Msg {
+		if err := com.Workspace.SignedIn(context.Background()); err != nil {
+			return oauthSaveErrMsg{err: fmt.Errorf("failed to read the models of the provider: %w", err)}
+		}
+		return oauthSaveDoneMsg{}
+	}
+}
+
+func (m *OAuth) confirm() Action {
+	return ActionProviderConfigured{ProviderID: m.provider.ID}
+}
+
+func (m *OAuth) stopPolling() {
+	if m.cancelPoll != nil {
+		m.cancelPoll()
+		m.cancelPoll = nil
+	}
+}
+
+func requestDeviceCode(flow oauth.DeviceFlow) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		code, err := flow.RequestDeviceCode(ctx)
+		if err != nil {
+			return ActionOAuthErrored{Error: fmt.Errorf("failed to initiate device auth: %w", err)}
+		}
+		return ActionInitiateOAuth{Code: code}
+	}
+}
+
+func pollForToken(ctx context.Context, flow oauth.DeviceFlow, code *oauth.DeviceCode) tea.Cmd {
+	return func() tea.Msg {
+		token, err := flow.PollForToken(ctx, code)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return ActionOAuthErrored{Error: err}
+		}
+		return ActionCompleteOAuth{Token: token}
+	}
+}

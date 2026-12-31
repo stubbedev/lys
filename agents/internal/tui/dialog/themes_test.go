@@ -1,0 +1,163 @@
+package dialog
+
+import (
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/stretchr/testify/require"
+
+	"github.com/stubbedev/lys/agents/internal/tui/common"
+	"github.com/stubbedev/lys/agents/internal/tui/config"
+	"github.com/stubbedev/lys/agents/internal/tui/styles"
+	"github.com/stubbedev/lys/agents/internal/tui/workspace"
+)
+
+// themesWorkspace stubs the single workspace method the theme picker
+// reaches for: the config it reads the current theme from.
+type themesWorkspace struct {
+	workspace.Workspace
+	cfg *config.Config
+}
+
+func (w *themesWorkspace) Config() *config.Config { return w.cfg }
+
+func newTestThemes(t *testing.T, currentTheme string) *Themes {
+	t.Helper()
+	st := styles.CharmtonePantera()
+	cfg := &config.Config{Options: &config.Options{TUI: &config.TUIOptions{Theme: currentTheme}}}
+	com := &common.Common{Styles: &st, Workspace: &themesWorkspace{cfg: cfg}}
+	return NewThemes(com)
+}
+
+// typeText feeds a string to the dialog one key press at a time, the way
+// a user filtering the list would.
+func typeText(t *testing.T, d *Themes, s string) Action {
+	t.Helper()
+	var action Action
+	for _, r := range s {
+		action = d.HandleMsg(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+	return action
+}
+
+// TestThemesListsBuiltins verifies every built-in theme is offered.
+func TestThemesListsBuiltins(t *testing.T) {
+	t.Parallel()
+
+	d := newTestThemes(t, "")
+	items := d.list.FilteredItems()
+	require.Len(t, items, len(styles.BuiltinThemeNames()))
+
+	names := make([]string, 0, len(items))
+	for _, it := range items {
+		name, ok := it.(PickerItem).Value().(string)
+		require.True(t, ok, "theme rows must carry the theme name as their value")
+		names = append(names, name)
+	}
+	require.Equal(t, styles.BuiltinThemeNames(), names)
+}
+
+// TestThemesStartsOnConfiguredTheme verifies the picker opens with the
+// configured theme selected, so arrowing away is an explicit choice.
+func TestThemesStartsOnConfiguredTheme(t *testing.T) {
+	t.Parallel()
+
+	d := newTestThemes(t, "gruvbox-dark")
+	name, ok := d.selected()
+	require.True(t, ok)
+	require.Equal(t, "gruvbox-dark", name)
+}
+
+// TestThemesPreviewsOnMove verifies moving through the list asks the UI to
+// apply the newly highlighted theme, which is what makes the colors change
+// live, and that the rows are rebuilt rather than served from caches the
+// incoming theme cannot see.
+func TestThemesPreviewsOnMove(t *testing.T) {
+	t.Parallel()
+
+	d := newTestThemes(t, "charmtone")
+	before, ok := d.list.SelectedItem().(PickerItem)
+	require.True(t, ok)
+	beforeName, ok := before.Value().(string)
+	require.True(t, ok)
+
+	action := d.HandleMsg(tea.KeyPressMsg{Code: tea.KeyDown})
+	preview, ok := action.(ActionPreviewTheme)
+	require.True(t, ok, "moving down should preview a theme, got %T", action)
+
+	after, ok := d.list.SelectedItem().(PickerItem)
+	require.True(t, ok)
+	afterName, ok := after.Value().(string)
+	require.True(t, ok)
+	require.Equal(t, afterName, preview.Name)
+	require.NotEqual(t, beforeName, afterName)
+	require.NotSame(t, before, after, "rows must be rebuilt so they re-render under the new theme")
+}
+
+// TestThemesWrapsAndPreviews verifies the wrap-around at the list edges
+// still previews, rather than leaving the UI on the previous theme.
+func TestThemesWrapsAndPreviews(t *testing.T) {
+	t.Parallel()
+
+	d := newTestThemes(t, "")
+	d.list.SelectFirst()
+
+	action := d.HandleMsg(tea.KeyPressMsg{Code: tea.KeyUp})
+	preview, ok := action.(ActionPreviewTheme)
+	require.True(t, ok, "wrapping up should preview a theme, got %T", action)
+
+	names := styles.BuiltinThemeNames()
+	require.Equal(t, names[len(names)-1], preview.Name)
+}
+
+// TestThemesSelectConfirms verifies enter confirms the highlighted theme.
+func TestThemesSelectConfirms(t *testing.T) {
+	t.Parallel()
+
+	d := newTestThemes(t, "charmtone")
+	d.list.SelectLast()
+
+	action := d.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEnter})
+	selected, ok := action.(ActionSelectTheme)
+	require.True(t, ok, "enter should select a theme, got %T", action)
+
+	names := styles.BuiltinThemeNames()
+	require.Equal(t, names[len(names)-1], selected.Name)
+}
+
+// TestThemesCloseDoesNotSelect verifies esc leaves the dialog without
+// confirming, so the caller knows to restore the previous theme.
+func TestThemesCloseDoesNotSelect(t *testing.T) {
+	t.Parallel()
+
+	d := newTestThemes(t, "charmtone")
+	action := d.HandleMsg(tea.KeyPressMsg{Code: tea.KeyEscape})
+	require.IsType(t, ActionClose{}, action)
+}
+
+// TestThemesFilterPreviews verifies typing a filter previews whatever the
+// narrowed list lands on, and that a filter matching nothing previews
+// nothing instead of panicking on an empty list.
+func TestThemesFilterPreviews(t *testing.T) {
+	t.Parallel()
+
+	d := newTestThemes(t, "charmtone")
+
+	action := typeText(t, d, "gruvbox")
+	preview, ok := action.(ActionPreviewTheme)
+	require.True(t, ok, "filtering should preview the first match, got %T", action)
+	require.Equal(t, "gruvbox-dark", preview.Name)
+
+	d = newTestThemes(t, "charmtone")
+	action = typeText(t, d, "zzzz")
+	require.IsType(t, ActionCmd{}, action, "a filter matching nothing must not preview")
+}
+
+// TestThemeDisplayName verifies identifiers become readable titles.
+func TestThemeDisplayName(t *testing.T) {
+	t.Parallel()
+
+	require.Equal(t, "Charmtone", themeDisplayName("charmtone"))
+	require.Equal(t, "Catppuccin Mocha", themeDisplayName("catppuccin-mocha"))
+	require.Equal(t, "Gruvbox Dark", themeDisplayName("gruvbox_dark"))
+}

@@ -1,0 +1,996 @@
+package styles
+
+import (
+	"image/color"
+
+	"charm.land/bubbles/v2/help"
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/glamour/v2/ansi"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/exp/charmtone"
+
+	"github.com/stubbedev/lys/agents/internal/tui/diffview"
+)
+
+// quickStyleOpts is the palette of colors used by quickStyle to simplify the
+// process of building a theme.
+type quickStyleOpts struct {
+	// Brand.
+	primary   color.Color
+	secondary color.Color
+	accent    color.Color
+	keyword   color.Color
+
+	// Default foreground and background colors.
+	fgBase color.Color
+	bgBase color.Color
+
+	// Low-contrast dividers, separators, and rule lines.
+	separator color.Color
+
+	fgSubtle     color.Color
+	fgMoreSubtle color.Color
+	fgMostSubtle color.Color
+
+	// Contrast pairings: foregrounds designed to sit on top of a
+	// matching background role.
+	onPrimary color.Color // foreground on primary backgrounds.
+
+	bgMostVisible  color.Color
+	bgLessVisible  color.Color
+	bgLeastVisible color.Color
+
+	// Statuses.
+	destructive       color.Color
+	error             color.Color
+	warning           color.Color
+	warningSubtle     color.Color
+	attention         color.Color
+	busy              color.Color
+	info              color.Color
+	infoMoreSubtle    color.Color
+	infoMostSubtle    color.Color
+	success           color.Color
+	successMoreSubtle color.Color
+	successMostSubtle color.Color
+
+	// ANSI 16-color palette. These remap the basic terminal colors that
+	// programs emit (e.g. bang-mode shell output) onto legible, on-brand
+	// colors instead of leaving them to the user's terminal defaults.
+	// Normal intensity.
+	ansiBlack   color.Color
+	ansiRed     color.Color
+	ansiGreen   color.Color
+	ansiYellow  color.Color
+	ansiBlue    color.Color
+	ansiMagenta color.Color
+	ansiCyan    color.Color
+	ansiWhite   color.Color
+	// Bright intensity.
+	ansiBrightBlack   color.Color
+	ansiBrightRed     color.Color
+	ansiBrightGreen   color.Color
+	ansiBrightYellow  color.Color
+	ansiBrightBlue    color.Color
+	ansiBrightMagenta color.Color
+	ansiBrightCyan    color.Color
+	ansiBrightWhite   color.Color
+
+	// Subagent identity palette: eight distinct hues used to tell running
+	// subagents apart in the UI (dots in the running panel, Library rows,
+	// breadcrumbs), in SubagentColorNames order.
+	subagentPalette [8]color.Color
+}
+
+// diffTintSteps is the resolution of the blend that tints a diff row's
+// background toward its status color. A low step keeps the row reading as
+// the theme background while still telling an insert from a delete.
+const diffTintSteps = 32
+
+// diffTint mixes bg a few steps toward status, so a diff row carries the
+// theme's own success or error color instead of a hardcoded hex tint that
+// ignores the palette.
+func diffTint(bg, status color.Color, step int) color.Color {
+	ramp := lipgloss.Blend1D(diffTintSteps, bg, status)
+	return ramp[min(step, len(ramp)-1)]
+}
+
+// diffGutterSteps is the resolution of the ramp that lifts a diff
+// foreground toward the theme's readable foreground. A low step lands on
+// the smallest lift that clears the AA threshold.
+const diffGutterSteps = 16
+
+// diffForeground returns status blended toward fgBase by the smallest
+// step that clears WCAG AA against every background it is painted on.
+// The row tints move the background only a step or two toward status,
+// which left the bare token under AA on the delete gutter and on
+// unchanged line numbers once the palette became token-driven (#235).
+// Blending toward the theme's readable foreground keeps the hue and
+// borrows contrast, so the result is correct for any palette rather than
+// for one theme's hex values; a token that already clears is returned
+// untouched.
+func diffForeground(status, fgBase color.Color, bgs ...color.Color) color.Color {
+	ramp := lipgloss.Blend1D(diffGutterSteps, status, fgBase)
+	for _, c := range ramp {
+		readable := true
+		for _, bg := range bgs {
+			if diffview.ContrastRatio(c, bg) < diffview.WCAGAA {
+				readable = false
+				break
+			}
+		}
+		if readable {
+			return c
+		}
+	}
+	return ramp[len(ramp)-1]
+}
+
+// quickStyle builds the default Styles (that is, the default theme, Charmtone
+// Pantera) from a palette of semi-semanticly-named colors.
+//
+// The idea here is that you can do most of the work on a theme with quickStyle,
+// then add overrides as needed.
+func quickStyle(o quickStyleOpts) Styles {
+	var (
+		base   = lipgloss.NewStyle().Foreground(o.fgBase)
+		muted  = lipgloss.NewStyle().Foreground(o.fgMoreSubtle)
+		subtle = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
+		s      Styles
+	)
+
+	s.Background = o.bgBase
+
+	// Populate color fields
+	s.WorkingGradFromColor = o.primary
+	s.WorkingGradToColor = o.secondary
+	s.WorkingLabelColor = o.fgMostSubtle
+	s.WorkingTimerColor = o.fgMostSubtle
+
+	s.TextInput = textinput.Styles{
+		Focused: textinput.StyleState{
+			Text:        base,
+			Placeholder: base.Foreground(o.fgMostSubtle),
+			Prompt:      base.Foreground(o.accent),
+			Suggestion:  base.Foreground(o.fgMostSubtle),
+		},
+		Blurred: textinput.StyleState{
+			Text:        base.Foreground(o.fgMoreSubtle),
+			Placeholder: base.Foreground(o.fgMostSubtle),
+			Prompt:      base.Foreground(o.fgMoreSubtle),
+			Suggestion:  base.Foreground(o.fgMostSubtle),
+		},
+		Cursor: textinput.CursorStyle{
+			Color: o.secondary,
+			Shape: tea.CursorBlock,
+			Blink: true,
+		},
+	}
+
+	s.Editor.Textarea = textarea.Styles{
+		Focused: textarea.StyleState{
+			Base:             base,
+			Text:             base,
+			LineNumber:       base.Foreground(o.fgMostSubtle),
+			CursorLine:       base,
+			CursorLineNumber: base.Foreground(o.fgMostSubtle),
+			Placeholder:      base.Foreground(o.fgMostSubtle),
+			Prompt:           base.Foreground(o.accent),
+			Selection:        base.Foreground(o.onPrimary).Background(o.secondary),
+		},
+		Blurred: textarea.StyleState{
+			Base:             base,
+			Text:             base.Foreground(o.fgMoreSubtle),
+			LineNumber:       base.Foreground(o.fgMoreSubtle),
+			CursorLine:       base,
+			CursorLineNumber: base.Foreground(o.fgMoreSubtle),
+			Placeholder:      base.Foreground(o.fgMostSubtle),
+			Prompt:           base.Foreground(o.fgMoreSubtle),
+			Selection:        base.Foreground(o.onPrimary).Background(o.secondary),
+		},
+		Cursor: textarea.CursorStyle{
+			Color: o.secondary,
+			Shape: tea.CursorBlock,
+			Blink: true,
+		},
+	}
+
+	s.Markdown = ansi.StyleConfig{
+		Document: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				// BlockPrefix: "\n",
+				// BlockSuffix: "\n",
+				// Chat messages are the primary reading surface and carry the
+				// clearest foreground; tool calls sit around them in the
+				// understated greys (see the Tool styles below).
+				Color: hex(o.fgBase),
+			},
+			// Margin: new(uint(defaultMargin)),
+		},
+		BlockQuote: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{},
+			Indent:         new(uint(1)),
+			IndentToken:    new("│ "),
+		},
+		List: ansi.StyleList{
+			LevelIndent: defaultListIndent,
+		},
+		Heading: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				BlockSuffix: "\n",
+				Color:       hex(o.info),
+				Bold:        new(true),
+			},
+		},
+		H1: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				Prefix:          " ",
+				Suffix:          " ",
+				Color:           hex(o.warningSubtle),
+				BackgroundColor: hex(o.primary),
+				Bold:            new(true),
+			},
+		},
+		H2: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				Prefix: "## ",
+			},
+		},
+		H3: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				Prefix: "### ",
+			},
+		},
+		H4: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				Prefix: "#### ",
+			},
+		},
+		H5: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				Prefix: "##### ",
+			},
+		},
+		H6: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				Prefix: "###### ",
+				Color:  hex(o.successMostSubtle),
+				Bold:   new(false),
+			},
+		},
+		Strikethrough: ansi.StylePrimitive{
+			CrossedOut: new(true),
+		},
+		Emph: ansi.StylePrimitive{
+			Italic: new(true),
+		},
+		Strong: ansi.StylePrimitive{
+			Bold: new(true),
+		},
+		HorizontalRule: ansi.StylePrimitive{
+			Color:  hex(o.separator),
+			Format: "\n--------\n",
+		},
+		Item: ansi.StylePrimitive{
+			BlockPrefix: "• ",
+		},
+		Enumeration: ansi.StylePrimitive{
+			BlockPrefix: ". ",
+		},
+		Task: ansi.StyleTask{
+			StylePrimitive: ansi.StylePrimitive{},
+			Ticked:         "[✓] ",
+			Unticked:       "[ ] ",
+		},
+		Link: ansi.StylePrimitive{
+			Color:     hex(charmtone.Zinc),
+			Underline: new(true),
+		},
+		LinkText: ansi.StylePrimitive{
+			Color: hex(o.successMostSubtle),
+			Bold:  new(true),
+		},
+		Image: ansi.StylePrimitive{
+			Color:     hex(charmtone.Cheeky),
+			Underline: new(true),
+		},
+		ImageText: ansi.StylePrimitive{
+			Color:  hex(o.fgMoreSubtle),
+			Format: "Image: {{.text}} →",
+		},
+		Code: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				// Pad inline code with a concealed no-break space instead
+				// of a plain space. It displays identically, but selection
+				// copies turn it back into the original backticks (see
+				// [CodespanPaddingMarkup] and list.HighlightContent); a
+				// plain space is indistinguishable from real text, so
+				// copies lost the backticks ("this is  code ").
+				Prefix:          CodespanPaddingMarkup,
+				Suffix:          CodespanPaddingMarkup,
+				Color:           hex(o.destructive),
+				BackgroundColor: hex(o.bgLessVisible),
+			},
+		},
+		CodeBlock: ansi.StyleCodeBlock{
+			StyleBlock: ansi.StyleBlock{
+				StylePrimitive: ansi.StylePrimitive{
+					Color: hex(o.bgLessVisible),
+				},
+				Margin: new(uint(defaultMargin)),
+			},
+			Chroma: &ansi.Chroma{
+				Text: ansi.StylePrimitive{
+					Color: hex(o.fgSubtle),
+				},
+				Error: ansi.StylePrimitive{
+					Color:           hex(o.onPrimary),
+					BackgroundColor: hex(o.error),
+				},
+				Comment: ansi.StylePrimitive{
+					Color: hex(o.fgMostSubtle),
+				},
+				CommentPreproc: ansi.StylePrimitive{
+					Color: hex(charmtone.Bengal),
+				},
+				Keyword: ansi.StylePrimitive{
+					Color: hex(o.info),
+				},
+				KeywordReserved: ansi.StylePrimitive{
+					Color: hex(charmtone.Pony),
+				},
+				KeywordNamespace: ansi.StylePrimitive{
+					Color: hex(charmtone.Pony),
+				},
+				KeywordType: ansi.StylePrimitive{
+					Color: hex(charmtone.Guppy),
+				},
+				Operator: ansi.StylePrimitive{
+					Color: hex(charmtone.Salmon),
+				},
+				Punctuation: ansi.StylePrimitive{
+					Color: hex(o.warningSubtle),
+				},
+				Name: ansi.StylePrimitive{
+					Color: hex(o.fgSubtle),
+				},
+				NameBuiltin: ansi.StylePrimitive{
+					Color: hex(charmtone.Cheeky),
+				},
+				NameTag: ansi.StylePrimitive{
+					Color: hex(charmtone.Mauve),
+				},
+				NameAttribute: ansi.StylePrimitive{
+					Color: hex(charmtone.Hazy),
+				},
+				NameClass: ansi.StylePrimitive{
+					Color:     hex(charmtone.Salt),
+					Underline: new(true),
+					Bold:      new(true),
+				},
+				NameDecorator: ansi.StylePrimitive{
+					Color: hex(charmtone.Citron),
+				},
+				NameFunction: ansi.StylePrimitive{
+					Color: hex(o.successMostSubtle),
+				},
+				LiteralNumber: ansi.StylePrimitive{
+					Color: hex(o.success),
+				},
+				LiteralString: ansi.StylePrimitive{
+					Color: hex(charmtone.Cumin),
+				},
+				LiteralStringEscape: ansi.StylePrimitive{
+					Color: hex(o.successMoreSubtle),
+				},
+				GenericDeleted: ansi.StylePrimitive{
+					Color: hex(o.destructive),
+				},
+				GenericEmph: ansi.StylePrimitive{
+					Italic: new(true),
+				},
+				GenericInserted: ansi.StylePrimitive{
+					Color: hex(o.successMostSubtle),
+				},
+				GenericStrong: ansi.StylePrimitive{
+					Bold: new(true),
+				},
+				GenericSubheading: ansi.StylePrimitive{
+					Color: hex(o.fgMoreSubtle),
+				},
+				Background: ansi.StylePrimitive{
+					BackgroundColor: hex(o.bgLessVisible),
+				},
+			},
+		},
+		Table: ansi.StyleTable{
+			StyleBlock: ansi.StyleBlock{
+				StylePrimitive: ansi.StylePrimitive{},
+			},
+		},
+		DefinitionDescription: ansi.StylePrimitive{
+			BlockPrefix: "\n ",
+		},
+	}
+
+	// QuietMarkdown style - muted colors on subtle background for thinking content.
+	plainBg := hex(o.bgLeastVisible)
+	plainFg := hex(o.fgMoreSubtle)
+	s.QuietMarkdown = ansi.StyleConfig{
+		Document: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				Color:           plainFg,
+				BackgroundColor: plainBg,
+			},
+		},
+		BlockQuote: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				Color:           plainFg,
+				BackgroundColor: plainBg,
+			},
+			Indent:      new(uint(1)),
+			IndentToken: new("│ "),
+		},
+		List: ansi.StyleList{
+			LevelIndent: defaultListIndent,
+		},
+		Heading: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				BlockSuffix:     "\n",
+				Bold:            new(true),
+				Color:           plainFg,
+				BackgroundColor: plainBg,
+			},
+		},
+		H1: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				Prefix:          " ",
+				Suffix:          " ",
+				Bold:            new(true),
+				Color:           plainFg,
+				BackgroundColor: plainBg,
+			},
+		},
+		H2: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				Prefix:          "## ",
+				Color:           plainFg,
+				BackgroundColor: plainBg,
+			},
+		},
+		H3: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				Prefix:          "### ",
+				Color:           plainFg,
+				BackgroundColor: plainBg,
+			},
+		},
+		H4: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				Prefix:          "#### ",
+				Color:           plainFg,
+				BackgroundColor: plainBg,
+			},
+		},
+		H5: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				Prefix:          "##### ",
+				Color:           plainFg,
+				BackgroundColor: plainBg,
+			},
+		},
+		H6: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				Prefix:          "###### ",
+				Color:           plainFg,
+				BackgroundColor: plainBg,
+			},
+		},
+		Strikethrough: ansi.StylePrimitive{
+			CrossedOut:      new(true),
+			Color:           plainFg,
+			BackgroundColor: plainBg,
+		},
+		Emph: ansi.StylePrimitive{
+			Italic:          new(true),
+			Color:           plainFg,
+			BackgroundColor: plainBg,
+		},
+		Strong: ansi.StylePrimitive{
+			Bold:            new(true),
+			Color:           plainFg,
+			BackgroundColor: plainBg,
+		},
+		HorizontalRule: ansi.StylePrimitive{
+			Format:          "\n--------\n",
+			Color:           plainFg,
+			BackgroundColor: plainBg,
+		},
+		Item: ansi.StylePrimitive{
+			BlockPrefix:     "• ",
+			Color:           plainFg,
+			BackgroundColor: plainBg,
+		},
+		Enumeration: ansi.StylePrimitive{
+			BlockPrefix:     ". ",
+			Color:           plainFg,
+			BackgroundColor: plainBg,
+		},
+		Task: ansi.StyleTask{
+			StylePrimitive: ansi.StylePrimitive{
+				Color:           plainFg,
+				BackgroundColor: plainBg,
+			},
+			Ticked:   "[✓] ",
+			Unticked: "[ ] ",
+		},
+		Link: ansi.StylePrimitive{
+			Underline:       new(true),
+			Color:           plainFg,
+			BackgroundColor: plainBg,
+		},
+		LinkText: ansi.StylePrimitive{
+			Bold:            new(true),
+			Color:           plainFg,
+			BackgroundColor: plainBg,
+		},
+		Image: ansi.StylePrimitive{
+			Underline:       new(true),
+			Color:           plainFg,
+			BackgroundColor: plainBg,
+		},
+		ImageText: ansi.StylePrimitive{
+			Format:          "Image: {{.text}} →",
+			Color:           plainFg,
+			BackgroundColor: plainBg,
+		},
+		Code: ansi.StyleBlock{
+			StylePrimitive: ansi.StylePrimitive{
+				Prefix:          CodespanPaddingMarkup,
+				Suffix:          CodespanPaddingMarkup,
+				Color:           plainFg,
+				BackgroundColor: plainBg,
+			},
+		},
+		CodeBlock: ansi.StyleCodeBlock{
+			StyleBlock: ansi.StyleBlock{
+				StylePrimitive: ansi.StylePrimitive{
+					Color:           plainFg,
+					BackgroundColor: plainBg,
+				},
+				Margin: new(uint(defaultMargin)),
+			},
+		},
+		Table: ansi.StyleTable{
+			StyleBlock: ansi.StyleBlock{
+				StylePrimitive: ansi.StylePrimitive{
+					Color:           plainFg,
+					BackgroundColor: plainBg,
+				},
+			},
+		},
+		DefinitionDescription: ansi.StylePrimitive{
+			BlockPrefix:     "\n ",
+			Color:           plainFg,
+			BackgroundColor: plainBg,
+		},
+	}
+
+	s.Help = help.Styles{
+		ShortKey:       base.Foreground(o.fgMoreSubtle),
+		ShortDesc:      base.Foreground(o.fgMostSubtle),
+		ShortSeparator: base.Foreground(o.separator),
+		Ellipsis:       base.Foreground(o.separator),
+		FullKey:        base.Foreground(o.fgMoreSubtle),
+		FullDesc:       base.Foreground(o.fgMostSubtle),
+		FullSeparator:  base.Foreground(o.separator),
+	}
+
+	// The diff follows the palette: the gutters take the success and error
+	// tokens lifted just enough to stay readable, and the row tints are
+	// the theme background blended a step (code) or two (gutter) toward
+	// them, so no diff color is a literal.
+	insertNumBg := diffTint(o.bgBase, o.success, 2)
+	insertBg := diffTint(o.bgBase, o.success, 1)
+	deleteNumBg := diffTint(o.bgBase, o.error, 2)
+	deleteBg := diffTint(o.bgBase, o.error, 1)
+	s.Diff = diffview.Palette{
+		DividerFg:     o.fgSubtle,
+		DividerBg:     o.bgLeastVisible,
+		DividerCodeFg: o.fgSubtle,
+		DividerCodeBg: o.bgLeastVisible,
+		GutterFg:      diffForeground(o.fgMoreSubtle, o.fgBase, o.bgBase),
+		GutterBg:      o.bgBase,
+		MissingFg:     o.fgSubtle,
+		Text:          diffForeground(o.fgMoreSubtle, o.fgBase, o.bgBase, insertBg, deleteBg),
+		TextBg:        o.bgBase,
+		InsertFg:      diffForeground(o.success, o.fgBase, insertNumBg, insertBg),
+		InsertNumBg:   insertNumBg,
+		InsertBg:      insertBg,
+		DeleteFg:      diffForeground(o.error, o.fgBase, deleteNumBg, deleteBg),
+		DeleteNumBg:   deleteNumBg,
+		DeleteBg:      deleteBg,
+	}.Style()
+
+	// borders
+	s.ToolCallSuccess = lipgloss.NewStyle().Foreground(o.success).SetString(NerdIcons.Success)
+
+	s.Header.Percentage = muted
+	s.Header.WorkingDir = muted
+	s.Header.Separator = subtle
+	s.Header.Wrapper = lipgloss.NewStyle().Foreground(o.fgBase)
+	s.Header.GitBranch = base.Foreground(o.primary)
+	s.Header.GitStatus = base.Foreground(o.warning)
+	s.Header.GitRemote = base.Foreground(o.info)
+	s.Header.Goal = base.Foreground(o.primary)
+
+	s.CompactDetails.Version = lipgloss.NewStyle().Foreground(o.separator)
+
+	// Tool rendering styles
+	s.Tool.IconSuccess = base.Foreground(o.success).SetString(NerdIcons.Success)
+
+	// Tool names are understated grey in every ordinary state so the
+	// calls recede behind the chat messages; only failure states keep
+	// a color (error red, partial yellow). Nested calls (rendered
+	// inside a group) use the same grey. The *Selected variants give
+	// the selected or expanded entry its status color back (green
+	// pending, blue done).
+	s.Tool.NamePending = muted
+	s.Tool.NameNormal = muted
+	s.Tool.NameNested = muted
+	s.Tool.NamePendingSelected = base.Foreground(o.success)
+	s.Tool.NameNormalSelected = base.Foreground(o.info)
+	s.Tool.NameNestedSelected = base.Foreground(o.info)
+	s.Tool.NameError = base.Foreground(o.error)
+	s.Tool.NamePartial = base.Foreground(o.warning)
+	s.Tool.NameCancelled = muted
+
+	s.Tool.ParamMain = subtle
+	s.Tool.DiffAdded = base.Foreground(o.success)
+	s.Tool.DiffRemoved = base.Foreground(o.error)
+
+	// Content rendering - prepared styles that accept width parameter
+	s.Tool.ContentLine = muted.Background(o.bgLeastVisible)
+	s.Tool.ContentTruncation = muted.Background(o.bgLeastVisible)
+	s.Tool.ContentCodeLine = muted.Background(o.bgBase)
+	s.Tool.ContentCodeTruncation = muted.Background(o.bgBase)
+	s.Tool.ContentCodeBg = o.bgBase
+	s.Tool.Body = muted
+
+	// Deprecated - kept for backward compatibility
+	s.Tool.ContentLineNumber = base.Foreground(o.fgMoreSubtle).Background(o.bgBase).PaddingRight(1).PaddingLeft(1)
+
+	s.Tool.StateWaiting = base.Foreground(o.fgMostSubtle)
+	s.Tool.StateCancelled = base.Foreground(o.fgMostSubtle)
+
+	s.Tool.ErrorTag = base.Padding(0, 1).Background(o.destructive).Foreground(o.onPrimary)
+	s.Tool.ErrorMessage = base.Foreground(o.fgSubtle)
+
+	s.Tool.WarnTag = base.Padding(0, 1).Background(o.attention).Foreground(o.bgBase).Bold(true)
+	s.Tool.WarnMessage = base.Foreground(o.fgSubtle)
+
+	// Diff and multi-edit styles
+	s.Tool.DiffTruncation = muted.Background(o.bgLeastVisible)
+	s.Tool.NoteTag = base.Padding(0, 1).Background(o.info).Foreground(o.onPrimary)
+	s.Tool.NoteMessage = base.Foreground(o.fgSubtle)
+
+	// Job header styles
+
+	// Agent task styles
+
+	// Research styles
+
+	// Todo styles
+	s.Tool.TodoCompletedIcon = base.Foreground(o.success)
+	s.Tool.TodoStatusNote = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
+
+	// MCP styles
+	s.Tool.MCPName = base.Foreground(o.info)
+	s.Tool.MCPToolName = base.Foreground(o.infoMostSubtle)
+	s.Tool.MCPArrow = base.Foreground(o.info).SetString(NerdIcons.ArrowRight)
+
+	// Loading indicators for images, skills
+	s.Tool.ResourceLoadedText = base.Foreground(o.success)
+	s.Tool.ResourceLoadedIndicator = base.Foreground(o.successMostSubtle)
+	s.Tool.ResourceName = muted
+	s.Tool.MediaType = muted
+	s.Tool.ResourceSize = muted
+
+	// Hook styles
+	s.Tool.HookLabel = base.Foreground(o.successMoreSubtle)
+	s.Tool.HookName = muted
+	s.Tool.HookMatcher = muted
+	s.Tool.HookArrow = base.Foreground(o.successMoreSubtle)
+	s.Tool.HookOK = base.Foreground(o.successMostSubtle)
+	s.Tool.HookDenied = base.Foreground(o.error)
+	s.Tool.HookDeniedLabel = base.Foreground(o.destructive)
+	s.Tool.HookDeniedReason = base.Foreground(o.bgMostVisible)
+	s.Tool.HookRewrote = base.Foreground(o.bgMostVisible)
+
+	// Tool-call action verbs and result-list styling.
+	s.Tool.ResultItemName = muted
+
+	// Subagent strip rows: the icon carries the accent so agent rows
+	// read as agents, not as one more subdued tool call.
+	s.Tool.AgentIcon = base.Foreground(o.accent)
+
+	// Buttons
+
+	// Editor
+	s.Editor.Frame = base.Foreground(o.fgMostSubtle)
+	s.Editor.PromptNormalFocused = lipgloss.NewStyle().Foreground(o.successMostSubtle).SetString("::: ")
+	s.Editor.PromptNormalBlurred = s.Editor.PromptNormalFocused.Foreground(o.fgMoreSubtle)
+	s.Editor.PromptBangIconFocused = lipgloss.NewStyle().MarginRight(1).Foreground(o.onPrimary).Background(o.primary).Bold(true).SetString(" ! ")
+	s.Editor.PromptBangIconBlurred = s.Editor.PromptBangIconFocused.Foreground(o.bgBase).Background(o.fgMoreSubtle)
+	s.Editor.PromptBangDotsFocused = lipgloss.NewStyle().MarginRight(1).Foreground(o.primary).SetString(":::")
+	s.Editor.PromptBangDotsBlurred = s.Editor.PromptBangDotsFocused.Foreground(o.fgMoreSubtle)
+	s.Editor.PromptQuestionIconFocused = lipgloss.NewStyle().Foreground(o.primary).Bold(true)
+	s.Editor.PromptQuestionIconBlurred = s.Editor.PromptQuestionIconFocused.Foreground(o.fgMoreSubtle)
+	s.Editor.QuestionTitle = lipgloss.NewStyle().Foreground(o.fgBase).Bold(true)
+	s.Editor.QuestionWarn = lipgloss.NewStyle().Foreground(o.attention)
+	s.Editor.QuestionSelected = lipgloss.NewStyle().Foreground(o.secondary).Bold(true)
+	s.Editor.QuestionUnselected = lipgloss.NewStyle().Foreground(o.fgBase)
+	s.Editor.QuestionBody = lipgloss.NewStyle().Foreground(o.fgMoreSubtle)
+	s.Editor.QuestionNote = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
+	s.Editor.QuestionCursorBar = lipgloss.NewStyle().Foreground(o.secondary)
+	s.Editor.QuestionCheckOn = lipgloss.NewStyle().Foreground(o.secondary).SetString(NerdIcons.RadioOn)
+	s.Editor.QuestionCheckOff = lipgloss.NewStyle().Foreground(o.fgSubtle).SetString(NerdIcons.RadioOff)
+
+	// The selected radio carries the accent color and its label is
+	// emphasized, so selection reads without relying on the glyph alone.
+	s.Radio.On = lipgloss.NewStyle().Foreground(o.secondary).Bold(true).SetString(NerdIcons.RadioOn)
+	s.Radio.Off = lipgloss.NewStyle().Foreground(o.fgSubtle).SetString(NerdIcons.RadioOff)
+	s.Radio.Label = lipgloss.NewStyle().Foreground(o.fgBase)
+	s.Radio.LabelSelected = lipgloss.NewStyle().Foreground(o.secondary).Bold(true)
+
+	// Logo
+	s.Logo.TitleColorA = o.secondary
+	s.Logo.TitleColorB = o.primary
+	s.Logo.VersionColor = o.primary
+	s.Logo.GradCanvas = lipgloss.NewStyle()
+
+	// Section
+	s.Section.Title = subtle
+	s.Section.Line = base.Foreground(o.separator)
+
+	// ResourceGroup (LSP/MCP/skills sidebar lists).
+	s.Resource.Heading = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
+	s.Resource.Name = lipgloss.NewStyle().Foreground(o.fgMoreSubtle)
+	s.Resource.StatusText = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
+	s.Resource.OfflineIcon = lipgloss.NewStyle().Foreground(o.bgMostVisible).SetString(NerdIcons.Dot)
+	s.Resource.BusyIcon = s.Resource.OfflineIcon.Foreground(o.busy)
+	s.Resource.ErrorIcon = s.Resource.OfflineIcon.Foreground(o.destructive)
+	s.Resource.OnlineIcon = s.Resource.OfflineIcon.Foreground(o.successMostSubtle)
+	s.Resource.NeedsAuthIcon = s.Resource.OfflineIcon.Foreground(o.attention)
+	s.Resource.DisabledIcon = lipgloss.NewStyle().Foreground(o.fgMoreSubtle).SetString(NerdIcons.Dot)
+	s.Resource.AdditionalText = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
+	s.Resource.CapabilityCount = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
+	s.Resource.RowTitleBase = lipgloss.NewStyle().Foreground(o.fgBase)
+	s.Resource.RowDescBase = lipgloss.NewStyle().Foreground(o.fgBase)
+	s.Resource.DefaultTitleFg = o.fgMoreSubtle
+	s.Resource.DefaultDescFg = o.fgMostSubtle
+
+	// LSP
+	s.LSP.ErrorDiagnostic = base.Foreground(o.error)
+	s.LSP.WarningDiagnostic = base.Foreground(o.warningSubtle)
+	s.LSP.HintDiagnostic = base.Foreground(o.fgSubtle)
+	s.LSP.InfoDiagnostic = base.Foreground(o.info)
+
+	// Files
+	s.Files.Path = lipgloss.NewStyle().Foreground(o.fgMoreSubtle)
+	s.Files.Additions = lipgloss.NewStyle().Foreground(o.successMostSubtle)
+	s.Files.Deletions = lipgloss.NewStyle().Foreground(o.error)
+	s.Files.SectionTitle = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
+	s.Files.EmptyMessage = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
+	s.Files.TruncationHint = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
+
+	// Sidebar
+	s.Sidebar.WorkingDir = lipgloss.NewStyle().Foreground(o.fgMoreSubtle)
+
+	// ModelInfo
+	s.ModelInfo.Icon = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
+	s.ModelInfo.Name = lipgloss.NewStyle().Foreground(o.fgBase)
+	s.ModelInfo.Provider = lipgloss.NewStyle().Foreground(o.fgMoreSubtle)
+	s.ModelInfo.ProviderFallback = lipgloss.NewStyle().Foreground(o.fgMoreSubtle).PaddingLeft(2)
+	s.ModelInfo.Reasoning = lipgloss.NewStyle().Foreground(o.fgMostSubtle).PaddingLeft(2)
+	s.ModelInfo.TokenCount = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
+	s.ModelInfo.TokenPercentage = lipgloss.NewStyle().Foreground(o.fgMoreSubtle)
+	s.ModelInfo.Cost = lipgloss.NewStyle().Foreground(o.fgMoreSubtle)
+
+	// ResourceGroup
+	s.Resource.DefaultTitleFg = o.fgMoreSubtle
+	s.Resource.DefaultDescFg = o.fgMostSubtle
+
+	// Chat
+	messageFocussedBorder := lipgloss.Border{
+		Left: NerdIcons.RowBar,
+	}
+	messageBlurredBorder := lipgloss.Border{
+		Left: NerdIcons.RowBarQuiet,
+	}
+
+	s.Messages.NoContent = lipgloss.NewStyle().Foreground(o.fgBase)
+	s.Messages.UserBlurred = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
+		BorderForeground(o.primary).BorderStyle(messageBlurredBorder)
+	s.Messages.UserFocused = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
+		BorderForeground(o.primary).BorderStyle(messageFocussedBorder)
+	s.Messages.AssistantBlurred = s.Messages.NoContent.PaddingLeft(2)
+	s.Messages.AssistantHovered = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
+		BorderForeground(o.fgMoreSubtle).BorderStyle(messageFocussedBorder)
+	s.Messages.UserHovered = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
+		BorderForeground(o.fgMoreSubtle).BorderStyle(messageFocussedBorder)
+	s.Messages.AssistantFocused = s.Messages.NoContent.PaddingLeft(1).BorderLeft(true).
+		BorderForeground(o.successMostSubtle).BorderStyle(messageFocussedBorder)
+	s.Messages.ErrorTag = lipgloss.NewStyle().Padding(0, 1).
+		Background(o.destructive).Foreground(o.onPrimary)
+	s.Messages.ErrorTitle = lipgloss.NewStyle().Foreground(o.fgSubtle)
+	s.Messages.ErrorDetails = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
+
+	// Attachment references in the transcript: the [Image #1] tag for
+	// non-text attachments and the rule a truncated text block shows
+	// between its head and tail lines.
+	s.Messages.AttachmentTag = muted
+	s.Messages.PasteRule = muted
+
+	s.Editor.ImageChip = lipgloss.NewStyle().Foreground(o.fgBase).Background(o.bgLessVisible)
+	s.Editor.ImageLabel = muted
+	s.Editor.ImageRemove = lipgloss.NewStyle().Foreground(o.fgSubtle)
+	s.Editor.ImageStripChip = s.Editor.ImageChip
+
+	// Message item styles
+	s.Messages.ToolCallFocused = muted.PaddingLeft(1).
+		BorderStyle(messageFocussedBorder).
+		BorderLeft(true).
+		BorderForeground(o.successMostSubtle)
+	// Hovering a clickable call shows the same bar in a quieter grey than
+	// focus, so the affordance appears without competing with the
+	// selection.
+	s.Messages.ToolCallHovered = muted.PaddingLeft(1).
+		BorderStyle(messageFocussedBorder).
+		BorderLeft(true).
+		BorderForeground(o.fgMoreSubtle)
+	s.Messages.ToolCallBlurred = muted.PaddingLeft(2)
+	// No padding or border for compact tool calls within messages
+	s.Messages.ToolCallCompact = muted
+
+	// ANSI 16-color palette (indices 0-7 normal, 8-15 bright). Used to
+	// remap raw terminal color codes in command output onto legible
+	// colors. See [Styles.ANSI].
+	s.ANSI = [16]color.Color{
+		o.ansiBlack, o.ansiRed, o.ansiGreen, o.ansiYellow,
+		o.ansiBlue, o.ansiMagenta, o.ansiCyan, o.ansiWhite,
+		o.ansiBrightBlack, o.ansiBrightRed, o.ansiBrightGreen, o.ansiBrightYellow,
+		o.ansiBrightBlue, o.ansiBrightMagenta, o.ansiBrightCyan, o.ansiBrightWhite,
+	}
+
+	// Subagent identity palette. See [Styles.SubagentPalette].
+	s.SubagentPalette = o.subagentPalette
+
+	// Shell (bang mode) item styles.
+	s.Messages.ShellBarFocused = lipgloss.NewStyle().PaddingLeft(1).
+		BorderStyle(messageFocussedBorder).BorderLeft(true).
+		BorderForeground(o.primary)
+	s.Messages.ShellBarBlurred = lipgloss.NewStyle().PaddingLeft(1).BorderLeft(true).
+		BorderForeground(o.bgMostVisible).BorderStyle(lipgloss.NormalBorder())
+	s.Messages.ShellPrompt = base.Foreground(o.primary).Bold(true)
+	s.Messages.ShellPromptBlurred = base.Foreground(o.fgMoreSubtle)
+	s.Messages.ShellCommand = base.Foreground(o.fgBase)
+	s.Messages.ShellOutput = lipgloss.NewStyle().Foreground(o.fgSubtle)
+	s.Messages.ShellExitCode = lipgloss.NewStyle().Foreground(o.destructive)
+	s.Messages.ShellTruncation = muted
+
+	s.Messages.SectionHeader = base.PaddingLeft(2)
+	s.Messages.AssistantInfoIcon = subtle
+	s.Messages.AssistantInfoModel = muted
+	s.Messages.AssistantInfoProvider = subtle
+	s.Messages.AssistantInfoDuration = subtle
+	s.Messages.AssistantCanceled = lipgloss.NewStyle().Foreground(o.fgSubtle).Italic(true)
+
+	// Thinking section styles
+	s.Messages.ThinkingBox = subtle.Background(o.bgLeastVisible)
+	s.Messages.ThinkingTruncationHint = muted
+	s.Messages.ThinkingFooterTitle = muted
+	s.Messages.ThinkingFooterDuration = subtle
+
+	// Text selection.
+	s.TextSelection = lipgloss.NewStyle().Foreground(o.onPrimary).Background(o.primary)
+
+	// Dialog styles
+	s.Dialog.Title = base.Padding(0, 1).Foreground(o.primary)
+	s.Dialog.TitleGradFromColor = o.primary
+	s.Dialog.TitleGradToColor = o.secondary
+
+	// Dialog.ListItem (commands, reasoning, models). The info column holds
+	// secondary hints like keybind shortcuts, so mute it when blurred and
+	// keep it readable on the focused row.
+	s.Dialog.ListItem.InfoBlurred = lipgloss.NewStyle().Foreground(o.fgMostSubtle)
+	// Matches the highlighted row's text color so the info column reads
+	// as part of the selection instead of staying muted.
+	s.Dialog.ListItem.InfoFocused = lipgloss.NewStyle().Foreground(o.onPrimary)
+
+	// Dialog.Permissions
+
+	s.Dialog.View = base.Border(lipgloss.RoundedBorder()).BorderForeground(o.primary)
+	// Top border only: the sides variadic turns the other borders off
+	// entirely (an unset side would render as a blank colored row), and a
+	// one-column padding gives the full-width panel a content gutter.
+	s.Dialog.ViewBottom = base.
+		Border(lipgloss.Border{Top: "─"}, true, false, false, false).
+		BorderForeground(o.primary).
+		Padding(0, 1)
+	s.Dialog.SecondaryText = base.Padding(0, 1).Foreground(o.fgMostSubtle)
+	s.Dialog.NormalItem = base.Padding(0, 1).Foreground(o.fgBase)
+	s.Dialog.SelectedItem = base.Padding(0, 1).Background(o.primary).Foreground(o.onPrimary)
+	s.Dialog.InputPrompt = base.Margin(1, 1)
+	// No top margin: the separator rule renders directly above the
+	// input and provides the spacing. The input row is self-spaced in
+	// the hand-assembled panel - the frame's padding does not wrap it -
+	// so its own margins carry the full content gutter (frame padding
+	// plus the old input margin), keeping the prompt aligned with the
+	// padded content rows and the cursor arithmetic in DialogCursor.
+	s.Dialog.InputBottom = base.Margin(0, 2, 0, 2)
+	s.Dialog.Rule = base.Foreground(o.fgMostSubtle)
+
+	s.Dialog.List = base.Margin(0, 0, 1, 0)
+	// One dialog spinner: the APIKey and OAuth tokens alias it so their
+	// call sites render the same style until they read Dialog.Spinner.
+	s.Dialog.Spinner = base.Foreground(o.secondary)
+	s.Dialog.ScrollbarThumb = base.Foreground(o.secondary).Render(ScrollbarThumb)
+	s.Dialog.ScrollbarTrack = base.Foreground(o.separator).Render(ScrollbarTrack)
+
+	// API key input dialog
+	s.Dialog.APIKey.Spinner = s.Dialog.Spinner
+
+	// OAuth dialog
+	s.Dialog.OAuth.Spinner = s.Dialog.Spinner
+	s.Dialog.OAuth.Instructions = lipgloss.NewStyle().Foreground(o.fgBase)
+	s.Dialog.OAuth.UserCode = lipgloss.NewStyle().Bold(true).Foreground(o.fgBase)
+	s.Dialog.OAuth.Success = lipgloss.NewStyle().Foreground(o.successMoreSubtle)
+	s.Dialog.OAuth.Link = lipgloss.NewStyle().Foreground(o.successMostSubtle).Underline(true)
+	s.Dialog.OAuth.Enter = lipgloss.NewStyle().Foreground(o.keyword)
+	s.Dialog.OAuth.ErrorText = lipgloss.NewStyle().Foreground(o.error)
+	s.Dialog.OAuth.StatusText = lipgloss.NewStyle().Foreground(o.fgMoreSubtle)
+	s.Dialog.OAuth.UserCodeBg = o.bgLeastVisible
+
+	s.Dialog.Arguments.Content = base.Padding(1)
+	s.Dialog.Arguments.Description = base.MarginBottom(1).MaxHeight(3)
+	s.Dialog.Arguments.InputLabelBlurred = base.Foreground(o.fgMoreSubtle)
+	s.Dialog.Arguments.InputLabelFocused = base.Bold(true)
+	s.Dialog.Arguments.InputRequiredMarkBlurred = base.Foreground(o.fgMoreSubtle).SetString("*")
+	s.Dialog.Arguments.InputRequiredMarkFocused = base.Foreground(o.primary).Bold(true).SetString("*")
+
+	s.Dialog.Sessions.DeletingTitle = s.Dialog.Title.Foreground(o.destructive)
+	s.Dialog.Sessions.DeletingView = s.Dialog.View.BorderForeground(o.destructive)
+	s.Dialog.Sessions.DeletingMessage = base.Padding(1)
+	s.Dialog.Sessions.DeletingTitleGradientFromColor = o.destructive
+	s.Dialog.Sessions.DeletingTitleGradientToColor = o.primary
+	s.Dialog.Sessions.DeletingItemBlurred = s.Dialog.NormalItem.Foreground(o.fgMostSubtle)
+	s.Dialog.Sessions.DeletingItemFocused = s.Dialog.SelectedItem.Background(o.destructive).Foreground(o.onPrimary)
+
+	s.Dialog.Sessions.RenamingingTitle = s.Dialog.Title.Foreground(o.warningSubtle)
+	s.Dialog.Sessions.RenamingView = s.Dialog.View.BorderForeground(o.warningSubtle)
+	s.Dialog.Sessions.RenamingingMessage = base.Padding(1)
+	s.Dialog.Sessions.RenamingTitleGradientFromColor = o.warningSubtle
+	s.Dialog.Sessions.RenamingTitleGradientToColor = o.accent
+	s.Dialog.Sessions.RenamingItemBlurred = s.Dialog.NormalItem.Foreground(o.fgMostSubtle)
+	s.Dialog.Sessions.RenamingingItemFocused = s.Dialog.SelectedItem.UnsetBackground().UnsetForeground()
+	s.Dialog.Sessions.RenamingPlaceholder = base.Foreground(o.fgMoreSubtle)
+
+	s.Status.Help = lipgloss.NewStyle().Padding(0, 1)
+	s.Status.SuccessIndicator = base.Foreground(o.bgLessVisible).Background(o.success).Padding(0, 1).Bold(true).SetString("OKAY!")
+	s.Status.InfoIndicator = s.Status.SuccessIndicator
+	s.Status.UpdateIndicator = s.Status.SuccessIndicator.SetString("HEY!")
+	s.Status.WarnIndicator = s.Status.SuccessIndicator.Foreground(o.bgMostVisible).Background(o.warning).SetString("WARNING")
+	s.Status.ErrorIndicator = s.Status.SuccessIndicator.Foreground(o.bgBase).Background(o.destructive).SetString("ERROR")
+	s.Status.SuccessMessage = base.Foreground(o.bgLessVisible).Background(o.successMostSubtle).Padding(0, 1)
+	s.Status.InfoMessage = s.Status.SuccessMessage
+	s.Status.UpdateMessage = s.Status.SuccessMessage
+	s.Status.WarnMessage = s.Status.SuccessMessage.Foreground(o.bgMostVisible).Background(o.warningSubtle)
+	s.Status.ErrorMessage = s.Status.SuccessMessage.Foreground(o.onPrimary).Background(o.error)
+
+	// Completions styles
+
+	return s
+}

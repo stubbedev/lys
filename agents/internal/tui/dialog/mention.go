@@ -1,0 +1,179 @@
+package dialog
+
+import (
+	"cmp"
+
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
+
+	"github.com/stubbedev/lys/agents/internal/tui/common"
+	"github.com/stubbedev/lys/agents/internal/tui/completions"
+	"github.com/stubbedev/lys/agents/internal/tui/keys"
+	"github.com/stubbedev/lys/agents/internal/tui/list"
+	"github.com/stubbedev/lys/agents/internal/tui/styles"
+)
+
+// MentionPickerID is the identifier for the @-mention picker dialog.
+const MentionPickerID ID = "mention"
+
+// mentionPickerMaxHeight caps the mention picker.
+const mentionPickerMaxHeight = 20
+
+// ActionMentionSelected is emitted when the user picks a mention.
+// Value is one of the completions value types (a file path, an MCP
+// resource, or a subagent name); the UI model owns what insertion each
+// kind performs.
+type ActionMentionSelected struct {
+	Value any
+}
+
+// ActionMentionCancelled is emitted when the picker closes without a
+// selection; the "@" that opened it stays in the editor as plain text.
+type ActionMentionCancelled struct{}
+
+// MentionPicker is the @-mention picker: the same filter-input dialog
+// surface every picker uses, fed by the completions package's sources
+// and ranked by its name-priority filter.
+type MentionPicker struct {
+	pickerState
+
+	com     *common.Common
+	list    *list.FilterableList
+	input   textinput.Model
+	loading bool
+	// items holds the unfiltered mentions; the name-priority filter
+	// re-ranks from it on every keystroke.
+	items []list.FilterableItem
+
+	keyMap struct {
+		Select   key.Binding
+		Next     key.Binding
+		Previous key.Binding
+		Close    key.Binding
+	}
+}
+
+var _ Dialog = (*MentionPicker)(nil)
+
+// NewMentionPicker creates the mention picker and the command that
+// loads its sources: files and MCP resources off-thread, subagents
+// from memory.
+func NewMentionPicker(com *common.Common, subagents []completions.SubagentCompletionValue, depth, limit int) (*MentionPicker, tea.Cmd) {
+	p := &MentionPicker{com: com, loading: true}
+
+	p.list = list.NewFilterableList()
+	p.list.Focus()
+
+	p.input = textinput.New()
+	p.input.SetVirtualCursor(false)
+	p.input.Prompt = "❯ "
+	p.input.Placeholder = "Search files, agents and resources"
+	p.input.SetStyles(com.Styles.TextInput)
+	p.input.Focus()
+
+	km := dialogKeys()
+	p.keyMap.Select = keys.WithDesc(km.Select, "mention")
+	p.keyMap.Next = km.Next
+	p.keyMap.Previous = km.Previous
+	p.keyMap.Close = km.Close
+
+	return p, completions.LoadItems(com.Workspace.WorkingDir(), depth, limit, com.Workspace.MCPResources(), subagents)
+}
+
+// ID implements Dialog.
+func (p *MentionPicker) ID() ID {
+	return MentionPickerID
+}
+
+// HandleMsg implements Dialog.
+func (p *MentionPicker) HandleMsg(msg tea.Msg) Action {
+	switch msg := msg.(type) {
+	case completions.CompletionItemsLoadedMsg:
+		p.items = mentionPickerItems(p.com.Styles, msg)
+		p.list.SetItems(p.items...)
+		p.list.SelectFirst()
+		p.list.ScrollToSelected()
+		p.loading = false
+	case tea.KeyPressMsg:
+		switch {
+		case key.Matches(msg, p.keyMap.Close):
+			return ActionMentionCancelled{}
+		case key.Matches(msg, p.keyMap.Previous):
+			selectPrevWrap(p.list)
+		case key.Matches(msg, p.keyMap.Next):
+			selectNextWrap(p.list)
+		case key.Matches(msg, p.keyMap.Select):
+			if action := p.confirmSelection(); action != nil {
+				return action
+			}
+		default:
+			// The typing path flows through the shared input helper; only
+			// the search differs - mentions rank by name priority.
+			cmd, _ := filterInput(&p.input, msg, func(query string) {
+				completions.FilterMentionItems(p.list, p.items, query)
+			})
+			return ActionCmd{cmd}
+		}
+	case common.CoalescedWheelMsg, tea.MouseMotionMsg, tea.MouseClickMsg:
+		return p.handleMouse(msg, p.list, p.confirmSelection)
+	}
+	return nil
+}
+
+// confirmSelection mentions the selected row, the way enter does.
+func (p *MentionPicker) confirmSelection() Action {
+	if item, ok := p.list.SelectedItem().(PickerItem); ok && item != nil {
+		return ActionMentionSelected{Value: item.Value()}
+	}
+	return nil
+}
+
+// Draw implements Dialog.
+func (p *MentionPicker) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
+	header := ""
+	if p.loading {
+		st := p.com.Styles
+		header = st.Dialog.SecondaryText.Width(DialogInnerWidth(st, DialogWidth(st, area))).
+			Render("Loading mentions...")
+	}
+	return drawPicker(scr, area, p.com.Styles, &p.input, p.list, pickerLayout{
+		title:     "Mention",
+		header:    header,
+		maxHeight: mentionPickerMaxHeight,
+	}, &p.pickerState)
+}
+
+// mentionPickerItems builds the mention rows through the shared
+// picker item: subagents first (they sit at the top), then files, then
+// MCP resources, each labeled with its kind on the right.
+func mentionPickerItems(t *styles.Styles, msg completions.CompletionItemsLoadedMsg) []list.FilterableItem {
+	items := make([]list.FilterableItem, 0, len(msg.Subagents)+len(msg.Files)+len(msg.Resources))
+	for _, sa := range msg.Subagents {
+		items = append(items, NewPickerItem(t, sa, sa.Name, "agent"))
+	}
+	for _, file := range msg.Files {
+		items = append(items, NewPickerItem(t, file, file.Path, "file"))
+	}
+	for _, res := range msg.Resources {
+		label := res.MCPName + "/" + cmp.Or(res.Title, res.URI)
+		items = append(items, NewPickerItem(t, res, label, "resource"))
+	}
+	return items
+}
+
+// ShortHelp implements help.KeyMap.
+func (p *MentionPicker) ShortHelp() []key.Binding {
+	return []key.Binding{
+		p.keyMap.Next,
+		p.keyMap.Previous,
+		p.keyMap.Select,
+		p.keyMap.Close,
+	}
+}
+
+// FullHelp implements help.KeyMap.
+func (p *MentionPicker) FullHelp() [][]key.Binding {
+	return [][]key.Binding{p.ShortHelp()}
+}

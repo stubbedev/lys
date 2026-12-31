@@ -1,0 +1,120 @@
+package model
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	uv "github.com/charmbracelet/ultraviolet"
+
+	"github.com/stubbedev/lys/agents/internal/tui/chat"
+	"github.com/stubbedev/lys/agents/internal/tui/common"
+	"github.com/stubbedev/lys/agents/internal/tui/message"
+	"github.com/stubbedev/lys/agents/internal/tui/message/messagetest"
+	"github.com/stubbedev/lys/agents/internal/tui/styles"
+)
+
+func benchStyles() *styles.Styles {
+	return common.DefaultCommon(nil).Styles
+}
+
+// buildSession returns n alternating user/assistant items, each assistant
+// carrying a reasoning trace and a text body, as a session that has already
+// scrolled well past the viewport.
+func buildSession(n int) []chat.MessageItem {
+	sty := benchStyles()
+	items := make([]chat.MessageItem, 0, n*2)
+	for i := range n {
+		um := &message.Message{ID: fmt.Sprintf("u%d", i), Role: message.User}
+		messagetest.AppendContent(um, fmt.Sprintf("Question %d: can you walk me through how the cache invalidation works here?", i))
+		items = append(items, chat.NewUserMessageItem(sty, um))
+
+		am := &message.Message{ID: fmt.Sprintf("a%d", i), Role: message.Assistant}
+		for j := range 20 {
+			messagetest.AppendReasoningContent(am, fmt.Sprintf("Considering angle %d of question %d in some detail.\n", j, i))
+		}
+		messagetest.FinishThinking(am)
+		messagetest.AppendContent(am, strings.Repeat("Here is a paragraph of the answer body that wraps across lines. ", 12))
+		messagetest.AddFinish(am, message.FinishReasonEndTurn)
+		items = append(items, chat.NewAssistantMessageItem(sty, am))
+	}
+	return items
+}
+
+func benchDraw(b *testing.B, items []chat.MessageItem, mutate func(i int)) {
+	u := newTestUI()
+	u.chat.SetMessages("", items...)
+	u.updateLayoutAndSize()
+	const w, h = 140, 40
+	scr := uv.NewScreenBuffer(w, h)
+	area := uv.Rect(0, 0, w, h)
+
+	b.ResetTimer()
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		if mutate != nil {
+			mutate(i)
+		}
+		u.chat.Draw(scr, area)
+	}
+}
+
+// BenchmarkDrawIdle is the steady-state cost: nothing changed since the
+// last frame. This is what a spinner tick costs.
+func BenchmarkDrawIdle(b *testing.B) {
+	for _, n := range []int{10, 100, 400} {
+		b.Run(fmt.Sprintf("msgs=%d", n*2), func(b *testing.B) {
+			benchDraw(b, buildSession(n), nil)
+		})
+	}
+}
+
+// BenchmarkDrawStreaming is a frame during an active turn: the last
+// assistant message grows by one reasoning delta per frame. The two
+// shapes matter because the stable-prefix cache in streamingMarkdown
+// advances on blank lines, so a trace with paragraph breaks keeps a
+// small trailing partial while one without grows its trail up to
+// relaxBoundaryAfter.
+func BenchmarkDrawStreaming(b *testing.B) {
+	shapes := []struct {
+		name       string
+		blankEvery int
+	}{
+		{"no-blank-lines", 0},
+		{"blank-every-8", 8},
+	}
+	for _, sh := range shapes {
+		b.Run(sh.name, func(b *testing.B) {
+			items := buildSession(10)
+			live := &message.Message{ID: "live", Role: message.Assistant}
+			item := chat.NewAssistantMessageItem(benchStyles(), live).(*chat.AssistantMessageItem)
+			items = append(items, item)
+			benchDraw(b, items, func(i int) {
+				messagetest.AppendReasoningContent(live, fmt.Sprintf("Delta %d of the reasoning trace here.\n", i))
+				if sh.blankEvery > 0 && i%sh.blankEvery == sh.blankEvery-1 {
+					messagetest.AppendReasoningContent(live, "\n")
+				}
+				item.SetMessage(live)
+			})
+		})
+	}
+}
+
+// BenchmarkDrawSpinnerTick isolates an animation tick over an unchanged
+// live message: a large reasoning body with no new token. This is the
+// 20Hz clock cost while the model thinks or a tool runs. The prefixed
+// body must come from the cache so only the spinner suffix re-renders;
+// a re-split and re-prefix of the whole body here means the cache is
+// being bypassed on spinner frames.
+func BenchmarkDrawSpinnerTick(b *testing.B) {
+	items := buildSession(10)
+	live := &message.Message{ID: "live", Role: message.Assistant}
+	for j := range 200 {
+		messagetest.AppendReasoningContent(live, fmt.Sprintf("Reasoning paragraph %d that is already fully rendered.\n", j))
+	}
+	item := chat.NewAssistantMessageItem(benchStyles(), live).(*chat.AssistantMessageItem)
+	items = append(items, item)
+	benchDraw(b, items, func(_ int) {
+		item.SetMessage(live)
+	})
+}

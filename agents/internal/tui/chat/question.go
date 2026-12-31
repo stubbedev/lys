@@ -1,0 +1,218 @@
+package chat
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/stubbedev/lys/agents/internal/tui/agent/tools"
+	"github.com/stubbedev/lys/agents/internal/tui/stringext"
+	"github.com/stubbedev/lys/agents/internal/tui/styles"
+)
+
+// QuestionToolRenderContext renders question tool messages. Parsed
+// input and result are cached because chat items re-render on every
+// resize and animation frame while visible, but the tool call input
+// and result are immutable once set.
+type QuestionToolRenderContext struct {
+	paramsInput string
+	params      tools.QuestionParams
+	paramsErr   bool
+
+	blocksContent string
+	blocks        []questionBlock
+}
+
+// parseParams parses the tool call input, caching by input string.
+func (q *QuestionToolRenderContext) parseParams(input string) (tools.QuestionParams, bool) {
+	if q.paramsInput != input {
+		q.params = tools.QuestionParams{}
+		q.paramsErr = json.Unmarshal([]byte(input), &q.params) != nil
+		q.paramsInput = input
+	}
+	return q.params, !q.paramsErr
+}
+
+// parseBlocks parses the tool result content, caching by content string.
+func (q *QuestionToolRenderContext) parseBlocks(content string) []questionBlock {
+	if q.blocksContent != content {
+		q.blocks = parseQuestionBlocks(content)
+		q.blocksContent = content
+	}
+	return q.blocks
+}
+
+// RenderTool implements the [ToolRenderer] interface.
+func (q *QuestionToolRenderContext) RenderTool(sty *styles.Styles, width int, opts *ToolRenderOpts) string {
+	return renderStandardTool(sty, width, opts, opts.Name, ToolOutcome{Duration: opts.Elapsed}, func() ([]string, bool) {
+		params, ok := q.parseParams(opts.ToolCall.Input)
+		return []string{questionSummary(sty, params)}, ok
+	}, func() string {
+		body := formatQuestionAnswers(sty, q.parseBlocks(opts.Result.Content), width)
+		if body == "" {
+			return ""
+		}
+		return sty.Tool.Body.Render(body)
+	})
+}
+
+// questionSummary builds a short header summary from the question params.
+func questionSummary(sty *styles.Styles, params tools.QuestionParams) string {
+	mark := sty.Display.Marks().Truncation
+	n := len(params.Questions)
+	if n == 0 {
+		return ""
+	}
+	if n == 1 {
+		return stringext.Truncate(params.Questions[0].Question, 60, mark)
+	}
+	first := stringext.Truncate(params.Questions[0].Question, 40, mark)
+	return fmt.Sprintf("%s (+%d more)", first, n-1)
+}
+
+// questionBlock holds a parsed Q&A block from the tool result.
+type questionBlock struct {
+	question string
+	answer   string
+	notes    []string
+}
+
+// parseQuestionBlocks splits the tool result into per-question blocks,
+// correctly handling the Notes subsection within each block.
+func parseQuestionBlocks(content string) []questionBlock {
+	// Split on "QN: " boundaries rather than \n\n since notes
+	// introduce extra \n\n within a single question block.
+	var rawBlocks []string
+	lines := strings.Split(content, "\n")
+	var current []string
+	for _, line := range lines {
+		if strings.HasPrefix(line, "Q") && len(current) > 0 {
+			rest := strings.TrimPrefix(line, "Q")
+			if idx := strings.IndexByte(rest, ':'); idx > 0 {
+				allDigits := true
+				for _, c := range rest[:idx] {
+					if c < '0' || c > '9' {
+						allDigits = false
+						break
+					}
+				}
+				if allDigits {
+					rawBlocks = append(rawBlocks, strings.Join(current, "\n"))
+					current = nil
+				}
+			}
+		}
+		current = append(current, line)
+	}
+	if len(current) > 0 {
+		rawBlocks = append(rawBlocks, strings.Join(current, "\n"))
+	}
+
+	blocks := make([]questionBlock, 0, len(rawBlocks))
+	for _, raw := range rawBlocks {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+
+		var b questionBlock
+
+		// Strip the "QN: <question>\n" prefix.
+		if nlIdx := strings.IndexByte(raw, '\n'); nlIdx >= 0 {
+			b.question = strings.TrimSpace(raw[:nlIdx])
+			// Remove the "QN: " prefix from the question text.
+			if colonIdx := strings.Index(b.question, ": "); colonIdx >= 0 {
+				b.question = b.question[colonIdx+2:]
+			}
+			raw = raw[nlIdx+1:]
+		}
+
+		// Split off notes section if present.
+		if notesIdx := strings.Index(raw, "\n\nNotes:"); notesIdx >= 0 {
+			b.answer = strings.TrimSpace(raw[:notesIdx])
+			notesRaw := raw[notesIdx+len("\n\nNotes:"):]
+			for noteLine := range strings.SplitSeq(notesRaw, "\n") {
+				noteLine = strings.TrimSpace(noteLine)
+				if after, ok := strings.CutPrefix(noteLine, "- "); ok {
+					b.notes = append(b.notes, after)
+				}
+			}
+		} else {
+			b.answer = strings.TrimSpace(raw)
+		}
+
+		blocks = append(blocks, b)
+	}
+
+	return blocks
+}
+
+// formatQuestionAnswers formats parsed answer blocks with styling
+// for display in the chat body.
+func formatQuestionAnswers(sty *styles.Styles, blocks []questionBlock, width int) string {
+	if len(blocks) == 0 {
+		return ""
+	}
+
+	var lines []string
+	for _, b := range blocks {
+		icon := sty.Tool.IconSuccess.Render()
+		answer := styleAnswer(sty, b.answer)
+
+		// Show question text in subtle style, answer on same line.
+		qText := sty.Tool.TodoStatusNote.Render(b.question)
+		line := fmt.Sprintf("%s %s %s", icon, qText, answer)
+		line = ansi.Truncate(line, width, sty.Display.Marks().Truncation)
+		lines = append(lines, line)
+
+		for _, note := range b.notes {
+			noteLine := sty.Tool.TodoStatusNote.Render("  ╰ " + note)
+			noteLine = ansi.Truncate(noteLine, width, sty.Display.Marks().Truncation)
+			lines = append(lines, noteLine)
+		}
+	}
+
+	return strings.Join(lines, "\n")
+}
+
+// styleAnswer extracts the meaningful part of an answer string and styles it.
+// styleAnswer extracts the meaningful part of an answer string and styles it.
+// An answer may span multiple lines (e.g. multi-choice selections plus a
+// custom fill-in), so each line is styled independently and rejoined.
+func styleAnswer(sty *styles.Styles, answer string) string {
+	answer = strings.TrimSpace(answer)
+	lines := strings.Split(answer, "\n")
+	styled := make([]string, 0, len(lines))
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		styled = append(styled, styleAnswerLine(sty, line))
+	}
+	return strings.Join(styled, sty.Tool.TodoStatusNote.Render(", "))
+}
+
+// styleAnswerLine styles a single answer line.
+func styleAnswerLine(sty *styles.Styles, answer string) string {
+	switch {
+	case answer == "User answered: yes":
+		return sty.Tool.TodoCompletedIcon.Render("Yes")
+	case answer == "User answered: no":
+		return sty.Tool.StateCancelled.Render("No")
+	case strings.HasPrefix(answer, "User selected:"):
+		selected := strings.TrimPrefix(answer, "User selected: ")
+		selected = strings.Trim(selected, "[]\"")
+		selected = strings.ReplaceAll(selected, "\",\"", ", ")
+		return sty.Tool.ParamMain.Render(selected)
+	case strings.HasPrefix(answer, "User provided:"):
+		text := strings.TrimPrefix(answer, "User provided: ")
+		return sty.Tool.ParamMain.Render(text)
+	case answer == "User skipped this question":
+		return sty.Tool.StateCancelled.Render("Skipped")
+	default:
+		return answer
+	}
+}

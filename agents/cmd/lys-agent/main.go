@@ -9,15 +9,16 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
-	"time"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/agentsock"
 	"github.com/stubbedev/lys/agents/internal/tui"
+	"github.com/stubbedev/lys/agents/internal/tui/bridge"
 	"github.com/stubbedev/lys/desktop/formercommand"
 	"github.com/stubbedev/lys/lib/buildinfo"
 	"github.com/stubbedev/lys/lib/xdg"
@@ -30,12 +31,16 @@ const (
 	exitUsage  = 2
 )
 
-const usage = `Usage: ` + agentsapi.CLIProgram + ` [--approve-all | --version | --help]
+const usage = `Usage: ` + agentsapi.CLIProgram + ` [options]
 
 The coding agents in the terminal, for the project in the folder it is started
 in. lysctl agent asks them from a script, and lists the sessions and models.
 
 Options:
+  -s, --session ID
+                 go on with the session whose ID begins so
+  -C, --continue
+                 go on with the last session of the project
   --approve-all  begin with a session that never asks, whatever the settings
                  say; what your rules deny stays denied
   --version      print the version and exit
@@ -47,9 +52,15 @@ var errNoTerminal = errors.New("it needs a terminal; lysctl agent run asks from 
 // invocation is where the program was started.
 type invocation struct {
 	stdout io.Writer
-	// terminal is the client that shows in the terminal. The session it begins
-	// with has the approvals, the config's for "".
-	terminal func(ctx context.Context, approvals agentsapi.Approvals) error
+	// terminal is the client that shows in the terminal.
+	terminal func(ctx context.Context, start start) error
+}
+
+// start is how the client starts.
+type start struct {
+	tui.Begin
+	// approvals are those of the session it begins with, the config's for "".
+	approvals agentsapi.Approvals
 }
 
 func main() {
@@ -68,7 +79,7 @@ func isTerminal(f *os.File) bool {
 	return err == nil
 }
 
-func inTerminal(ctx context.Context, approvals agentsapi.Approvals) error {
+func inTerminal(ctx context.Context, start start) error {
 	if !isTerminal(os.Stdin) || !isTerminal(os.Stdout) {
 		return errNoTerminal
 	}
@@ -84,9 +95,14 @@ func inTerminal(ctx context.Context, approvals agentsapi.Approvals) error {
 	if err != nil {
 		return err
 	}
-	return tui.Run(ctx, tui.Config{
-		Service: agentsock.NewClient(path), Editor: tui.EditorOf(os.Getenv), Dir: dir, Home: home, Environ: os.Environ, Approvals: approvals, Zone: time.Local, Now: time.Now,
-	})
+	config, ok := xdg.OS.ConfigDir(agentsapi.CLIProgram)
+	if !ok {
+		return errors.New("neither XDG_CONFIG_HOME nor HOME names a folder for the settings")
+	}
+	return tui.Run(ctx, bridge.Config{
+		Service: agentsock.NewClient(path), Dir: dir, Home: home, Environ: os.Environ, Shell: bridge.POSIXShell{},
+		Settings: filepath.Join(config, "terminal.json"), Approvals: start.approvals,
+	}, start.Begin, tui.Terminal{In: os.Stdin, Out: os.Stdout, Parting: os.Stderr})
 }
 
 func (at invocation) command(ctx context.Context, args []string) (int, error) {
@@ -94,6 +110,11 @@ func (at invocation) command(ctx context.Context, args []string) (int, error) {
 	fs.SetOutput(io.Discard)
 	approveAll := fs.Bool("approve-all", false, "")
 	version := fs.Bool("version", false, "")
+	var start start
+	fs.StringVar(&start.Session, "session", "", "")
+	fs.StringVar(&start.Session, "s", "", "")
+	fs.BoolVar(&start.Last, "continue", false, "")
+	fs.BoolVar(&start.Last, "C", false, "")
 	switch err := fs.Parse(args); {
 	case errors.Is(err, flag.ErrHelp):
 		fmt.Fprint(at.stdout, usage)
@@ -109,11 +130,13 @@ func (at invocation) command(ctx context.Context, args []string) (int, error) {
 		fmt.Fprintln(at.stdout, agentsapi.CLIProgram, buildinfo.Version())
 		return exitOK, nil
 	}
-	var approvals agentsapi.Approvals
-	if *approveAll {
-		approvals = agentsapi.ApproveAll
+	if start.Session != "" && start.Last {
+		return exitUsage, errors.New("--session and --continue exclude each other")
 	}
-	switch err := at.terminal(ctx, approvals); {
+	if *approveAll {
+		start.approvals = agentsapi.ApproveAll
+	}
+	switch err := at.terminal(ctx, start); {
 	case errors.Is(err, errNoTerminal):
 		return exitUsage, err
 	case err != nil:

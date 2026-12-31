@@ -585,6 +585,7 @@
       "agents/agentsapi",
       "agents/agentsock",
       "agents/internal/tui",
+      "agents/internal/tui/bridge",
       "desktop/formercommand",
       "lib/buildinfo",
       "lib/xdg"
@@ -598,9 +599,9 @@
       "io",
       "os",
       "os/signal",
+      "path/filepath",
       "strings",
-      "syscall",
-      "time"
+      "syscall"
     ],
     "testImports": [
       "lib/testhome"
@@ -1175,39 +1176,231 @@
   "agents/internal/tui": {
     "imports": [
       "agents/agentsapi",
-      "agents/desk",
-      "agents/internal/client/locale",
-      "desktop/i18n",
-      "desktop/i18n/shelllocale",
-      "lib/diff",
-      "lib/fileuri",
-      "lib/highlight",
-      "lib/text",
-      "lib/urischeme",
-      "lib/xdg"
+      "agents/internal/tui/bridge",
+      "agents/internal/tui/common",
+      "agents/internal/tui/exitbanner",
+      "agents/internal/tui/model",
+      "agents/internal/tui/styles"
     ],
     "external": [
-      "charm.land/bubbles/v2/key",
-      "charm.land/bubbles/v2/textarea",
-      "charm.land/bubbles/v2/textinput",
       "charm.land/bubbletea/v2",
-      "charm.land/lipgloss/v2",
-      "cmp",
       "context",
       "errors",
       "fmt",
       "github.com/charmbracelet/colorprofile",
+      "github.com/charmbracelet/x/term",
+      "io"
+    ],
+    "testImports": [
+      "agents/internal/servicetest",
+      "desktop/config",
+      "desktop/shell/windowtest",
+      "lib/diff",
+      "lib/mediatype",
+      "lib/render",
+      "lib/testhome",
+      "ui/fontfiles"
+    ],
+    "testExternal": [
+      "bytes",
+      "cmp",
+      "github.com/charmbracelet/ultraviolet",
       "github.com/charmbracelet/x/ansi",
-      "github.com/yuin/goldmark",
-      "github.com/yuin/goldmark/ast",
-      "github.com/yuin/goldmark/extension",
-      "github.com/yuin/goldmark/extension/ast",
-      "github.com/yuin/goldmark/text",
-      "net/http",
+      "github.com/charmbracelet/x/ansi/kitty",
+      "image",
+      "image/color",
+      "image/draw",
+      "image/png",
       "os",
-      "os/exec",
+      "path/filepath",
+      "reflect",
+      "strings",
+      "testing",
+      "testing/synctest",
+      "time"
+    ]
+  },
+  "agents/internal/tui/agent": {
+    "imports": [
+      "agents/internal/tui/config",
+      "agents/internal/tui/message",
+      "agents/internal/tui/subagents",
+      "agents/internal/tui/toolname"
+    ],
+    "external": [
+      "embed",
+      "encoding/json",
+      "slices",
+      "strings"
+    ]
+  },
+  "agents/internal/tui/agent/notify": {
+    "imports": [
+      "agents/internal/tui/catalog"
+    ]
+  },
+  "agents/internal/tui/agent/tools": {
+    "imports": [
+      "agents/internal/tui/toolname"
+    ],
+    "external": [
+      "embed",
+      "encoding/json",
+      "fmt",
+      "strings",
+      "sync"
+    ]
+  },
+  "agents/internal/tui/agent/tools/mcp": {
+    "imports": [
+      "agents/internal/tui/config"
+    ],
+    "external": [
+      "fmt",
+      "strings",
+      "time"
+    ]
+  },
+  "agents/internal/tui/anim": {
+    "imports": [
+      "agents/internal/tui/csync"
+    ],
+    "external": [
+      "charm.land/lipgloss/v2",
+      "encoding/hex",
+      "fmt",
+      "github.com/lucasb-eyer/go-colorful",
+      "github.com/zeebo/xxh3",
+      "image/color",
+      "math/rand/v2",
+      "strconv",
+      "strings",
+      "sync/atomic",
+      "time"
+    ],
+    "testExternal": [
+      "github.com/charmbracelet/x/ansi",
+      "github.com/stretchr/testify/require",
+      "testing"
+    ]
+  },
+  "agents/internal/tui/bridge": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/desk",
+      "agents/internal/process",
+      "agents/internal/tui/agent",
+      "agents/internal/tui/agent/notify",
+      "agents/internal/tui/agent/tools",
+      "agents/internal/tui/agent/tools/mcp",
+      "agents/internal/tui/catalog",
+      "agents/internal/tui/checkpoints",
+      "agents/internal/tui/commands",
+      "agents/internal/tui/common",
+      "agents/internal/tui/config",
+      "agents/internal/tui/csync",
+      "agents/internal/tui/history",
+      "agents/internal/tui/hooks",
+      "agents/internal/tui/lsp",
+      "agents/internal/tui/message",
+      "agents/internal/tui/oauth",
+      "agents/internal/tui/proto",
+      "agents/internal/tui/pubsub",
+      "agents/internal/tui/question",
+      "agents/internal/tui/session",
+      "agents/internal/tui/skills",
+      "agents/internal/tui/subagents",
+      "agents/internal/tui/toolname",
+      "agents/internal/tui/util",
+      "agents/internal/tui/workspace",
+      "agents/tool",
+      "agents/toolname",
+      "desktop/config",
+      "lib/atomicfile",
+      "lib/posixsh",
+      "lib/xdg"
+    ],
+    "external": [
+      "charm.land/bubbletea/v2",
+      "cmp",
+      "context",
+      "encoding/base64",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io/fs",
+      "net/url",
+      "os",
+      "path/filepath",
+      "regexp",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "agents/internal/servicetest",
+      "lib/urischeme"
+    ],
+    "testExternal": [
+      "reflect",
+      "testing",
+      "testing/synctest"
+    ]
+  },
+  "agents/internal/tui/browser": {
+    "imports": [
+      "desktop/opener"
+    ]
+  },
+  "agents/internal/tui/catalog": {
+    "imports": [
+      "desktop/config"
+    ],
+    "external": [
+      "slices"
+    ]
+  },
+  "agents/internal/tui/chat": {
+    "imports": [
+      "agents/internal/tui/agent",
+      "agents/internal/tui/agent/tools",
+      "agents/internal/tui/anim",
+      "agents/internal/tui/common",
+      "agents/internal/tui/config",
+      "agents/internal/tui/diff",
+      "agents/internal/tui/diffdetect",
+      "agents/internal/tui/home",
+      "agents/internal/tui/hooks",
+      "agents/internal/tui/keys",
+      "agents/internal/tui/list",
+      "agents/internal/tui/lsp",
+      "agents/internal/tui/message",
+      "agents/internal/tui/stringext",
+      "agents/internal/tui/styles",
+      "agents/internal/tui/toolname",
+      "agents/internal/tui/xchroma"
+    ],
+    "external": [
+      "charm.land/bubbles/v2/key",
+      "charm.land/bubbletea/v2",
+      "charm.land/glamour/v2",
+      "charm.land/lipgloss/v2",
+      "cmp",
+      "encoding/binary",
+      "encoding/json",
+      "encoding/xml",
+      "fmt",
+      "github.com/charmbracelet/x/ansi",
+      "image",
+      "image/color",
+      "maps",
+      "net/url",
+      "os",
       "path/filepath",
       "slices",
+      "sort",
       "strconv",
       "strings",
       "sync/atomic",
@@ -1215,23 +1408,721 @@
       "unicode"
     ],
     "testImports": [
-      "agents/internal/servicetest",
-      "desktop/config",
-      "desktop/shell/windowtest",
+      "agents/internal/tui/catalog",
+      "agents/internal/tui/common/imagetest",
+      "agents/internal/tui/csync",
+      "agents/internal/tui/message/messagetest",
       "lib/mediatype",
-      "lib/render",
-      "lib/testhome",
-      "ui/fontfiles"
+      "lib/testbuild"
     ],
     "testExternal": [
+      "encoding/base64",
       "github.com/charmbracelet/ultraviolet",
+      "github.com/charmbracelet/x/exp/golden",
+      "github.com/stretchr/testify/assert",
+      "github.com/stretchr/testify/require",
+      "github.com/stubbedev/memory-go",
+      "regexp",
+      "testing"
+    ]
+  },
+  "agents/internal/tui/checkpoints": {
+    "imports": [
+      "agents/agentsapi"
+    ],
+    "external": [
+      "fmt"
+    ]
+  },
+  "agents/internal/tui/clipboard": {
+    "external": [
+      "bytes",
+      "context",
+      "errors",
+      "golang.design/x/clipboard",
+      "time"
+    ]
+  },
+  "agents/internal/tui/commands": {
+    "imports": [
+      "agents/internal/tui/skills"
+    ],
+    "external": [
+      "cmp",
+      "errors",
+      "maps",
+      "slices",
+      "strings",
+      "unicode",
+      "unicode/utf8"
+    ]
+  },
+  "agents/internal/tui/common": {
+    "imports": [
+      "agents/internal/tui/catalog",
+      "agents/internal/tui/clipboard",
+      "agents/internal/tui/config",
+      "agents/internal/tui/diffview",
+      "agents/internal/tui/home",
+      "agents/internal/tui/keys",
+      "agents/internal/tui/notification",
+      "agents/internal/tui/styles",
+      "agents/internal/tui/subagents",
+      "agents/internal/tui/util",
+      "agents/internal/tui/workspace",
+      "agents/internal/tui/xchroma"
+    ],
+    "external": [
+      "bytes",
+      "charm.land/bubbletea/v2",
+      "charm.land/glamour/v2",
+      "charm.land/glamour/v2/ansi",
+      "charm.land/lipgloss/v2",
+      "cmp",
+      "context",
+      "encoding/base64",
+      "errors",
+      "fmt",
+      "github.com/alecthomas/chroma/v2",
+      "github.com/alecthomas/chroma/v2/formatters",
+      "github.com/alecthomas/chroma/v2/lexers",
+      "github.com/alecthomas/chroma/v2/styles",
+      "github.com/charmbracelet/colorprofile",
+      "github.com/charmbracelet/ultraviolet",
+      "github.com/charmbracelet/x/ansi",
+      "github.com/charmbracelet/x/ansi/kitty",
+      "github.com/charmbracelet/x/exp/strings",
+      "golang.org/x/text/cases",
+      "golang.org/x/text/language",
+      "hash/fnv",
+      "image",
+      "image/color",
+      "image/gif",
+      "image/jpeg",
+      "image/png",
+      "io",
+      "log/slog",
+      "net/http",
+      "os",
+      "os/exec",
+      "path/filepath",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "agents/internal/tui/common/imagetest",
+      "lib/mediatype",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "github.com/stretchr/testify/assert",
+      "github.com/stretchr/testify/require",
+      "testing"
+    ]
+  },
+  "agents/internal/tui/common/imagetest": {
+    "imports": [
+      "agents/internal/tui/common",
+      "agents/internal/tui/config",
+      "lib/mediatype"
+    ],
+    "external": [
+      "bytes",
+      "charm.land/bubbletea/v2",
+      "fmt",
+      "github.com/stretchr/testify/require",
       "image",
       "image/color",
       "image/png",
       "reflect",
+      "testing"
+    ]
+  },
+  "agents/internal/tui/completions": {
+    "imports": [
+      "agents/internal/tui/agent/tools/mcp",
+      "agents/internal/tui/fsext",
+      "agents/internal/tui/list",
+      "agents/internal/tui/message",
+      "agents/internal/tui/styles"
+    ],
+    "external": [
+      "charm.land/bubbletea/v2",
+      "charm.land/lipgloss/v2",
+      "context",
+      "github.com/charmbracelet/x/ansi",
+      "github.com/sahilm/fuzzy",
+      "path/filepath",
+      "slices",
+      "strconv",
+      "strings",
+      "sync",
+      "unicode"
+    ],
+    "testExternal": [
+      "github.com/stretchr/testify/require",
+      "testing"
+    ]
+  },
+  "agents/internal/tui/config": {
+    "imports": [
+      "agents/internal/tui/catalog",
+      "agents/internal/tui/csync",
+      "agents/internal/tui/oauth",
+      "desktop/config"
+    ],
+    "external": [
+      "encoding/json",
+      "errors",
+      "fmt",
+      "maps",
+      "slices",
+      "strings"
+    ]
+  },
+  "agents/internal/tui/csync": {
+    "external": [
+      "encoding/json",
+      "iter",
+      "maps",
+      "sync"
+    ]
+  },
+  "agents/internal/tui/dialog": {
+    "imports": [
+      "agents/internal/tui/agent/tools/mcp",
+      "agents/internal/tui/browser",
+      "agents/internal/tui/catalog",
+      "agents/internal/tui/checkpoints",
+      "agents/internal/tui/commands",
+      "agents/internal/tui/common",
+      "agents/internal/tui/completions",
+      "agents/internal/tui/config",
+      "agents/internal/tui/keys",
+      "agents/internal/tui/list",
+      "agents/internal/tui/lsp",
+      "agents/internal/tui/message",
+      "agents/internal/tui/oauth",
+      "agents/internal/tui/question",
+      "agents/internal/tui/session",
+      "agents/internal/tui/styles",
+      "agents/internal/tui/util",
+      "agents/internal/tui/workspace"
+    ],
+    "external": [
+      "charm.land/bubbles/v2/help",
+      "charm.land/bubbles/v2/key",
+      "charm.land/bubbles/v2/spinner",
+      "charm.land/bubbles/v2/textarea",
+      "charm.land/bubbles/v2/textinput",
+      "charm.land/bubbles/v2/viewport",
+      "charm.land/bubbletea/v2",
+      "charm.land/lipgloss/v2",
+      "cmp",
+      "context",
+      "errors",
+      "fmt",
+      "github.com/charmbracelet/ultraviolet",
+      "github.com/charmbracelet/x/ansi",
+      "github.com/dustin/go-humanize",
+      "github.com/sahilm/fuzzy",
+      "golang.org/x/text/cases",
+      "golang.org/x/text/language",
+      "image",
+      "image/color",
+      "log/slog",
+      "maps",
+      "os",
+      "reflect",
+      "slices",
+      "sort",
+      "strconv",
+      "strings",
+      "sync",
+      "sync/atomic",
+      "time",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "agents/internal/tui/common/imagetest",
+      "agents/internal/tui/csync",
+      "agents/internal/tui/skills"
+    ],
+    "testExternal": [
+      "github.com/charmbracelet/x/ansi/kitty",
+      "github.com/stretchr/testify/assert",
+      "github.com/stretchr/testify/require",
+      "testing"
+    ]
+  },
+  "agents/internal/tui/diff": {
+    "external": [
+      "github.com/aymanbagabas/go-udiff",
+      "strings"
+    ]
+  },
+  "agents/internal/tui/diffdetect": {
+    "external": [
+      "strings"
+    ]
+  },
+  "agents/internal/tui/diffview": {
+    "imports": [
+      "agents/internal/tui/xchroma"
+    ],
+    "external": [
+      "charm.land/lipgloss/v2",
+      "fmt",
+      "github.com/alecthomas/chroma/v2",
+      "github.com/alecthomas/chroma/v2/lexers",
+      "github.com/aymanbagabas/go-udiff",
+      "github.com/charmbracelet/x/ansi",
+      "github.com/charmbracelet/x/exp/slice",
+      "image/color",
+      "math",
+      "slices",
+      "strconv",
+      "strings"
+    ],
+    "testExternal": [
+      "bytes",
+      "embed",
+      "encoding/json",
+      "github.com/alecthomas/chroma/v2/styles",
+      "github.com/charmbracelet/x/exp/golden",
+      "github.com/stretchr/testify/require",
+      "testing"
+    ],
+    "testEmbeds": [
+      "agents/internal/tui/diffview/testdata/TestDefault.after",
+      "agents/internal/tui/diffview/testdata/TestDefault.before",
+      "agents/internal/tui/diffview/testdata/TestLineBreakIssue.after",
+      "agents/internal/tui/diffview/testdata/TestLineBreakIssue.before",
+      "agents/internal/tui/diffview/testdata/TestMultipleHunks.after",
+      "agents/internal/tui/diffview/testdata/TestMultipleHunks.before",
+      "agents/internal/tui/diffview/testdata/TestNarrow.after",
+      "agents/internal/tui/diffview/testdata/TestNarrow.before",
+      "agents/internal/tui/diffview/testdata/TestTabs.after",
+      "agents/internal/tui/diffview/testdata/TestTabs.before"
+    ]
+  },
+  "agents/internal/tui/discovery": {},
+  "agents/internal/tui/exitbanner": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/internal/tui/config",
+      "agents/internal/tui/logo",
+      "agents/internal/tui/session",
+      "agents/internal/tui/styles",
+      "lib/buildinfo"
+    ],
+    "external": [
+      "charm.land/lipgloss/v2",
+      "fmt",
+      "github.com/charmbracelet/x/ansi",
+      "github.com/charmbracelet/x/exp/charmtone",
+      "math/rand/v2",
+      "strings"
+    ],
+    "testExternal": [
+      "github.com/stretchr/testify/require",
+      "testing"
+    ]
+  },
+  "agents/internal/tui/fsext": {
+    "imports": [
+      "lib/gitignore"
+    ],
+    "external": [
+      "context",
+      "errors",
+      "github.com/charmbracelet/x/ansi",
+      "os",
+      "path/filepath",
+      "slices",
+      "strings"
+    ]
+  },
+  "agents/internal/tui/fuzzyrank": {
+    "external": [
+      "github.com/junegunn/fzf/src/algo",
+      "github.com/junegunn/fzf/src/util",
+      "slices",
+      "strings",
+      "unicode/utf8"
+    ]
+  },
+  "agents/internal/tui/history": {},
+  "agents/internal/tui/home": {
+    "external": [
+      "os",
+      "path/filepath",
+      "strings"
+    ]
+  },
+  "agents/internal/tui/hooks": {
+    "imports": [
+      "agents/internal/tui/config"
+    ],
+    "external": [
+      "encoding/json",
+      "fmt",
+      "strings"
+    ]
+  },
+  "agents/internal/tui/keys": {
+    "external": [
+      "charm.land/bubbles/v2/key",
+      "log/slog",
+      "maps",
+      "slices",
+      "strings",
+      "sync",
+      "sync/atomic"
+    ],
+    "testExternal": [
+      "fmt",
+      "github.com/stretchr/testify/require",
+      "os",
+      "reflect",
+      "testing"
+    ]
+  },
+  "agents/internal/tui/list": {
+    "imports": [
+      "agents/internal/tui/fuzzyrank",
+      "agents/internal/tui/stringext",
+      "agents/internal/tui/styles"
+    ],
+    "external": [
+      "charm.land/lipgloss/v2",
+      "github.com/charmbracelet/ultraviolet",
+      "github.com/charmbracelet/x/ansi",
+      "github.com/charmbracelet/x/ansi/kitty",
+      "github.com/rivo/uniseg",
+      "github.com/sahilm/fuzzy",
+      "image",
+      "slices",
+      "strings",
+      "unicode/utf8"
+    ],
+    "testExternal": [
+      "charm.land/glamour/v2",
+      "github.com/stretchr/testify/require",
+      "strconv",
+      "testing"
+    ]
+  },
+  "agents/internal/tui/logo": {
+    "imports": [
+      "agents/internal/tui/config",
+      "agents/internal/tui/styles"
+    ],
+    "external": [
+      "charm.land/lipgloss/v2",
+      "github.com/charmbracelet/x/ansi",
+      "image/color",
+      "strings"
+    ],
+    "testExternal": [
+      "github.com/stretchr/testify/require",
+      "testing"
+    ]
+  },
+  "agents/internal/tui/lsp": {
+    "external": [
+      "time"
+    ]
+  },
+  "agents/internal/tui/message": {
+    "imports": [
+      "agents/internal/tui/catalog",
+      "lib/urischeme"
+    ],
+    "external": [
+      "encoding/base64",
+      "errors",
+      "fmt",
+      "strconv",
+      "strings",
+      "time"
+    ]
+  },
+  "agents/internal/tui/message/messagetest": {
+    "imports": [
+      "agents/internal/tui/message"
+    ],
+    "external": [
+      "slices",
+      "time"
+    ]
+  },
+  "agents/internal/tui/model": {
+    "imports": [
+      "agents/agentsapi",
+      "agents/internal/tui/agent",
+      "agents/internal/tui/agent/notify",
+      "agents/internal/tui/agent/tools",
+      "agents/internal/tui/agent/tools/mcp",
+      "agents/internal/tui/anim",
+      "agents/internal/tui/browser",
+      "agents/internal/tui/catalog",
+      "agents/internal/tui/chat",
+      "agents/internal/tui/checkpoints",
+      "agents/internal/tui/clipboard",
+      "agents/internal/tui/commands",
+      "agents/internal/tui/common",
+      "agents/internal/tui/completions",
+      "agents/internal/tui/config",
+      "agents/internal/tui/dialog",
+      "agents/internal/tui/fsext",
+      "agents/internal/tui/history",
+      "agents/internal/tui/home",
+      "agents/internal/tui/keys",
+      "agents/internal/tui/list",
+      "agents/internal/tui/logo",
+      "agents/internal/tui/lsp",
+      "agents/internal/tui/message",
+      "agents/internal/tui/notification",
+      "agents/internal/tui/oauth",
+      "agents/internal/tui/pubsub",
+      "agents/internal/tui/question",
+      "agents/internal/tui/session",
+      "agents/internal/tui/skills",
+      "agents/internal/tui/stringext",
+      "agents/internal/tui/styles",
+      "agents/internal/tui/subagents",
+      "agents/internal/tui/toolname",
+      "agents/internal/tui/util",
+      "agents/internal/tui/workspace",
+      "lib/atomicfile",
+      "lib/buildinfo",
+      "lib/mediatype"
+    ],
+    "external": [
+      "bytes",
+      "charm.land/bubbles/v2/cursor",
+      "charm.land/bubbles/v2/help",
+      "charm.land/bubbles/v2/key",
+      "charm.land/bubbles/v2/spinner",
+      "charm.land/bubbles/v2/textarea",
+      "charm.land/bubbletea/v2",
+      "charm.land/lipgloss/v2",
+      "cmp",
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "github.com/charmbracelet/ultraviolet",
+      "github.com/charmbracelet/ultraviolet/layout",
+      "github.com/charmbracelet/ultraviolet/screen",
+      "github.com/charmbracelet/x/ansi",
+      "github.com/charmbracelet/x/editor",
+      "github.com/charmbracelet/x/exp/strings",
+      "github.com/charmbracelet/x/powernap/pkg/lsp/protocol",
+      "github.com/clipperhouse/displaywidth",
+      "github.com/clipperhouse/uax29/v2/words",
+      "github.com/dustin/go-humanize",
+      "github.com/stubbedev/fsd",
+      "hash/fnv",
+      "image",
+      "io/fs",
+      "log/slog",
+      "maps",
+      "math/rand",
+      "net/http",
+      "net/url",
+      "os",
+      "os/exec",
+      "path/filepath",
       "regexp",
-      "testing",
-      "testing/synctest"
+      "slices",
+      "sort",
+      "strconv",
+      "strings",
+      "sync",
+      "sync/atomic",
+      "time",
+      "unicode",
+      "unicode/utf8"
+    ],
+    "testImports": [
+      "agents/internal/tui/common/imagetest",
+      "agents/internal/tui/csync",
+      "agents/internal/tui/message/messagetest",
+      "agents/internal/tui/proto",
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "github.com/charmbracelet/colorprofile",
+      "github.com/charmbracelet/x/ansi/kitty",
+      "github.com/charmbracelet/x/exp/golden",
+      "github.com/rivo/uniseg",
+      "github.com/stretchr/testify/assert",
+      "github.com/stretchr/testify/require",
+      "go/ast",
+      "go/parser",
+      "go/token",
+      "math/rand/v2",
+      "reflect",
+      "testing"
+    ]
+  },
+  "agents/internal/tui/notification": {
+    "imports": [
+      "lib/desktopnotify"
+    ],
+    "external": [
+      "charm.land/bubbletea/v2",
+      "encoding/base64",
+      "fmt",
+      "github.com/charmbracelet/x/ansi",
+      "log/slog",
+      "strings"
+    ],
+    "testExternal": [
+      "github.com/stretchr/testify/require",
+      "testing"
+    ]
+  },
+  "agents/internal/tui/oauth": {
+    "external": [
+      "context",
+      "fmt",
+      "log/slog",
+      "time"
+    ]
+  },
+  "agents/internal/tui/proto": {},
+  "agents/internal/tui/pubsub": {},
+  "agents/internal/tui/question": {},
+  "agents/internal/tui/session": {
+    "external": [
+      "errors",
+      "fmt",
+      "strings",
+      "time",
+      "unicode/utf8"
+    ]
+  },
+  "agents/internal/tui/skills": {
+    "imports": [
+      "agents/internal/tui/discovery",
+      "agents/internal/tui/stringext"
+    ],
+    "external": [
+      "errors",
+      "fmt",
+      "golang.org/x/text/unicode/norm",
+      "path/filepath",
+      "regexp",
+      "strings"
+    ]
+  },
+  "agents/internal/tui/stringext": {
+    "external": [
+      "golang.org/x/text/cases",
+      "golang.org/x/text/language",
+      "strings",
+      "unicode/utf8"
+    ]
+  },
+  "agents/internal/tui/styles": {
+    "imports": [
+      "agents/internal/tui/anim",
+      "agents/internal/tui/catalog",
+      "agents/internal/tui/config",
+      "agents/internal/tui/diffview"
+    ],
+    "external": [
+      "charm.land/bubbles/v2/help",
+      "charm.land/bubbles/v2/textarea",
+      "charm.land/bubbles/v2/textinput",
+      "charm.land/bubbletea/v2",
+      "charm.land/glamour/v2/ansi",
+      "charm.land/lipgloss/v2",
+      "fmt",
+      "github.com/alecthomas/chroma/v2",
+      "github.com/charmbracelet/x/exp/charmtone",
+      "github.com/rivo/uniseg",
+      "image/color",
+      "slices",
+      "strings"
+    ],
+    "testExternal": [
+      "github.com/charmbracelet/x/ansi",
+      "github.com/stretchr/testify/require",
+      "testing"
+    ]
+  },
+  "agents/internal/tui/subagents": {
+    "imports": [
+      "agents/internal/tui/discovery"
+    ],
+    "external": [
+      "time"
+    ]
+  },
+  "agents/internal/tui/toolname": {
+    "imports": [
+      "agents/toolname"
+    ],
+    "external": [
+      "slices",
+      "strings"
+    ]
+  },
+  "agents/internal/tui/util": {
+    "external": [
+      "charm.land/bubbletea/v2",
+      "time"
+    ]
+  },
+  "agents/internal/tui/workspace": {
+    "imports": [
+      "agents/internal/tui/agent",
+      "agents/internal/tui/agent/tools/mcp",
+      "agents/internal/tui/catalog",
+      "agents/internal/tui/checkpoints",
+      "agents/internal/tui/commands",
+      "agents/internal/tui/config",
+      "agents/internal/tui/history",
+      "agents/internal/tui/lsp",
+      "agents/internal/tui/message",
+      "agents/internal/tui/oauth",
+      "agents/internal/tui/proto",
+      "agents/internal/tui/question",
+      "agents/internal/tui/session",
+      "agents/internal/tui/skills",
+      "agents/internal/tui/subagents"
+    ],
+    "external": [
+      "charm.land/bubbletea/v2",
+      "context",
+      "errors",
+      "time"
+    ]
+  },
+  "agents/internal/tui/xchroma": {
+    "external": [
+      "charm.land/lipgloss/v2",
+      "fmt",
+      "github.com/alecthomas/chroma/v2",
+      "github.com/alecthomas/chroma/v2/lexers",
+      "image/color",
+      "io",
+      "strings",
+      "sync"
+    ],
+    "testExternal": [
+      "bytes",
+      "github.com/alecthomas/chroma/v2/styles",
+      "github.com/charmbracelet/x/ansi",
+      "github.com/stretchr/testify/require",
+      "testing"
     ]
   },
   "agents/library": {
