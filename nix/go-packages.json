@@ -2375,17 +2375,24 @@
     "imports": [
       "agents/agentsapi",
       "agents/model",
-      "agents/model/internal/eventstream/eventstreamtest"
+      "agents/model/internal/eventstream/eventstreamtest",
+      "desktop/config"
     ],
     "external": [
       "context",
       "encoding/json",
       "fmt",
-      "io",
+      "maps",
       "net/http",
+      "reflect",
       "slices",
       "strings",
       "sync"
+    ],
+    "testExternal": [
+      "errors",
+      "net/http/httptest",
+      "testing"
     ]
   },
   "agents/models": {

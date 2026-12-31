@@ -125,26 +125,18 @@ func (h *HTTP) read(ctx context.Context, c call, out any) error {
 // ollamaTells has the window that a model runs with, which is not the longest it
 // was made for: that one the server cuts requests to without a word.
 func ollamaTells(ctx context.Context, h *HTTP, ids []string) (map[string]detail, error) {
-	var running struct {
-		Models []struct {
-			Name   string `json:"name"`
-			Window int    `json:"context_length"`
-		} `json:"models"`
-	}
-	if err := h.read(ctx, call{method: http.MethodGet, address: h.base + "/api/ps"}, &running); err != nil {
+	var running OllamaRunning
+	if err := h.read(ctx, call{method: http.MethodGet, address: h.base + OllamaRunningPath}, &running); err != nil {
 		return nil, err
 	}
 	out := make(map[string]detail, len(ids))
 	for _, id := range ids {
-		body, err := json.Marshal(map[string]string{"model": id})
+		body, err := json.Marshal(OllamaShow{Model: id})
 		if err != nil {
 			return nil, err
 		}
-		var got struct {
-			Parameters string   `json:"parameters"`
-			Can        []string `json:"capabilities"`
-		}
-		if err := h.read(ctx, call{method: http.MethodPost, address: h.base + "/api/show", body: body}, &got); err != nil {
+		var got OllamaShown
+		if err := h.read(ctx, call{method: http.MethodPost, address: h.base + OllamaShowPath, body: body}, &got); err != nil {
 			return out, err
 		}
 		var d detail

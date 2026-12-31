@@ -51,7 +51,39 @@ type ollamaRequest struct {
 	Options  *ollamaOptions `json:"options,omitempty"`
 }
 
-func (ollama) path() string { return "/api/chat" }
+// The paths of Ollama's own API, under the provider's base URL.
+const (
+	OllamaChatPath    = "/api/chat"
+	OllamaRunningPath = "/api/ps"
+	OllamaShowPath    = "/api/show"
+)
+
+// OllamaRunning is what Ollama answers at OllamaRunningPath: the models it has
+// loaded.
+type OllamaRunning struct {
+	Models []OllamaLoaded `json:"models"`
+}
+
+// OllamaLoaded is a model that Ollama has loaded, with the window it runs with.
+type OllamaLoaded struct {
+	Name   string `json:"name"`
+	Window int    `json:"context_length"`
+}
+
+// OllamaShow asks Ollama at OllamaShowPath what it has of a model.
+type OllamaShow struct {
+	Model string `json:"model"`
+}
+
+// OllamaShown is what Ollama answers to OllamaShow.
+type OllamaShown struct {
+	// Parameters are those of the model's file, a name and a value to the line.
+	Parameters string `json:"parameters"`
+	// Can are the model's capabilities, none from a server too old to say.
+	Can []string `json:"capabilities"`
+}
+
+func (ollama) path() string { return OllamaChatPath }
 
 func (ollama) authorize(*http.Request, []byte, string) error { return nil }
 

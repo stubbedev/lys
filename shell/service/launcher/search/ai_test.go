@@ -403,11 +403,11 @@ func TestAIProviderHTTPFakes(t *testing.T) {
 
 	t.Run("ollama streams locally without a key", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/api/ps" {
+			if r.URL.Path == model.OllamaRunningPath {
 				http.NotFound(w, r)
 				return
 			}
-			if r.URL.Path != "/api/chat" || r.Header.Get("Authorization") != "" {
+			if r.URL.Path != model.OllamaChatPath || r.Header.Get("Authorization") != "" {
 				t.Errorf("request path %q headers %v", r.URL.Path, r.Header)
 			}
 			var body map[string]any
