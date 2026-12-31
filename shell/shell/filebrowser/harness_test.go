@@ -382,11 +382,16 @@ func (hs *harness) hasButton(name string) bool {
 // frame paints the whole surface at w x h as its window does and reads
 // back its pixels.
 func (hs *harness) frame(w, h int) func(x, y int) render.Color {
+	var at func(x, y int) render.Color
+	hs.do(func() { at = painted(hs.cfg.Root, w, h) })
+	return at
+}
+
+// painted lays root out at w x h, paints it and reads back its pixels.
+func painted(root widget.Widget, w, h int) func(x, y int) render.Color {
 	px := make([]uint8, w*h*4)
-	hs.do(func() {
-		lay(hs.cfg.Root, w, h)
-		hs.cfg.Root.Paint(render.New(px, w*4, w, h))
-	})
+	lay(root, w, h)
+	root.Paint(render.New(px, w*4, w, h))
 	return func(x, y int) render.Color {
 		i := (y*w + x) * 4
 		return render.RGBA(px[i+2], px[i+1], px[i], px[i+3])

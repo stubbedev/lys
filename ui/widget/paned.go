@@ -6,14 +6,81 @@ import (
 	"github.com/stubbedev/lys/ui/internal/style"
 )
 
-// panedHandleW is the divider's width along the paned's axis, a
-// one-pixel handle; panedHandleSlop is how far beyond it a
-// press still grabs, so the handle is easy to hit without being easy
-// to see; both at scale 1.
+// panedHandleW is the width of a divider, the line a drag moves to
+// resize what lies beside it, a one-pixel handle; panedHandleSlop is
+// how far beyond it a press still grabs, so the handle is easy to hit
+// without being easy to see; both at scale 1.
 const (
 	panedHandleW    = 1
 	panedHandleSlop = 6
 )
+
+// divider is the pointer's hold on a resizable edge, and the look and
+// the hit zone every one has: a Paned's between its panes, a Sidebar's
+// along its docked panel.
+type divider struct {
+	hovered, pressed bool
+}
+
+// hover tracks the pointer on the divider, and reports a change: a
+// repaint its owner owes.
+func (d *divider) hover(on bool) (changed bool) {
+	changed = d.hovered != on
+	d.hovered = on
+	return changed
+}
+
+// press tracks the press that drags the divider, as hover does the
+// pointer.
+func (d *divider) press(on bool) (changed bool) {
+	changed = d.pressed != on
+	d.pressed = on
+	return changed
+}
+
+// shade is the theme's colour of the line: the border's at rest,
+// brighter under the pointer, the accent while pressed, and the
+// disabled text's when its owner takes no input.
+func (d divider) shade(enabled bool) Color {
+	th := Current()
+	switch {
+	case !enabled:
+		return th.DisabledText()
+	case d.pressed:
+		return th.Accent
+	case d.hovered:
+		return th.TextMuted
+	}
+	return th.Border
+}
+
+// unstyled is the style of a divider no stylesheet has a node for.
+var unstyled style.Values
+
+// paint draws the divider over rect: the box layers sv declares, over
+// the theme's shade where it declares no background, its ends rounded
+// where it declares no radius.
+func (d divider) paint(cv *render.Canvas, sv *style.Values, rect render.Rect, enabled bool) {
+	radii := radiusOr(sv, min(rect.W, rect.H)/2)
+	fx := pushEffects(cv, sv, rect, radii)
+	cv = fx.cv
+	defer fx.pop()
+	paintBoxBehind(cv, sv, rect, radii, borderOf(sv), pickc(0, sv, style.PropBackgroundColor, d.shade(enabled)))
+	paintOutline(cv, sv, rect, radii)
+}
+
+// dividerGrabs reports whether pt is in the hit zone of the divider
+// whose line across axis is line: the line plus the slop either side,
+// generously overlapping what lies beside it.
+func dividerGrabs(line render.Rect, axis Axis, pt Point) bool {
+	slop := atScale(panedHandleSlop)
+	if axis == Column {
+		return pt.X >= line.X && pt.X < line.X+line.W &&
+			pt.Y >= line.Y-slop && pt.Y < line.Y+line.H+slop
+	}
+	return pt.Y >= line.Y && pt.Y < line.Y+line.H &&
+		pt.X >= line.X-slop && pt.X < line.X+line.W+slop
+}
 
 // Paned is a two-pane container with a draggable divider: children are
 // arranged along the axis (Row side by side, Column stacked), the
@@ -51,8 +118,8 @@ type Paned struct {
 	fromEnd     bool
 	arranged    int
 	arrangedSet bool
-	hovered     bool
-	pressed     bool
+	// handle is the divider between the panes.
+	handle divider
 	// moved is whether the drag under way moved the divider.
 	moved bool
 	// maxPos caps the position (SetMaxPosition); zero is no cap.
@@ -336,25 +403,9 @@ func (p *Paned) Paint(cv *render.Canvas) {
 	if !p.divided() {
 		return
 	}
-	th := Current()
-	bg := th.Border
-	switch {
-	case !IsEnabled(p):
-		bg = th.DisabledText()
-	case p.pressed:
-		bg = th.Accent
-	case p.hovered:
-		bg = th.TextMuted
-	}
-	sv := p.sep.style(&p.sep)
 	rect := p.sepRect()
 	ArrangeOwn(&p.sep, rect)
-	radii := radiusOr(sv, min(rect.W, rect.H)/2)
-	fx := pushEffects(cv, sv, rect, radii)
-	cv = fx.cv
-	defer fx.pop()
-	paintBoxBehind(cv, sv, rect, radii, borderOf(sv), pickc(0, sv, style.PropBackgroundColor, bg))
-	paintOutline(cv, sv, rect, radii)
+	p.handle.paint(cv, p.sep.style(&p.sep), rect, IsEnabled(p))
 }
 
 // sepRect is the divider's painted box: the separator's min size
@@ -377,17 +428,8 @@ func (p *Paned) handleRect() render.Rect {
 	return render.Rect{X: p.bounds.X + p.arranged, Y: p.bounds.Y, W: slot, H: p.bounds.H}
 }
 
-// inHandle reports whether p sits inside the handle's hit zone: the
-// handle plus its slop, generously overlapping the panes' edges.
-func (p *Paned) inHandle(pt Point) bool {
-	h, slop := p.handleRect(), atScale(panedHandleSlop)
-	if p.axis == Column {
-		return pt.X >= h.X && pt.X < h.X+h.W &&
-			pt.Y >= h.Y-slop && pt.Y < h.Y+h.H+slop
-	}
-	return pt.Y >= h.Y && pt.Y < h.Y+h.H &&
-		pt.X >= h.X-slop && pt.X < h.X+h.W+slop
-}
+// inHandle reports whether p sits inside the handle's hit zone.
+func (p *Paned) inHandle(pt Point) bool { return dividerGrabs(p.handleRect(), p.axis, pt) }
 
 // Role implements Roleer.
 func (p *Paned) Role() Role { return RoleSplitter }
@@ -436,21 +478,17 @@ func (p *Paned) AppendChildren(buf []Widget) []Widget {
 
 // SetHovered tracks the handle's hover shade.
 func (p *Paned) SetHovered(on bool) {
-	if p.hovered == on {
-		return
+	if p.handle.hover(on) {
+		p.invalidateStyle()
 	}
-	p.hovered = on
-	p.invalidateStyle()
 }
 
 // SetPressed tracks the drag's pressed shade and reports the press the
 // divider follows.
 func (p *Paned) SetPressed(on bool) {
-	if p.pressed == on {
-		return
+	if p.handle.press(on) {
+		p.invalidateStyle()
 	}
-	p.pressed = on
-	p.invalidateStyle()
 }
 
 // PressEnd implements PressEnder: the drag moving the divider is over.
@@ -511,7 +549,7 @@ func (p *Paned) CursorName() string {
 }
 
 func (p *Paned) hoverState() style.State {
-	return stateIf(p.hovered, style.Hover) | stateIf(p.pressed, style.Active)
+	return stateIf(p.handle.hovered, style.Hover) | stateIf(p.handle.pressed, style.Active)
 }
 
 func (p *Paned) elementName() (Widget, string) { return p, "paned" }

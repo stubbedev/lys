@@ -631,7 +631,6 @@ func (c *Browser) build() {
 	u.preview.SetSizeRequest(minPreviewW, 0)
 	u.preview.SetVisible(c.look.preview)
 	u.panes = widget.NewPaned(widget.Row, c.views(u), u.preview)
-	u.panes.AddClass("file-chooser-panes")
 	u.panes.SetEndSize(c.look.previewW)
 	u.panes.OnPositionChanged = func(int) { u.pv.Fit(previewBoxes(u.panes.EndSize())) }
 	u.panes.OnMoved = func() { c.look.previewW = u.panes.EndSize(); c.look.save() }

@@ -102,10 +102,6 @@ func (r *sidebarRow) highlight(hover, on bool, tell func(bool)) {
 	}
 }
 
-// sidebarHandle is the resize handle's half width either side of the
-// panel's edge at scale 1.
-const sidebarHandle = 3
-
 // Sidebar is an application sidebar beside
 // content: a header, groups of items with icons, badges and submenus,
 // and a footer. On a wide window it docks beside the content and
@@ -144,6 +140,8 @@ type Sidebar struct {
 	minWidth, maxWidth int
 	resize             dragGesture
 	resizeFrom         int
+	// handle is the divider along the docked panel that the drag holds.
+	handle divider
 
 	// OnWidthChanged fires with the expanded width after a drag
 	// resized it, for the app to keep.
@@ -356,16 +354,21 @@ func (s *Sidebar) SetResizable(min, max int) {
 	s.minWidth, s.maxWidth = min, max
 }
 
-// onHandle reports whether p is on the docked, expanded panel's edge
-// while the sidebar resizes.
+// resizes reports whether the docked, expanded panel's edge is a
+// divider the user drags.
+func (s *Sidebar) resizes() bool {
+	return s.maxWidth != 0 && !s.narrow && s.expanded && IsVisible(s.dock)
+}
+
+// edgeLine is the divider's line: the docked panel's last columns.
+func (s *Sidebar) edgeLine() render.Rect {
+	b, w := s.dock.Bounds(), atScale(panedHandleW)
+	return render.Rect{X: b.X + b.W - w, Y: b.Y, W: w, H: b.H}
+}
+
+// onHandle reports whether p is in the hit zone of the divider.
 func (s *Sidebar) onHandle(p Point) bool {
-	if s.maxWidth == 0 || s.narrow || !s.expanded || !IsVisible(s.dock) {
-		return false
-	}
-	edge := s.dock.Bounds().X + s.dock.Bounds().W
-	b := s.dock.Bounds()
-	h := atScale(sidebarHandle)
-	return p.Y >= b.Y && p.Y < b.Y+b.H && p.X >= edge-h && p.X < edge+h
+	return s.resizes() && dividerGrabs(s.edgeLine(), Row, p)
 }
 
 // HitTest takes the resize handle itself, and otherwise the panel and
@@ -375,6 +378,31 @@ func (s *Sidebar) HitTest(p Point) Widget {
 		return s
 	}
 	return s.composite.HitTest(p)
+}
+
+// Paint draws the sidebar, then the divider along the docked panel
+// while it resizes, as a Paned draws its own.
+func (s *Sidebar) Paint(cv *render.Canvas) {
+	s.composite.Paint(cv)
+	if s.resizes() {
+		s.handle.paint(cv, &unstyled, s.edgeLine(), IsEnabled(s))
+	}
+}
+
+// SetHovered tracks the pointer on the divider: the handle is all of
+// the sidebar a hit lands on, the panel and the content taking the
+// rest.
+func (s *Sidebar) SetHovered(on bool) {
+	if s.handle.hover(on) {
+		s.InvalidateRect(s.edgeLine())
+	}
+}
+
+// SetPressed tracks the press that drags the divider.
+func (s *Sidebar) SetPressed(on bool) {
+	if s.handle.press(on) {
+		s.InvalidateRect(s.edgeLine())
+	}
 }
 
 // CursorName is the resize cursor over the handle.

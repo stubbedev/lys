@@ -17,18 +17,6 @@
   background: var(--bg-elevated);
 }
 
-.file-chooser-body > separator,
-.file-chooser-panes > separator {
-  background: var(--border-subtle);
-}
-
-.file-chooser-body > separator:hover,
-.file-chooser-panes > separator:hover,
-.file-chooser-body > separator:active,
-.file-chooser-panes > separator:active {
-  background: var(--accent);
-}
-
 .file-chooser-place-icon {
   color: var(--accent);
 }

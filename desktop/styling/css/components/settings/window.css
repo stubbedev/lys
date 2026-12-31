@@ -3,12 +3,6 @@ window.settings-window {
   color: var(--fg-default);
 }
 
-window.settings-window paned > separator {
-  min-width: var(--space-sm);
-  margin-left: calc(-1 * var(--space-sm));
-  background-color: transparent;
-}
-
 .disclosure-chevron {
   transition: -gtk-icon-transform var(--duration-fast);
 }

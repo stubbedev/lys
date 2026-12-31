@@ -4,6 +4,10 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/evdev"
+	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/lib/xcursor"
 )
 
 // newTestSidebar builds a sidebar of a group with an active item, a
@@ -313,5 +317,119 @@ func TestSidebarItemHighlightFollowsThePointerAndTheFocus(t *testing.T) {
 	want := []string{"home true", "inbox true", "home false", "inbox false"}
 	if !slices.Equal(heard, want) {
 		t.Errorf("the rows heard %q, want %q", heard, want)
+	}
+}
+
+// laidDivider is a laid-out widget that resizes by a divider, and the
+// divider's line in it.
+type laidDivider struct {
+	root Widget
+	line render.Rect
+}
+
+// The room the dividers are laid out in.
+const dividerRoomW, dividerRoomH = 900, 400
+
+// The widgets a divider resizes, each laid out afresh.
+var laidDividers = []struct {
+	name string
+	lay  func(t *testing.T) laidDivider
+}{
+	{"paned", func(t *testing.T) laidDivider {
+		p := NewPaned(Row, NewSpacer(0, 0), NewSpacer(0, 0))
+		p.SetPosition(dividerRoomW / 3)
+		arrangeStill(t, p, dividerRoomW, dividerRoomH)
+		return laidDivider{root: p, line: p.sepRect()}
+	}},
+	{"sidebar", func(t *testing.T) laidDivider {
+		s, _ := newTestSidebar(t, dividerRoomW)
+		s.SetResizable(sidebarRail, dividerRoomW)
+		return laidDivider{root: s, line: s.edgeLine()}
+	}},
+}
+
+// A Sidebar's resizing edge is the divider a Paned has: the line as
+// wide, in the theme's shade at rest, under the pointer, while pressed
+// and when disabled, grabbed as far beside it and no farther, under
+// the same cursor.
+func TestEveryDividerLooksAndGrabsAlike(t *testing.T) {
+	// An opaque border reads back as itself over the panel a sidebar's
+	// line lies on, as it does over the nothing between two panes.
+	th := DarkTheme()
+	th.Border = render.RGB(0x30, 0x40, 0x50)
+	SetTheme(th)
+	t.Cleanup(func() { SetTheme(nil) })
+	before := func(line render.Rect) int { return line.X - atScale(panedHandleSlop) }
+	past := func(line render.Rect) int { return line.X + line.W + atScale(panedHandleSlop) }
+	rest := func(th *Theme) Color { return th.Border }
+	hovered := func(th *Theme) Color { return th.TextMuted }
+	for _, tc := range []struct {
+		name     string
+		pointer  func(line render.Rect) int
+		press    bool
+		disabled bool
+		grabs    bool
+		shade    func(th *Theme) Color
+	}{
+		{name: "on the line", pointer: func(line render.Rect) int { return line.X }, grabs: true, shade: hovered},
+		{name: "pressing the line", pointer: func(line render.Rect) int { return line.X }, press: true, grabs: true, shade: func(th *Theme) Color { return th.Accent }},
+		{name: "where the slop starts", pointer: before, grabs: true, shade: hovered},
+		{name: "before the slop", pointer: func(line render.Rect) int { return before(line) - 1 }, shade: rest},
+		{name: "where the slop ends", pointer: func(line render.Rect) int { return past(line) - 1 }, grabs: true, shade: hovered},
+		{name: "past the slop", pointer: past, shade: rest},
+		{name: "disabled", pointer: func(line render.Rect) int { return line.X }, disabled: true, shade: func(th *Theme) Color { return th.DisabledText() }},
+	} {
+		for _, d := range laidDividers {
+			t.Run(tc.name+"/"+d.name, func(t *testing.T) {
+				laid := d.lay(t)
+				if got, want := laid.line.W, atScale(panedHandleW); got != want {
+					t.Fatalf("the line %+v is %d wide, want %d", laid.line, got, want)
+				}
+				if tc.disabled {
+					laid.root.(interface{ SetEnabled(bool) }).SetEnabled(false)
+				}
+				at := Point{X: tc.pointer(laid.line), Y: laid.line.Y + laid.line.H/2}
+				r := &Router{Root: laid.root}
+				r.Move(at)
+				if tc.press {
+					r.Press(evdev.BTNLeft, at, 0, NoInputTime)
+				}
+				if grabs := r.Hovered() == laid.root; grabs != tc.grabs {
+					t.Errorf("the pointer at %v hovers %T: grabbing the divider is %v, want %v", at, r.Hovered(), grabs, tc.grabs)
+				}
+				if tc.grabs {
+					if got := HoverCursor(r.Hovered()); got != xcursor.ShapeColResize {
+						t.Errorf("the cursor on the divider is %q, want %q", got, xcursor.ShapeColResize)
+					}
+				}
+				data := paintTree(laid.root, dividerRoomW, dividerRoomH)
+				got := render.ColorFromBytes(data[at.Y*render.Stride(dividerRoomW)+laid.line.X*4:])
+				if want := tc.shade(Current()); got != want {
+					t.Errorf("the line paints %#08x, want %#08x", uint32(got), uint32(want))
+				}
+			})
+		}
+	}
+}
+
+// A sidebar that does not resize has no divider: its edge grabs
+// nothing, and paints the same with the pointer on it as without.
+func TestASidebarThatDoesNotResizeHasNoDivider(t *testing.T) {
+	s, _ := newTestSidebar(t, dividerRoomW)
+	line := s.edgeLine()
+	at := Point{X: line.X, Y: line.Y + line.H/2}
+	edge := func() Color {
+		data := paintTree(s, dividerRoomW, dividerRoomH)
+		return render.ColorFromBytes(data[at.Y*render.Stride(dividerRoomW)+at.X*4:])
+	}
+	away := edge()
+	r := &Router{Root: s}
+	r.Move(at)
+	if r.Hovered() == Widget(s) {
+		t.Error("the edge of a sidebar that does not resize grabs the pointer")
+	}
+	r.Press(evdev.BTNLeft, at, 0, NoInputTime)
+	if got := edge(); got != away {
+		t.Errorf("the edge paints %#08x under a press, want what it paints without, %#08x", uint32(got), uint32(away))
 	}
 }
