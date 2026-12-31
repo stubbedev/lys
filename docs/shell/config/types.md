@@ -957,9 +957,12 @@ Its API key is kept in the Secret Service, not here.
 
 | Field | Description |
 |---|---|
-| `type` | Type: `anthropic`, `openai`, Google's `gemini`, Amazon Bedrock (`bedrock`), an OpenAI-compatible endpoint (`openai-compat`) or local Ollama (`ollama`). |
-| `base-url` | Base URL of the endpoint; empty uses the type's default, that of the `region` for `bedrock`. `openai-compat` has none and needs one. |
+| `type` | Type: `anthropic`, `openai`, Google's `gemini`, Amazon Bedrock (`bedrock`), Azure OpenAI (`azure`), Google's Vertex AI (`vertex`), an OpenAI-compatible endpoint (`openai-compat`), or a server of models: `ollama`, `lmstudio`, `llamacpp`, `litellm` or `omlx`. |
+| `base-url` | Base URL of the endpoint; empty uses the type's default, that of the `region` for `bedrock` and of the `location` for `vertex`. `azure` and `openai-compat` have none and need one. |
 | `region` | AWS region that Amazon Bedrock is asked in; `bedrock` needs one, and no other type has any. |
+| `api-version` | Version of Azure's API, as `2025-04-01-preview`; empty asks the one that has no versions. Only `azure` has any. |
+| `project` | Google Cloud project that Vertex AI is asked in; `vertex` needs one, and no other type has any. |
+| `location` | Location that Vertex AI is asked in, as `global` or `europe-west1`; `vertex` needs one, and no other type has any. |
 | `headers` | Extra HTTP headers sent with every request. `${NAME}` in a value is a variable of the environment or of a `.env` file. |
 | `discover-models` | Discover the provider's models when models are listed. |
 | `models` | Models known for this provider. |
@@ -1144,8 +1147,14 @@ The protocol an AI provider speaks.
 | `"openai"` | OpenAI's Responses API; its Chat Completions API at a base-url of your own. |
 | `"gemini"` | Google's Gemini Interactions API. |
 | `"bedrock"` | Amazon Bedrock's Converse API. |
+| `"azure"` | Azure OpenAI: the Responses API, and Chat Completions for the models that have no other. |
+| `"vertex"` | Google's Vertex AI: Gemini, and the Claude models it offers. It is asked with the application default credentials of Google Cloud. |
 | `"openai-compat"` | An OpenAI-compatible Chat Completions endpoint. |
 | `"ollama"` | A local Ollama server. |
+| `"lmstudio"` | A local LM Studio server. |
+| `"llamacpp"` | A local llama.cpp server. |
+| `"litellm"` | A LiteLLM proxy. |
+| `"omlx"` | A local oMLX server. |
 
 ## LauncherQuicklink {#launcher-quicklink}
 

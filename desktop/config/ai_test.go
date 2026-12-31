@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -142,7 +145,7 @@ func TestAIProviderConfigSchemaDocumentsTheRegistry(t *testing.T) {
 	}
 	provider := defs["LauncherAIProvider"].(map[string]any)
 	pprops := provider["properties"].(map[string]any)
-	for _, key := range []string{"type", "base-url", "region", "headers", "discover-models", "models", "default-model", "recent-models", "timeout-seconds", "http1-only"} {
+	for _, key := range []string{"type", "base-url", "region", "api-version", "project", "location", "headers", "discover-models", "models", "default-model", "recent-models", "timeout-seconds", "http1-only"} {
 		if _, ok := pprops[key]; !ok {
 			t.Errorf("LauncherAIProvider lacks %q", key)
 		}
@@ -159,8 +162,8 @@ func TestAIProviderConfigSchemaDocumentsTheRegistry(t *testing.T) {
 	}
 	enum := defs["LauncherProviderType"].(map[string]any)
 	raw, _ := json.Marshal(enum)
-	for _, want := range []string{`"anthropic"`, `"openai"`, `"gemini"`, `"bedrock"`, `"openai-compat"`, `"ollama"`} {
-		if !strings.Contains(string(raw), want) {
+	for _, want := range LauncherProviderTypes() {
+		if !strings.Contains(string(raw), strconv.Quote(string(want))) {
 			t.Errorf("provider type schema %s lacks %s", raw, want)
 		}
 	}
@@ -251,6 +254,13 @@ func TestAIProviderValidationRefusesBadConfigurations(t *testing.T) {
 		"no region":        {"x", LauncherAIProvider{Type: ProviderBedrock}},
 		"unknown region":   {"x", LauncherAIProvider{Type: ProviderBedrock, Region: "moon-1"}},
 		"needless region":  {"x", LauncherAIProvider{Type: ProviderOpenAI, Region: "eu-north-1"}},
+		"needless version": {"x", LauncherAIProvider{Type: ProviderOpenAI, APIVersion: "2024-10-21"}},
+		"needless project": {"x", LauncherAIProvider{Type: ProviderGemini, Project: "p"}},
+		"azure needs url":  {"x", LauncherAIProvider{Type: ProviderAzure}},
+		"odd version":      {"x", LauncherAIProvider{Type: ProviderAzure, BaseURL: "https://me.openai.azure.com", APIVersion: "1&x=2"}},
+		"no project":       {"x", LauncherAIProvider{Type: ProviderVertex, Location: "global"}},
+		"no location":      {"x", LauncherAIProvider{Type: ProviderVertex, Project: "p"}},
+		"odd location":     {"x", LauncherAIProvider{Type: ProviderVertex, Project: "p", Location: "evil.example/"}},
 		"compat needs url": {"x", LauncherAIProvider{Type: ProviderOpenAICompat}},
 		"bad header name":  {"x", LauncherAIProvider{Type: ProviderOllama, Headers: map[string]string{"Bad Name": "x"}}},
 		"newline header":   {"x", LauncherAIProvider{Type: ProviderOllama, Headers: map[string]string{"X-Test": "a\nb"}}},
@@ -365,5 +375,54 @@ func TestAProviderOfBedrockAnswersInItsRegion(t *testing.T) {
 	p.BaseURL = "https://gateway.example"
 	if got := p.BaseURLOrDefault(); got != p.BaseURL {
 		t.Errorf("behind a gateway it answers at %q", got)
+	}
+}
+
+func TestAProviderOfVertexAnswersInItsLocation(t *testing.T) {
+	for location, want := range map[string]string{
+		"global": "https://aiplatform.googleapis.com", "eu": "https://aiplatform.eu.rep.googleapis.com", "europe-west1": "https://europe-west1-aiplatform.googleapis.com",
+	} {
+		p, ok := loadAIConfig(t, `launcher:
+  search:
+    ai:
+      providers:
+        cloud:
+          type: vertex
+          project: my-project
+          location: `+location+`
+`).Launcher.Search.AI.ProviderByID("cloud")
+		if !ok || p.Project != "my-project" || p.Validate("cloud") != nil || p.BaseURLOrDefault() != want {
+			t.Errorf("in %s it is %+v at %q, %v", location, p, p.BaseURLOrDefault(), p.Validate("cloud"))
+		}
+		if written, _ := p.MarshalConfig().(map[string]any); written["project"] != "my-project" || written["location"] != location {
+			t.Errorf("it is written as %v", written)
+		}
+	}
+}
+
+func TestTheSecretsOfAProviderAreMasked(t *testing.T) {
+	was := LauncherAIProvider{Type: ProviderOllama, Headers: map[string]string{"X-Key": "secret", "X-Name": "${KEY}", "X-Empty": ""}}
+	shown := was.Masked()
+	if want := map[string]string{"X-Key": MaskedSecret, "X-Name": "${KEY}", "X-Empty": ""}; !maps.Equal(shown.Headers, want) || was.Headers["X-Key"] != "secret" {
+		t.Fatalf("it shows %v of %v", shown.Headers, was.Headers)
+	}
+	shown.Headers["X-Name"] = "new"
+	if got, err := shown.Unmasked(was); err != nil || !maps.Equal(got.Headers, map[string]string{"X-Key": "secret", "X-Name": "new", "X-Empty": ""}) {
+		t.Errorf("changed it has %v, %v", got.Headers, err)
+	}
+	shown.Headers["X-Other"] = MaskedSecret
+	if _, err := shown.Unmasked(was); err == nil {
+		t.Error("a mask of no secret was taken for one")
+	}
+}
+
+func TestAProviderTakesFieldsOfAnother(t *testing.T) {
+	was := LauncherAIProvider{Name: "x", Type: ProviderOpenAI, BaseURL: "https://a.example", DefaultModel: "m"}
+	got, err := was.With([]string{"base-url", "http1-only"}, LauncherAIProvider{Name: "y", Type: ProviderOllama, HTTP1Only: true})
+	if want := (LauncherAIProvider{Name: "x", Type: ProviderOpenAI, HTTP1Only: true, DefaultModel: "m"}); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("it is %+v, %v, want %+v", got, err, want)
+	}
+	if _, err := was.With([]string{"api-key"}, was); err == nil {
+		t.Error("a setting that is none was taken")
 	}
 }

@@ -116,12 +116,17 @@ const MaskedSecret = "(hidden)"
 func (n node) masked(v any) any {
 	return n.replaceSecrets(v, func(_ node, secret any) any {
 		if text, ok := secret.(string); ok {
-			if text == "" || envref.Alone(text) || formerReference.Get().MatchString(text) {
-				return secret
-			}
+			return maskedText(text)
 		}
 		return MaskedSecret
 	})
+}
+
+func maskedText(secret string) string {
+	if secret == "" || envref.Alone(secret) || formerReference.Get().MatchString(secret) {
+		return secret
+	}
+	return MaskedSecret
 }
 
 var errMaskedSecret = errors.New(MaskedSecret + " stands for the secret that is set")

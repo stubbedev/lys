@@ -5024,9 +5024,14 @@
     "LauncherAIProvider": {
       "description": "One AI provider to ask, under its id in `launcher.search.ai.providers`.\nIts API key is kept in the Secret Service, not here.",
       "properties": {
+        "api-version": {
+          "default": "",
+          "description": "Version of Azure's API, as `2025-04-01-preview`; empty asks the one that\nhas no versions. Only `azure` has any.",
+          "type": "string"
+        },
         "base-url": {
           "default": "",
-          "description": "Base URL of the endpoint; empty uses the type's default, that of the\n`region` for `bedrock`. `openai-compat` has none and needs one.",
+          "description": "Base URL of the endpoint; empty uses the type's default, that of the\n`region` for `bedrock` and of the `location` for `vertex`. `azure` and\n`openai-compat` have none and need one.",
           "type": "string"
         },
         "default-model": {
@@ -5052,6 +5057,11 @@
           "description": "Speak HTTP/1.1 with this provider and never HTTP/2, for a gateway that\nrefuses long requests over HTTP/2.",
           "type": "boolean"
         },
+        "location": {
+          "default": "",
+          "description": "Location that Vertex AI is asked in, as `global` or `europe-west1`;\n`vertex` needs one, and no other type has any.",
+          "type": "string"
+        },
         "models": {
           "default": [],
           "description": "Models known for this provider.",
@@ -5059,6 +5069,11 @@
             "$ref": "#/$defs/LauncherAIModel"
           },
           "type": "array"
+        },
+        "project": {
+          "default": "",
+          "description": "Google Cloud project that Vertex AI is asked in; `vertex` needs one, and\nno other type has any.",
+          "type": "string"
         },
         "recent-models": {
           "default": [],
@@ -5083,7 +5098,7 @@
         "type": {
           "$ref": "#/$defs/LauncherProviderType",
           "default": "",
-          "description": "Type: `anthropic`, `openai`, Google's `gemini`, Amazon Bedrock\n(`bedrock`), an OpenAI-compatible endpoint (`openai-compat`) or local\nOllama (`ollama`)."
+          "description": "Type: `anthropic`, `openai`, Google's `gemini`, Amazon Bedrock\n(`bedrock`), Azure OpenAI (`azure`), Google's Vertex AI (`vertex`), an\nOpenAI-compatible endpoint (`openai-compat`), or a server of models:\n`ollama`, `lmstudio`, `llamacpp`, `litellm` or `omlx`."
         }
       },
       "type": "object"
@@ -5907,6 +5922,16 @@
           "type": "string"
         },
         {
+          "const": "azure",
+          "description": "Azure OpenAI: the Responses API, and Chat Completions for the models\nthat have no other.",
+          "type": "string"
+        },
+        {
+          "const": "vertex",
+          "description": "Google's Vertex AI: Gemini, and the Claude models it offers. It is asked\nwith the application default credentials of Google Cloud.",
+          "type": "string"
+        },
+        {
           "const": "openai-compat",
           "description": "An OpenAI-compatible Chat Completions endpoint.",
           "type": "string"
@@ -5914,6 +5939,26 @@
         {
           "const": "ollama",
           "description": "A local Ollama server.",
+          "type": "string"
+        },
+        {
+          "const": "lmstudio",
+          "description": "A local LM Studio server.",
+          "type": "string"
+        },
+        {
+          "const": "llamacpp",
+          "description": "A local llama.cpp server.",
+          "type": "string"
+        },
+        {
+          "const": "litellm",
+          "description": "A LiteLLM proxy.",
+          "type": "string"
+        },
+        {
+          "const": "omlx",
+          "description": "A local oMLX server.",
           "type": "string"
         }
       ]

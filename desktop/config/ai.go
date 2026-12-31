@@ -48,15 +48,26 @@ type LauncherAIConfig struct {
 // Its API key is kept in the Secret Service, not here.
 type LauncherAIProvider struct {
 	// Type: `anthropic`, `openai`, Google's `gemini`, Amazon Bedrock
-	// (`bedrock`), an OpenAI-compatible endpoint (`openai-compat`) or local
-	// Ollama (`ollama`).
+	// (`bedrock`), Azure OpenAI (`azure`), Google's Vertex AI (`vertex`), an
+	// OpenAI-compatible endpoint (`openai-compat`), or a server of models:
+	// `ollama`, `lmstudio`, `llamacpp`, `litellm` or `omlx`.
 	Type LauncherProviderType `cfg:"type"`
 	// Base URL of the endpoint; empty uses the type's default, that of the
-	// `region` for `bedrock`. `openai-compat` has none and needs one.
+	// `region` for `bedrock` and of the `location` for `vertex`. `azure` and
+	// `openai-compat` have none and need one.
 	BaseURL string `cfg:"base-url"`
 	// AWS region that Amazon Bedrock is asked in; `bedrock` needs one, and no
 	// other type has any.
 	Region BedrockRegion `cfg:"region"`
+	// Version of Azure's API, as `2025-04-01-preview`; empty asks the one that
+	// has no versions. Only `azure` has any.
+	APIVersion string `cfg:"api-version"`
+	// Google Cloud project that Vertex AI is asked in; `vertex` needs one, and
+	// no other type has any.
+	Project string `cfg:"project"`
+	// Location that Vertex AI is asked in, as `global` or `europe-west1`;
+	// `vertex` needs one, and no other type has any.
+	Location string `cfg:"location"`
 	// Extra HTTP headers sent with every request. `${NAME}` in a
 	// value is a variable of the environment or of a `.env` file.
 	Headers map[string]string `cfg:"headers,secret"`
@@ -129,10 +140,12 @@ func (AIProviderList) configSchema(g *schemaGen) Schema {
 func (p LauncherAIProvider) MarshalConfig() any {
 	out := map[string]any{"type": string(p.Type)}
 	if p.BaseURL != "" {
-		out["base-url"] = p.BaseURL
+		out[ProviderBaseURLKey] = p.BaseURL
 	}
-	if p.Region != "" {
-		out["region"] = string(p.Region)
+	for _, field := range p.typeFields() {
+		if field.value != "" {
+			out[field.key] = field.value
+		}
 	}
 	if len(p.Headers) > 0 {
 		headers := make(map[string]any, len(p.Headers))
@@ -216,6 +229,48 @@ func (p LauncherAIProvider) RequestHeaders() (map[string]string, error) {
 	return headers, nil
 }
 
+// Masked is p to show where nobody asked for a secret: MaskedSecret stands for
+// one that is written into a header, and not for the name of a variable.
+func (p LauncherAIProvider) Masked() LauncherAIProvider {
+	headers := maps.Clone(p.Headers)
+	for name, value := range headers {
+		headers[name] = maskedText(value)
+	}
+	p.Headers = headers
+	return p
+}
+
+// Unmasked is p, which was Masked of was before it was changed, with the secrets
+// of was.
+func (p LauncherAIProvider) Unmasked(was LauncherAIProvider) (LauncherAIProvider, error) {
+	headers := maps.Clone(p.Headers)
+	for _, name := range slices.Sorted(maps.Keys(headers)) {
+		if headers[name] != MaskedSecret {
+			continue
+		}
+		secret, had := was.Headers[name]
+		if !had {
+			return p, fmt.Errorf("header %s: %w, and there is none", name, errMaskedSecret)
+		}
+		headers[name] = secret
+	}
+	p.Headers = headers
+	return p, nil
+}
+
+// With is p with the fields that keys name as they are in from.
+func (p LauncherAIProvider) With(keys []string, from LauncherAIProvider) (LauncherAIProvider, error) {
+	to, of := reflect.ValueOf(&p).Elem(), reflect.ValueOf(from)
+	for _, key := range keys {
+		f, ok := fieldByKey(to.Type(), key)
+		if !ok {
+			return p, fmt.Errorf("an AI provider has no setting %q", key)
+		}
+		to.FieldByIndex(f.index).Set(of.FieldByIndex(f.index))
+	}
+	return p, nil
+}
+
 // Protocol is the provider's type as the constants spell it.
 func (p LauncherAIProvider) Protocol() LauncherProviderType { return p.Type.Normalized() }
 
@@ -239,6 +294,20 @@ const (
 	ProviderBedrock LauncherProviderType = "bedrock"
 	// A local Ollama server.
 	ProviderOllama LauncherProviderType = "ollama"
+	// Azure OpenAI: the Responses API, and Chat Completions for the models
+	// that have no other.
+	ProviderAzure LauncherProviderType = "azure"
+	// Google's Vertex AI: Gemini, and the Claude models it offers. It is asked
+	// with the application default credentials of Google Cloud.
+	ProviderVertex LauncherProviderType = "vertex"
+	// A local LM Studio server.
+	ProviderLMStudio LauncherProviderType = "lmstudio"
+	// A local llama.cpp server.
+	ProviderLlamaCpp LauncherProviderType = "llamacpp"
+	// A LiteLLM proxy.
+	ProviderLiteLLM LauncherProviderType = "litellm"
+	// A local oMLX server.
+	ProviderOMLX LauncherProviderType = "omlx"
 )
 
 // Normalized is the type as the constants spell it: in lower case, with no
@@ -251,44 +320,135 @@ func (LauncherProviderType) variants() []string {
 	return names(LauncherProviderTypes()...)
 }
 
+// KeyUse is whether requests to a provider carry an API key.
+type KeyUse int
+
+const (
+	// KeyNone is a provider that is never sent a key.
+	KeyNone KeyUse = iota
+	// KeyAmbient is one that is sent what the user signed in with elsewhere, as
+	// with the command line of Google Cloud, and for which no key is kept.
+	KeyAmbient
+	// KeyOptional is one that is sent the key kept for it, if there is one.
+	KeyOptional
+	// KeyRequired is one that is not asked without a key.
+	KeyRequired
+)
+
+// openAIMaxTools is how many tools OpenAI's protocol takes.
+const openAIMaxTools = 128
+
+// providerTypes are what sets the protocols apart, in schema order.
+var providerTypes = []struct {
+	kind     LauncherProviderType
+	base     string
+	key      KeyUse
+	maxTools int
+}{
+	{kind: ProviderAnthropic, base: "https://api.anthropic.com", key: KeyRequired},
+	{kind: ProviderOpenAI, base: "https://api.openai.com/v1", key: KeyRequired, maxTools: openAIMaxTools},
+	{kind: ProviderGemini, base: "https://generativelanguage.googleapis.com/v1", key: KeyRequired},
+	{kind: ProviderBedrock, key: KeyRequired},
+	{kind: ProviderAzure, key: KeyRequired, maxTools: openAIMaxTools},
+	{kind: ProviderVertex, key: KeyAmbient},
+	{kind: ProviderOpenAICompat, key: KeyRequired, maxTools: openAIMaxTools},
+	{kind: ProviderOllama, base: "http://127.0.0.1:11434"},
+	{kind: ProviderLMStudio, base: "http://127.0.0.1:1234/v1", key: KeyOptional, maxTools: openAIMaxTools},
+	{kind: ProviderLlamaCpp, base: "http://127.0.0.1:8080/v1", key: KeyOptional, maxTools: openAIMaxTools},
+	{kind: ProviderLiteLLM, base: "http://127.0.0.1:4000/v1", key: KeyOptional, maxTools: openAIMaxTools},
+	{kind: ProviderOMLX, base: "http://127.0.0.1:8000/v1", key: KeyOptional, maxTools: openAIMaxTools},
+}
+
 // LauncherProviderTypes are every protocol, in schema order.
 func LauncherProviderTypes() []LauncherProviderType {
-	return []LauncherProviderType{ProviderAnthropic, ProviderOpenAI, ProviderGemini, ProviderBedrock, ProviderOpenAICompat, ProviderOllama}
+	kinds := make([]LauncherProviderType, len(providerTypes))
+	for i, t := range providerTypes {
+		kinds[i] = t.kind
+	}
+	return kinds
 }
 
 // DefaultBaseURL is where the protocol's own service answers, "" for one
 // with no service of its own, or with one in each region.
 func (t LauncherProviderType) DefaultBaseURL() string {
-	switch t {
-	case ProviderAnthropic:
-		return "https://api.anthropic.com"
-	case ProviderOpenAI:
-		return "https://api.openai.com/v1"
-	case ProviderGemini:
-		return "https://generativelanguage.googleapis.com/v1"
-	case ProviderOllama:
-		return "http://127.0.0.1:11434"
+	for _, known := range providerTypes {
+		if known.kind == t {
+			return known.base
+		}
 	}
 	return ""
-}
-
-// NeedsKey reports whether a request in the protocol carries an API key.
-func (t LauncherProviderType) NeedsKey() bool {
-	switch t {
-	case ProviderAnthropic, ProviderOpenAI, ProviderOpenAICompat, ProviderGemini, ProviderBedrock:
-		return true
-	}
-	return false
 }
 
 // MaxTools is how many tools a request in the protocol may offer, 0 for no
 // known limit. What speaks OpenAI's protocol is taken to have its limit.
 func (t LauncherProviderType) MaxTools() int {
-	switch t {
-	case ProviderOpenAI, ProviderOpenAICompat:
-		return 128
+	for _, known := range providerTypes {
+		if known.kind == t {
+			return known.maxTools
+		}
 	}
 	return 0
+}
+
+// KeyUse is whether requests to the provider carry an API key. An
+// OpenAI-compatible server of this machine may do without.
+func (p LauncherAIProvider) KeyUse() KeyUse {
+	kind := p.Protocol()
+	if kind == ProviderOpenAICompat {
+		if at, err := ParseServiceURL(p.BaseURL); err == nil && at.URL() != nil && isLocalHost(at.URL().Hostname()) {
+			return KeyOptional
+		}
+	}
+	for _, known := range providerTypes {
+		if known.kind == kind {
+			return known.key
+		}
+	}
+	return KeyNone
+}
+
+// OwnServer reports a server of models that the user runs, and which has those
+// that they gave it.
+func (p LauncherAIProvider) OwnServer() bool {
+	use := p.KeyUse()
+	return use == KeyNone || use == KeyOptional
+}
+
+// typeField is a field that only the providers of one type have.
+type typeField struct {
+	key, value string
+	of         LauncherProviderType
+	needed     bool
+}
+
+// ProviderBaseURLKey is the setting with the address of a provider.
+const ProviderBaseURLKey = "base-url"
+
+// Missing are the settings that p has to have and has not, by their keys.
+func (p LauncherAIProvider) Missing() []string {
+	var out []string
+	for _, field := range p.typeFields() {
+		if p.Type == field.of && field.needed && field.value == "" {
+			out = append(out, field.key)
+		}
+	}
+	if strings.TrimSpace(p.BaseURL) == "" && p.needsBaseURL() {
+		out = append(out, ProviderBaseURLKey)
+	}
+	return out
+}
+
+func (p LauncherAIProvider) needsBaseURL() bool {
+	return p.Type == ProviderOpenAICompat || p.Type == ProviderAzure
+}
+
+func (p LauncherAIProvider) typeFields() []typeField {
+	return []typeField{
+		{key: "region", value: string(p.Region), of: ProviderBedrock, needed: true},
+		{key: "api-version", value: p.APIVersion, of: ProviderAzure},
+		{key: "project", value: p.Project, of: ProviderVertex, needed: true},
+		{key: "location", value: p.Location, of: ProviderVertex, needed: true},
+	}
 }
 
 // LauncherAIModel is a [launcher] schema type.
@@ -492,8 +652,11 @@ func (p LauncherAIProvider) BaseURLOrDefault() string {
 		return base
 	}
 	kind := p.Protocol()
-	if kind == ProviderBedrock && p.Region != "" {
+	switch {
+	case kind == ProviderBedrock && p.Region != "":
 		return p.Region.RuntimeURL()
+	case kind == ProviderVertex && p.Location != "":
+		return vertexURL(p.Location)
 	}
 	return kind.DefaultBaseURL()
 }
@@ -560,22 +723,25 @@ func (p LauncherAIProvider) Validate(id string) error {
 	default:
 		add("provider %q: unknown type %q, %s", id, p.Type, expectedOneOf(p.Type.variants()))
 	}
-	switch {
-	case p.Type != ProviderBedrock:
-		if p.Region != "" {
-			add("provider %q: type `%s` has no region", id, p.Type)
+	for _, field := range p.typeFields() {
+		switch {
+		case p.Type != field.of && field.value != "":
+			add("provider %q: type `%s` has no %s", id, p.Type, field.key)
+		case p.Type == field.of && field.needed && field.value == "":
+			add("provider %q: type `%s` needs a %s", id, p.Type, field.key)
+		case p.Type == field.of && !urlName.Get().MatchString(field.value) && field.value != "":
+			add("provider %q: invalid %s %q", id, field.key, field.value)
 		}
-	case p.Region == "":
-		add("provider %q: type `bedrock` needs a region", id)
-	case !slices.Contains(BedrockRegions(), p.Region):
+	}
+	if p.Type == ProviderBedrock && p.Region != "" && !slices.Contains(BedrockRegions(), p.Region) {
 		add("provider %q: unknown region %q, %s", id, p.Region, expectedOneOf(names(BedrockRegions()...)))
 	}
 	if base := strings.TrimSpace(p.BaseURL); base != "" {
 		if _, err := ParseServiceURL(base); err != nil {
 			add("provider %q: base URL %w", id, err)
 		}
-	} else if p.Type == ProviderOpenAICompat {
-		add("provider %q: type `openai-compat` needs a base URL", id)
+	} else if p.needsBaseURL() {
+		add("provider %q: type `%s` needs a base URL", id, p.Type)
 	}
 	for name, value := range p.Headers {
 		if strings.TrimSpace(name) == "" || name != strings.TrimSpace(name) || strings.ContainsAny(name, " \t\r\n:") {
@@ -703,4 +869,9 @@ func joinErrors(problems []error) error {
 		out = fmt.Errorf("%w; %w", out, p)
 	}
 	return out
+}
+
+// NeedsKey reports whether a request in the protocol carries an API key.
+func (t LauncherProviderType) NeedsKey() bool {
+	return LauncherAIProvider{Type: t}.KeyUse() == KeyRequired
 }
