@@ -1,7 +1,10 @@
 package app
 
 import (
+	"time"
+
 	"github.com/stubbedev/lys/lib/render"
+	"github.com/stubbedev/lys/ui/anim"
 	"github.com/stubbedev/lys/ui/internal/emoji"
 	"github.com/stubbedev/lys/ui/internal/sysfont"
 	"github.com/stubbedev/lys/ui/widget"
@@ -83,7 +86,9 @@ type emojiPicker struct {
 }
 
 // newEmojiPicker paints the emoji with glyph and all else with face; pick
-// takes the one chosen.
+// takes the one chosen. It opens on the first category, which is taller than
+// emojiHeight, and each frame then adds one more below what shows, no wider
+// than it opened.
 func newEmojiPicker(face, glyph render.Font, pick func(emoji string)) *emojiPicker {
 	p := &emojiPicker{Box: widget.NewBox(widget.Column, 8, 10)}
 	shown := func(e emoji.Emoji) *widget.Label {
@@ -97,11 +102,7 @@ func newEmojiPicker(face, glyph render.Font, pick func(emoji string)) *emojiPick
 		return btn
 	}
 	sections := widget.NewBox(widget.Column, 6, 0)
-	cell := widget.Size{}
-	for _, cat := range emoji.Categories() {
-		if len(cat.Items) == 0 {
-			continue
-		}
+	section := func(cat emoji.Category) {
 		name := widget.NewLabel(widget.TextFace{Font: face, Px: 12}, cat.Name, 0)
 		name.AddClass(css.DimLabel)
 		sections.Append(name, false)
@@ -109,14 +110,22 @@ func newEmojiPicker(face, glyph render.Font, pick func(emoji string)) *emojiPick
 		flow.SetSelectionMode(widget.SelectionNone)
 		flow.SetMaxChildrenPerLine(emojiPerLine)
 		for _, e := range cat.Items {
-			btn := button(e)
-			if cell == (widget.Size{}) {
-				cell = widget.SizeWithin(btn, widget.Size{W: emojiHeight, H: emojiHeight})
-			}
-			flow.Append(btn)
+			flow.Append(button(e))
 		}
 		sections.Append(flow, false)
 	}
+	categories := emoji.Categories()
+	section(categories[0])
+	later := categories[1:]
+	anim.Drive(p, func(time.Time) bool {
+		width := sections.Bounds().W
+		sections.SetSizeRequest(width, 0)
+		sections.SetMaximumSize(width, 0)
+		section(later[0])
+		later = later[1:]
+		return len(later) > 0
+	})
+	cell := widget.SizeWithin(button(categories[0].Items[0]), widget.Size{W: emojiHeight, H: emojiHeight})
 	p.categories = widget.NewScroll(sections)
 	p.categories.SetMaxContentHeight(emojiHeight)
 
