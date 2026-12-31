@@ -500,3 +500,22 @@ func TestPanedKeepsItsEndSize(t *testing.T) {
 		}
 	}
 }
+
+// The keyboard focus ring goes around the divider the keys move, on either
+// axis, and follows it.
+func TestPanedFocusRingGoesAroundTheDivider(t *testing.T) {
+	for _, axis := range []Axis{Row, Column} {
+		p := panedFrame(NewPaned(axis, NewSpacer(10, 10), NewSpacer(10, 10)), 200, 200)
+		r := &Router{Root: p}
+		r.FocusNext()
+		ringed := func(when string) {
+			t.Helper()
+			if got, want := FocusRingRect(r.Focused()), render.UniformInsets(atScale(FocusRingWidth)).Grow(p.sepRect()); got != want {
+				t.Errorf("axis %v, %s the ring covers %+v, want the divider's line grown, %+v", axis, when, got, want)
+			}
+		}
+		ringed("focused")
+		r.KeyAction(KeyEnd, 0)
+		ringed("moved")
+	}
+}

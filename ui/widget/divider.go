@@ -144,11 +144,16 @@ func (d divider) shade(enabled bool) Color {
 // unstyled is the style of a divider no stylesheet has a node for.
 var unstyled style.Values
 
+// dividerRadii is the corner rounding of a divider over rect: what sv
+// declares, else its ends rounded.
+func dividerRadii(sv *style.Values, rect render.Rect) render.Corners {
+	return radiusOr(sv, min(rect.W, rect.H)/2)
+}
+
 // paint draws the divider over rect: the box layers sv declares, over
-// the theme's shade where it declares no background, its ends rounded
-// where it declares no radius.
+// the theme's shade where it declares no background.
 func (d divider) paint(cv *render.Canvas, sv *style.Values, rect render.Rect, enabled bool) {
-	radii := radiusOr(sv, min(rect.W, rect.H)/2)
+	radii := dividerRadii(sv, rect)
 	fx := pushEffects(cv, sv, rect, radii)
 	cv = fx.cv
 	defer fx.pop()

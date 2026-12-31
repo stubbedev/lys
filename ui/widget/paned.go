@@ -342,6 +342,16 @@ func (p *Paned) sepRect() render.Rect {
 	return render.Rect{X: p.bounds.X + p.arranged + m.Left, Y: p.bounds.Y, W: picki(sv, style.PropMinWidth, atScale(panedHandleW)), H: p.bounds.H}
 }
 
+// FocusRing implements FocusRinger: the ring goes around the divider the
+// keys move, and around nothing while there is none.
+func (p *Paned) FocusRing() (render.Rect, render.Corners) {
+	if !p.divided() {
+		return render.Rect{}, render.Corners{}
+	}
+	rect := p.sepRect()
+	return rect, dividerRadii(p.sep.style(&p.sep), rect)
+}
+
 // handleRect is the divider's hit zone: the whole slot.
 func (p *Paned) handleRect() render.Rect {
 	slot := p.sepSlot()
