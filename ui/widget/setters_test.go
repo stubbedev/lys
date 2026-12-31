@@ -225,6 +225,13 @@ func setterArguments(t *testing.T) map[setterName][2][]any {
 		}
 		return l
 	}
+	columns := func(ids ...string) []TableColumn[string] {
+		cols := make([]TableColumn[string], len(ids))
+		for i, id := range ids {
+			cols[i] = TableColumn[string]{ID: id, Title: id, Cell: func(string) Widget { return NewSpacer(8, 8) }}
+		}
+		return cols
+	}
 	one, two := NewSpacer(8, 8), NewSpacer(12, 12)
 	toggle, peer := NewToggleButton(NewSpacer(8, 8), 4, 4), NewToggleButton(NewSpacer(8, 8), 4, 4)
 	return map[setterName][2][]any{
@@ -240,6 +247,7 @@ func setterArguments(t *testing.T) map[setterName][2][]any {
 		{"ToggleButton", "SetGroup"}:      {{toggle}, {peer}},
 		{"Box", "SetChildren"}:            {{[]Widget{one, two}}, {[]Widget{two}}},
 		{"ItemGroup", "SetItems"}:         {{[]Widget{one, two}}, {[]Widget{two}}},
+		{"ColumnView", "SetColumns"}:      {{columns("a", "b")}, {columns("a")}},
 		{"ColumnView", "SetFilterStatus"}: {{columnFilter, true}, {columnFilter, false}},
 		{"TypedList", "SetFilterStatus"}:  {{listFilter, true}, {listFilter, false}},
 		{"BlockEditor", "SetLink"}:        {{linkTo("https://a.example")}, {linkTo("https://b.example")}},
@@ -686,15 +694,9 @@ var quietSetters = map[string][]string{
 	},
 }
 
-// costlySetters are the setters that do their work again for the value they
-// have, by why.
-var costlySetters = map[string][]string{
-	"it takes functions, and one equals no other": {"ColumnView.SetColumns"},
-}
-
-// setterReason is why name is among by, "" where it is not.
-func setterReason(by map[string][]string, name setterName) string {
-	for why, names := range by {
+// setterReason is why name is among quietSetters, "" where it is not.
+func setterReason(name setterName) string {
+	for why, names := range quietSetters {
 		if slices.Contains(names, name.String()) {
 			return why
 		}
@@ -720,12 +722,10 @@ func TestASetterGivenWhatItHasCostsNothing(t *testing.T) {
 		types[i] = reflect.TypeOf(rig().on)
 	}
 	given := setterArguments(t)
-	for _, by := range []map[string][]string{quietSetters, costlySetters} {
-		for why, names := range by {
-			for _, name := range names {
-				if typ, method, _ := strings.Cut(name, "."); !sources.has[setterName{typ, method}] {
-					t.Errorf("no setter is named %s, of which %s", name, why)
-				}
+	for why, names := range quietSetters {
+		for _, name := range names {
+			if typ, method, _ := strings.Cut(name, "."); !sources.has[setterName{typ, method}] {
+				t.Errorf("no setter is named %s, of which %s", name, why)
 			}
 		}
 	}
@@ -759,14 +759,11 @@ func TestASetterGivenWhatItHasCostsNothing(t *testing.T) {
 			c.set(equal)
 			idle := c.cost(func() {})
 			cost := c.set(again).since(idle)
-			switch reason := setterReason(costlySetters, name); {
-			case cost != setterFrame{} && reason == "":
+			if cost != (setterFrame{}) {
 				t.Errorf("given what it has, it cost %+v, want nothing", cost)
-			case cost == setterFrame{} && reason != "":
-				t.Errorf("costs nothing given what it has: take it out of costlySetters")
 			}
 			moved := c.set(other).since(idle) != setterFrame{} || clock.clock.Active()
-			switch reason := setterReason(quietSetters, name); {
+			switch reason := setterReason(name); {
 			case !moved && reason == "":
 				t.Error("given another value, it damaged nothing")
 			case moved && reason != "":

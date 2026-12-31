@@ -3,6 +3,7 @@ package widget
 import (
 	"fmt"
 	"slices"
+	"strconv"
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/ui/widget/css"
@@ -22,6 +23,10 @@ const (
 	dataTableBarGap     = 8
 	dataTableColumnsGap = 6
 )
+
+// dataTableCheckID is the selection column's; the data columns' are their
+// indexes.
+const dataTableCheckID = "check"
 
 // DataTable is a data table on a ColumnView: a text filter
 // over the rows, a Columns menu that hides and shows columns, sorting
@@ -64,6 +69,9 @@ func NewDataTable[T any](face render.Font, model ColumnModel[T], cols []TableCol
 	t := &DataTable[T]{
 		face: face, cols: slices.Clone(cols), hidden: make([]bool, len(cols)),
 		match: match, pageSize: dataTablePageSize, page: 1, selected: map[int]bool{},
+	}
+	for i := range t.cols {
+		t.cols[i].ID = strconv.Itoa(i)
 	}
 	t.headChk = NewCheckButton(false)
 	t.headChk.SetAccessibleName(Tr("Select all"))
@@ -115,6 +123,7 @@ func (t *DataTable[T]) elementName() (Widget, string) { return t, "datatable" }
 // visibleColumns is the check column and the shown data columns.
 func (t *DataTable[T]) visibleColumns() []TableColumn[T] {
 	out := []TableColumn[T]{{
+		ID:    dataTableCheckID,
 		Width: atScale(dataTableCheckWidth),
 		Head:  t.headChk,
 		Cell:  func(T) Widget { return NewCheckButton(false) },

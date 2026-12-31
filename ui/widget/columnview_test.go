@@ -343,7 +343,7 @@ func TestColumnViewCellsAndTitles(t *testing.T) {
 	face := viewFace(t)
 	v := NewColumnView(TextFace{Font: face, Px: 14}, SliceModel[tableRow]{{"alpha", 1}}, tableCols(face))
 	arrangeTree(t, v, 300, 200)
-	row := v.buildRow(0).(*Box)
+	row := v.buildRow(0)
 	cell := row.Children()[0].(*sizedCell).root.(*Box)
 	if pad := cell.Padding(); pad.Top != 8 || pad.Bottom != 8 {
 		t.Errorf("cell padding %+v, want 8 above and below", pad)

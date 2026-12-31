@@ -188,6 +188,12 @@ func (v *viewModel[T]) keeps(i int) bool {
 	return true
 }
 
+// recounted reports that the source holds another number of items than the
+// last rebuild saw, so none is known to be the one it was.
+func (v *viewModel[T]) recounted() bool {
+	return v.src != nil && v.src.Len() != len(v.shownAt)
+}
+
 // rebuild recomputes the visible order: filters narrow, the sort
 // orders what is left, stably.
 func (v *viewModel[T]) rebuild() {

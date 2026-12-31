@@ -1,6 +1,7 @@
 package widget
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/stubbedev/lys/lib/render"
@@ -32,6 +33,7 @@ type ColumnView[T any] struct {
 	sortOrder SortOrder
 
 	header *Box
+	heads  []*columnHead
 	list   *List
 	rows   *columnRows[T]
 
@@ -58,6 +60,11 @@ type ColumnView[T any] struct {
 // TableColumn is one typed table column: how a cell renders, how wide
 // it sits, and whether the header sorts by it.
 type TableColumn[T any] struct {
+	// ID, when set, names the column among those of its view, no two alike:
+	// one SetColumns is given again under its ID, as wide as it was, draws
+	// the cells it drew, so the rows keep theirs. Functions do not compare,
+	// so a column without one equals no other.
+	ID    string
 	Title string
 	// Width is the cell's minimum width (the header's too, so columns
 	// line up); Expand shares leftover table width across the
@@ -96,10 +103,10 @@ func NewColumnView[T any](tf TextFace, model ColumnModel[T], cols []TableColumn[
 	face = requireFace("widget.NewColumnView", face)
 	v := &ColumnView[T]{
 		face: face, sizePx: sizePx,
-		cols: cols, sortBy: -1,
+		cols: slices.Clone(cols), sortBy: -1,
 	}
 	v.vm.setModel(model)
-	v.rows = &columnRows[T]{view: v}
+	v.rows = &columnRows[T]{view: v, built: map[int]columnRow{}}
 	v.list = NewList(v.rows, 0)
 	v.header = NewBox(Row, 0, 0)
 	v.header.AddClass("header")
@@ -108,7 +115,7 @@ func NewColumnView[T any](tf TextFace, model ColumnModel[T], cols []TableColumn[
 	column.Append(v.list, true)
 	v.initComposite(v, column)
 	v.boxed = true
-	v.buildHeader()
+	v.layHeader(nil, columnsFrom(nil, cols))
 	v.recompute()
 	return v
 }
@@ -159,14 +166,47 @@ func (v *ColumnView[T]) SetWindow(offset, limit int) {
 }
 
 // SetColumns replaces the columns: a column toggled visible or hidden.
-// The sort stays on the column it was on when that column remains.
+// The sort stays on the column it was on when that column remains, and the
+// rows keep the cells of the columns that stay (TableColumn.ID).
 func (v *ColumnView[T]) SetColumns(cols []TableColumn[T]) {
-	if v.sortBy >= len(cols) {
-		v.sortBy = -1
+	was := v.cols
+	v.sortBy = sortedAmong(was, v.sortBy, cols)
+	v.cols = slices.Clone(cols)
+	from := columnsFrom(was, cols)
+	v.layHeader(was, from)
+	v.showSort()
+	if v.vm.recounted() || !slices.ContainsFunc(from, func(at int) bool { return at >= 0 }) {
+		v.recompute()
+		return
 	}
-	v.cols = cols
-	v.buildHeader()
-	v.recompute()
+	if len(from) != len(was) || firstMoved(from) != len(from) {
+		v.rows.recolumn(from)
+	}
+	v.rearrange()
+}
+
+// sortedAmong is where in cols the column at sortBy of was is, -1 for one
+// that is gone or no longer sorts.
+func sortedAmong[T any](was []TableColumn[T], sortBy int, cols []TableColumn[T]) int {
+	if sortBy >= 0 && was[sortBy].ID != "" {
+		sortBy = slices.IndexFunc(cols, func(c TableColumn[T]) bool { return c.ID == was[sortBy].ID })
+	}
+	if sortBy < 0 || sortBy >= len(cols) || cols[sortBy].Sort == nil {
+		return -1
+	}
+	return sortBy
+}
+
+// columnsFrom is where in was is the column whose cells each of cols draws,
+// -1 for one that draws others.
+func columnsFrom[T any](was, cols []TableColumn[T]) []int {
+	from := make([]int, len(cols))
+	for i, c := range cols {
+		from[i] = slices.IndexFunc(was, func(o TableColumn[T]) bool {
+			return c.ID != "" && o.ID == c.ID && o.Width == c.Width && o.Expand == c.Expand
+		})
+	}
+	return from
 }
 
 // SetModel replaces the data source and drops the sort/filter
@@ -177,7 +217,7 @@ func (v *ColumnView[T]) SetModel(m ColumnModel[T]) {
 	}
 	v.vm.setModel(m)
 	v.sortBy = -1
-	v.buildHeader()
+	v.showSort()
 	v.recompute()
 }
 
@@ -199,7 +239,7 @@ func (v *ColumnView[T]) SortBy(col int, order SortOrder) {
 	}
 	if col != v.sortBy || order != v.sortOrder {
 		v.sortBy, v.sortOrder = col, order
-		v.buildHeader()
+		v.showSort()
 	}
 	v.rearrange()
 }
@@ -265,37 +305,88 @@ func (v *ColumnView[T]) EnableRowDrag(on bool) {
 	v.recompute()
 }
 
-// buildHeader rebuilds the header row: one button per column, the
-// active sort column carrying its arrow, every cell held to its
+// columnHead is a column's cell in the header: title is the button's line,
+// nil for a column with a Head of its own, and arrow the sort's in it, nil
+// where another column sorts.
+type columnHead struct {
+	cell  *sizedCell
+	title *Box
+	arrow Widget
+	order SortOrder
+}
+
+// layHeader has the header show the columns, which were was before, from
+// saying where each was: one button per column, every cell held to its
 // column's width so rows and headers line up.
-func (v *ColumnView[T]) buildHeader() {
-	v.header.Clear()
+func (v *ColumnView[T]) layHeader(was []TableColumn[T], from []int) {
+	heads, cells := make([]*columnHead, len(v.cols)), make([]Widget, len(v.cols))
+	for i, col := range v.cols {
+		if at := from[i]; at >= 0 && was[at].Title == col.Title && same(was[at].Head, col.Head) && (was[at].Sort == nil) == (col.Sort == nil) {
+			heads[i] = v.heads[at]
+		} else {
+			heads[i] = v.newHead(col)
+		}
+		cells[i] = heads[i].cell
+	}
+	v.heads = heads
+	layCells(v.header, cells, v.cols)
+}
+
+func (v *ColumnView[T]) newHead(col TableColumn[T]) *columnHead {
 	th := lengths()
 	inset := th.Px(headerInset)
-	for i, col := range v.cols {
-		if col.Head != nil {
-			head := NewBox(Row, 0, 0)
-			head.Append(NewSpacer(inset, 0), false)
-			head.AppendAligned(col.Head, false, AlignCenter)
-			v.header.AppendAligned(newSizedCell(head, col.Width), col.Expand, AlignFill)
+	if col.Head != nil {
+		head := NewBox(Row, 0, 0)
+		head.Append(NewSpacer(inset, 0), false)
+		head.AppendAligned(col.Head, false, AlignCenter)
+		return &columnHead{cell: newSizedCell(head, col.Width)}
+	}
+	h := &columnHead{title: NewBox(Row, th.Px(4), 0)}
+	h.title.AppendAligned(NewLabel(TextFace{Font: v.face, Px: v.sizePx}, col.Title, 0), false, AlignCenter)
+	btn := NewButton(h.title, inset, th.Px(2))
+	if col.Sort != nil {
+		btn.OnClick = func() { v.cycleSort(slices.Index(v.heads, h)) }
+	}
+	h.cell = newSizedCell(btn, col.Width)
+	return h
+}
+
+// showSort has the head of the active sort column alone carry its arrow.
+func (v *ColumnView[T]) showSort() {
+	for i, h := range v.heads {
+		sorts := i == v.sortBy && h.title != nil
+		if sorts == (h.arrow != nil) && (!sorts || h.order == v.sortOrder) {
 			continue
 		}
-		title := NewBox(Row, th.Px(4), 0)
-		name := NewLabel(TextFace{Font: v.face, Px: v.sizePx}, col.Title, 0)
-		title.AppendAligned(name, false, AlignCenter)
-		if i == v.sortBy {
+		if h.arrow != nil {
+			h.title.Remove(h.arrow)
+			h.arrow = nil
+		}
+		if sorts {
 			arrow := SymbolChevronDown
 			if v.sortOrder == Ascending {
 				arrow = SymbolChevronUp
 			}
-			title.AppendAligned(NewSymbol(arrow, int(v.sizePx)), false, AlignCenter)
+			h.arrow, h.order = NewSymbol(arrow, int(v.sizePx)), v.sortOrder
+			h.title.AppendAligned(h.arrow, false, AlignCenter)
 		}
-		btn := NewButton(title, inset, th.Px(2))
-		if col.Sort != nil {
-			which := i
-			btn.OnClick = func() { v.cycleSort(which) }
+	}
+}
+
+// layCells has line hold cells, one for each of cols, those it has already
+// staying in the tree.
+func layCells[T any](line *Box, cells []Widget, cols []TableColumn[T]) {
+	for _, w := range line.Children() {
+		if !slices.Contains(cells, w) {
+			line.Remove(w)
 		}
-		v.header.AppendAligned(newSizedCell(btn, col.Width), col.Expand, AlignFill)
+	}
+	for i, w := range cells {
+		if at := slices.Index(line.Children(), w); at >= 0 {
+			line.Move(at, i)
+		} else {
+			line.InsertAt(i, w, cols[i].Expand)
+		}
 	}
 }
 
@@ -317,14 +408,42 @@ func (v *ColumnView[T]) recompute() {
 	v.refill()
 }
 
-// rearrange is recompute for the model and the columns there were: where the
-// same rows show in the same order, they stay as they are.
+// rearrange is recompute for the model and the columns there were: the rows
+// that still show keep their widgets, their selection and their place in
+// view. Where none does, or the model holds another number of them, so that
+// none is known to be the one it was, the list starts anew.
 func (v *ColumnView[T]) rearrange() {
-	if v.permute() {
+	was, others := v.shown, v.vm.recounted()
+	if !v.permute() {
+		if v.onChanged != nil {
+			v.onChanged()
+		}
+		return
+	}
+	to, stays := make([]int, len(was)), false
+	for i, src := range was {
+		to[i] = v.rowOf(src)
+		stays = stays || to[i] >= 0
+	}
+	if others || !stays {
 		v.refill()
-	} else if v.onChanged != nil {
+		return
+	}
+	v.recomputing = true
+	defer func() { v.recomputing = false }()
+	maps.DeleteFunc(v.rows.built, func(src int, _ columnRow) bool { return v.rowOf(src) < 0 })
+	v.list.RowsMoved(to)
+	if v.onChanged != nil {
 		v.onChanged()
 	}
+}
+
+// rowOf is the visible row that shows row src of the model, -1 for none.
+func (v *ColumnView[T]) rowOf(src int) int {
+	if i := v.vm.visible(src) - v.winOff; i >= 0 && i < v.Rows() {
+		return i
+	}
+	return -1
 }
 
 // permute sorts and filters the rows, and reports whether others show than
@@ -357,7 +476,7 @@ func (v *ColumnView[T]) permute() (changed bool) {
 func (v *ColumnView[T]) refill() {
 	v.recomputing = true
 	defer func() { v.recomputing = false }()
-	v.rows.set()
+	clear(v.rows.built)
 	v.list.Reset()
 	v.InvalidateLayout()
 	if v.onChanged != nil {
@@ -368,55 +487,87 @@ func (v *ColumnView[T]) refill() {
 // columnRows adapts the view as a ListModel: each visible row builds a
 // horizontal Box of cells, draggable when row drag is on.
 type columnRows[T any] struct {
-	view  *ColumnView[T]
-	built []Widget
+	view *ColumnView[T]
+	// built are the rows built, by their row in the model.
+	built map[int]columnRow
+}
+
+// columnRow is a row as the list has it and the line of its cells.
+type columnRow struct {
+	root  Widget
+	cells *Box
 }
 
 // Len implements ListModel.
 func (r *columnRows[T]) Len() int { return r.view.Rows() }
 
-// Row implements ListModel; rows are built once per permutation and
-// cached until the next recompute.
+// Row implements ListModel; a row is built once and kept for as long as it
+// shows, wherever a sort or a filter moves it.
 func (r *columnRows[T]) Row(i int) Widget {
-	if i < 0 || i >= r.view.vm.len() {
+	src := r.view.SourceIndex(i)
+	if src < 0 {
 		return nil
 	}
-	for len(r.built) < i+1 {
-		r.built = append(r.built, nil)
+	row, ok := r.built[src]
+	if !ok {
+		row.cells = r.view.buildRow(src)
+		row.root = row.cells
+		if r.view.dragRows {
+			row.root = &dragRow[T]{Box: row.cells, view: r.view, src: src}
+		}
+		r.built[src] = row
 	}
-	if r.built[i] == nil {
-		r.built[i] = r.view.buildRow(i)
-	}
-	return r.built[i]
+	return row.root
 }
 
-// set drops the row cache on recompute.
-func (r *columnRows[T]) set() { r.built = r.built[:0] }
+// recolumn has the rows show the view's columns, from saying which of the
+// cells they have each keeps: those in view change in place, and the others
+// are built anew once they come into it.
+func (r *columnRows[T]) recolumn(from []int) {
+	v := r.view
+	unseen := func(i int) bool { return v.list.rows[i] == nil }
+	v.list.RowsChanged(unseen)
+	maps.DeleteFunc(r.built, func(src int, _ columnRow) bool { return unseen(v.rowOf(src)) })
+	for src, row := range r.built {
+		had, cells := row.cells.Children(), make([]Widget, len(from))
+		for i, at := range from {
+			if at >= 0 {
+				cells[i] = had[at]
+			} else {
+				cells[i] = v.buildCell(v.cols[i], v.vm.src.Row(src))
+			}
+		}
+		layCells(row.cells, cells, v.cols)
+	}
+	v.list.InvalidateLayout()
+}
 
-// buildRow renders visible row i: the cells in column order, widths
-// held by the same spacer trick the header uses, draggable rows
-// wrapped in the reorder source.
-func (v *ColumnView[T]) buildRow(i int) Widget {
-	th := lengths()
-	val := v.Row(i)
+// buildRow renders row src of the model: the cells in column order, widths
+// held by the same spacer trick the header uses.
+func (v *ColumnView[T]) buildRow(src int) *Box {
+	val := v.vm.src.Row(src)
 	row := NewBox(Row, 0, 0)
 	for _, col := range v.cols {
-		var cell Widget = NewLabel(TextFace{Font: v.face, Px: v.sizePx}, "", 0)
-		if col.Cell != nil {
-			cell = col.Cell(val)
-		}
-		// The inset matches the header button's padding, so a cell's
-		// content starts under its column title.
-		inner := NewBox(Row, 0, 0)
-		inner.SetPadding(render.Insets{Top: th.Px(cellInsetY), Bottom: th.Px(cellInsetY)})
-		inner.Append(NewSpacer(th.Px(headerInset), 0), false)
-		inner.AppendAligned(cell, false, AlignCenter)
-		row.AppendAligned(newSizedCell(inner, col.Width), col.Expand, AlignFill)
+		row.AppendAligned(v.buildCell(col, val), col.Expand, AlignFill)
 	}
-	if !v.dragRows {
-		return row
+	return row
+}
+
+func (v *ColumnView[T]) buildCell(col TableColumn[T], val T) *sizedCell {
+	th := lengths()
+	var cell Widget
+	if col.Cell != nil {
+		cell = col.Cell(val)
+	} else {
+		cell = NewLabel(TextFace{Font: v.face, Px: v.sizePx}, "", 0)
 	}
-	return &dragRow[T]{Box: row, view: v, at: i}
+	// The inset matches the header button's padding, so a cell's
+	// content starts under its column title.
+	inner := NewBox(Row, 0, 0)
+	inner.SetPadding(render.Insets{Top: th.Px(cellInsetY), Bottom: th.Px(cellInsetY)})
+	inner.Append(NewSpacer(th.Px(headerInset), 0), false)
+	inner.AppendAligned(cell, false, AlignCenter)
+	return newSizedCell(inner, col.Width)
 }
 
 // headerInset is the header buttons' padding and the row cells' inset;
@@ -435,13 +586,14 @@ const rowReorderMime = "application/x-lys-ui-row"
 type dragRow[T any] struct {
 	*Box
 	view *ColumnView[T]
-	at   int
+	// src is the row in the model, which a sort leaves as it is.
+	src int
 }
 
 // DragContent implements DragSource.
 func (d *dragRow[T]) DragContent() *DragContent {
 	return &DragContent{
-		Content: transfer.Bytes(rowReorderMime, []byte(rowKey(d.at))),
+		Content: transfer.Bytes(rowReorderMime, []byte(rowKey(d.view.rowOf(d.src)))),
 		Actions: transfer.ActionMove,
 	}
 }
@@ -461,7 +613,7 @@ func (d *dragRow[T]) Drop(mime string, data []byte, _ Point) {
 	}
 	from := parseRowKey(string(data))
 	if from >= 0 {
-		d.view.OnRowReorder(from, d.at)
+		d.view.OnRowReorder(from, d.view.rowOf(d.src))
 	}
 }
 

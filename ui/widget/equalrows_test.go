@@ -1,8 +1,11 @@
 package widget
 
 import (
+	"maps"
 	"slices"
 	"testing"
+
+	"github.com/stubbedev/lys/lib/render"
 )
 
 // costs is what change owes root: the marks of damage it leaves.
@@ -189,8 +192,192 @@ func TestAColumnViewKeepsTheRowsAFilterLeaves(t *testing.T) {
 	}
 	v.SetFilter(func(n int) bool { return n > 1 })
 	arrangeTree(t, v, 200, 200)
-	if v.Rows() != 2 || built != 2 {
+	if v.Rows() != 2 || built != 0 {
 		t.Errorf("%d rows show and %d cells are built", v.Rows(), built)
+	}
+}
+
+// builtColumns are sortable columns of a table, each counting the cells it
+// builds in built under its ID.
+func builtColumns(built map[string]int, ids ...string) []TableColumn[int] {
+	cols := make([]TableColumn[int], len(ids))
+	for i, id := range ids {
+		cols[i] = TableColumn[int]{
+			ID: id, Title: id,
+			Cell: func(int) Widget { built[id]++; return NewSpacer(10, 10) },
+			Sort: func(a, b int) int { return a - b },
+		}
+	}
+	return cols
+}
+
+func rowWidgets(v *ColumnView[int]) map[int]Widget {
+	out := map[int]Widget{}
+	for _, r := range v.list.realized() {
+		out[v.Row(r.idx)] = r.row
+	}
+	return out
+}
+
+func TestAColumnViewInAnotherOrderKeepsItsRows(t *testing.T) {
+	model := NewTypedItems(1, 2, 3, 4)
+	for _, tc := range []struct {
+		name   string
+		change func(v *ColumnView[int])
+		order  []int
+		built  int
+		// selected is where the item 2, which was selected, is.
+		selected int
+	}{
+		{"sorted the other way", func(v *ColumnView[int]) { v.SortBy(0, Descending) }, []int{4, 3, 2, 1}, 0, 2},
+		{"filtered", func(v *ColumnView[int]) { v.SetFilter(func(n int) bool { return n%2 == 0 }) }, []int{2, 4}, 0, 0},
+		{"in a window that has some of them", func(v *ColumnView[int]) { v.SetWindow(1, 2) }, []int{2, 3}, 0, 0},
+		{"in a window that lacks the one selected", func(v *ColumnView[int]) { v.SetWindow(2, 2) }, []int{3, 4}, 0, -1},
+		{"filtered to none and back", func(v *ColumnView[int]) {
+			v.SetFilter(func(int) bool { return false })
+			v.SetFilter(nil)
+		}, []int{1, 2, 3, 4}, 4, -1},
+		{"with an item more in its model", func(v *ColumnView[int]) {
+			model.Insert(0, 5)
+			v.SortBy(0, Descending)
+		}, []int{5, 4, 3, 2, 1}, 5, -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			built := map[string]int{}
+			v := NewColumnView(TextFace{Font: entryFace(t), Px: 14}, model, builtColumns(built, "n"))
+			arrangeTree(t, v, 200, 400)
+			v.list.Select(1)
+			was := rowWidgets(v)
+			clear(built)
+			tc.change(v)
+			arrangeTree(t, v, 200, 400)
+			var order []int
+			for i := range v.Rows() {
+				order = append(order, v.Row(i))
+			}
+			if !slices.Equal(order, tc.order) || built["n"] != tc.built {
+				t.Errorf("%v shows for %d cells built, want %v for %d", order, built["n"], tc.order, tc.built)
+			}
+			if tc.built == 0 {
+				for n, w := range rowWidgets(v) {
+					if w != was[n] {
+						t.Errorf("the row of %d is another widget", n)
+					}
+				}
+			}
+			if got := v.list.Selected(); got != tc.selected {
+				t.Errorf("row %d is selected, want %d", got, tc.selected)
+			}
+		})
+	}
+}
+
+func TestAColumnViewKeepsTheCellsOfTheColumnsThatStay(t *testing.T) {
+	face := TextFace{Font: entryFace(t), Px: 14}
+	for _, tc := range []struct {
+		name   string
+		ids    []string
+		built  map[string]int
+		sorted int
+	}{
+		{"the same", []string{"a", "b", "c"}, map[string]int{}, 1},
+		{"one hidden", []string{"b", "c"}, map[string]int{}, 0},
+		{"the sorted one hidden", []string{"a", "c"}, map[string]int{}, -1},
+		{"another between", []string{"a", "x", "b", "c"}, map[string]int{"x": 3}, 2},
+		{"another order", []string{"c", "b", "a"}, map[string]int{}, 1},
+		{"others", []string{"x"}, map[string]int{"x": 3}, -1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			built := map[string]int{}
+			v := NewColumnView(face, SliceModel[int]{3, 1, 2}, builtColumns(built, "a", "b", "c"))
+			v.SortBy(1, Ascending)
+			arrangeTree(t, v, 300, 400)
+			clear(built)
+			v.SetColumns(builtColumns(built, tc.ids...))
+			arrangeTree(t, v, 300, 400)
+			if !maps.Equal(built, tc.built) {
+				t.Errorf("built the cells %v, want %v", built, tc.built)
+			}
+			if at, _ := v.SortedBy(); at != tc.sorted {
+				t.Errorf("column %d sorts, want %d", at, tc.sorted)
+			}
+			fresh := NewColumnView(face, SliceModel[int]{3, 1, 2}, builtColumns(map[string]int{}, tc.ids...))
+			fresh.SortBy(tc.sorted, Ascending)
+			arrangeTree(t, fresh, 300, 400)
+			if got, want := placesIn(v), placesIn(fresh); !slices.Equal(got, want) {
+				t.Errorf("it is laid out as %v, one built with those columns as %v", got, want)
+			}
+		})
+	}
+	built := map[string]int{}
+	cols := builtColumns(built, "a", "b")
+	cols[1].ID = ""
+	v := NewColumnView(face, SliceModel[int]{1}, cols)
+	arrangeTree(t, v, 300, 400)
+	clear(built)
+	v.SetColumns(cols)
+	if arrangeTree(t, v, 300, 400); built["a"] != 0 || built["b"] != 1 {
+		t.Errorf("built the cells %v, want those of the column without an ID alone", built)
+	}
+}
+
+// placesIn is where every widget of root's tree lies.
+func placesIn(root Widget) []render.Rect {
+	var out []render.Rect
+	walkTree(root, func(w Widget, _ int) {
+		if b, ok := w.(Boundser); ok {
+			out = append(out, b.Bounds())
+		}
+	})
+	return out
+}
+
+func TestAColumnsHeadKeepsItsButtonWhenItSorts(t *testing.T) {
+	v := NewColumnView(TextFace{Font: entryFace(t), Px: 14}, SliceModel[int]{1, 2}, builtColumns(map[string]int{}, "a", "b"))
+	was := v.header.Children()
+	button := func(i int) *Button { return v.header.Children()[i].(*sizedCell).root.(*Button) }
+	button(1).OnClick()
+	button(1).OnClick()
+	if at, order := v.SortedBy(); at != 1 || order != Descending || !slices.Equal(v.header.Children(), was) {
+		t.Errorf("column %d sorts %v, its head another widget: %t", at, order, !slices.Equal(v.header.Children(), was))
+	}
+	v.SetColumns(builtColumns(map[string]int{}, "b"))
+	if button(0).OnClick(); v.sortBy != -1 {
+		t.Errorf("a third click on the head that moved left column %d sorting", v.sortBy)
+	}
+}
+
+func TestARowSortedElsewhereIsDraggedFromWhereItIs(t *testing.T) {
+	v := NewColumnView(TextFace{Font: entryFace(t), Px: 14}, SliceModel[int]{1, 2, 3}, builtColumns(map[string]int{}, "n"))
+	v.EnableRowDrag(true)
+	arrangeTree(t, v, 200, 400)
+	var from, to int
+	v.OnRowReorder = func(f, at int) { from, to = f, at }
+	v.SortBy(0, Descending)
+	arrangeTree(t, v, 200, 400)
+	first, last := v.rows.Row(0).(*dragRow[int]), v.rows.Row(2).(*dragRow[int])
+	last.Drop(rowReorderMime, []byte(rowKey(v.rowOf(first.src))), Point{})
+	if from != 0 || to != 2 {
+		t.Errorf("row %d dropped on %d, want 0 on 2", from, to)
+	}
+}
+
+func TestADataTableHidesAColumnAtTheCostOfThatColumn(t *testing.T) {
+	built := map[string]int{}
+	tbl := NewDataTable(entryFace(t), SliceModel[int]{1, 2, 3}, builtColumns(built, "a", "b"), nil)
+	arrangeTree(t, tbl, 700, 600)
+	tbl.SortBy(1, Descending)
+	arrangeTree(t, tbl, 700, 600)
+	clear(built)
+	tbl.SetColumnVisible(0, false)
+	arrangeTree(t, tbl, 700, 600)
+	if at, _ := tbl.view.SortedBy(); len(built) != 0 || at != 1 || tbl.view.Row(0) != 3 {
+		t.Errorf("built the cells %v and column %d sorts, want none and 1", built, at)
+	}
+	tbl.SetColumnVisible(0, true)
+	arrangeTree(t, tbl, 700, 600)
+	if !maps.Equal(built, map[string]int{"a": 3}) {
+		t.Errorf("built the cells %v, want the column's alone", built)
 	}
 }
 
