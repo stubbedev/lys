@@ -156,9 +156,11 @@ func TestTheRepositorysSplitRaceSuitesRestOnTheirLastPart(t *testing.T) {
 		t.Fatal(err)
 	}
 	bases := cfg.cacheBases()
-	const settings = "go-settings-1-race-settings-2-race-settings-3-race-settings-6-race-x86-64"
-	if got := bases["go-settings-4-race-settings-5-race-x86-64"]; got != settings {
-		t.Errorf("settings/4 and settings/5 rest on %q, want settings/6's job", got)
+	const settings = "go-settings-3-race-settings-6-race-x86-64"
+	for _, id := range []string{"go-settings-1-race-settings-2-race-x86-64", "go-settings-4-race-settings-5-race-x86-64"} {
+		if got := bases[id]; got != settings {
+			t.Errorf("%s rests on %q, want settings/3 and settings/6's job", id, got)
+		}
 	}
 	for _, id := range []string{"go-shell-2-race-x86-64", "go-shell-3-race-x86-64"} {
 		if got := bases[id]; got != "go-shell-1-race-shell-4-race-x86-64" {
@@ -300,16 +302,17 @@ func TestTheRepositorysJobsRestOnTheirRunnersRoots(t *testing.T) {
 	}
 	roots := cfg.cacheRoots(imports)
 	for id, want := range map[string]map[Suite]string{
-		"go-settings-1-race-settings-2-race-settings-3-race-settings-6-race-x86-64": {Race: "go-desktop-2-race-x86-64"},
-		"go-settings-4-race-settings-5-race-x86-64":                                 {Race: "go-desktop-2-race-x86-64"},
-		"go-shell-1-race-shell-4-race-x86-64":                                       {Race: "go-desktop-2-race-x86-64"},
-		"go-desktop-2-race-x86-64":                                                  {Race: "go-lib-3-race-x86-64"},
-		"go-viewer-login-race-power-x86-64":                                         {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-2-race-x86-64"},
-		"go-mail-x86-64":                                                            {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-2-race-x86-64"},
-		"go-shell-5-gates-x86-64":                                                   {GoGates: "go-desktop-gates-x86-64"},
-		"go-lib-gates-files-x86-64":                                                 {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-2-race-x86-64"},
-		"go-secrets-settings-gates-x86-64":                                          {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-2-race-x86-64"},
-		"go-wm-aarch64":                                                             {GoGates: "go-ui-aarch64"},
+		"go-settings-1-race-settings-2-race-x86-64": {Race: "go-desktop-2-race-x86-64"},
+		"go-settings-3-race-settings-6-race-x86-64": {Race: "go-desktop-2-race-x86-64"},
+		"go-settings-4-race-settings-5-race-x86-64": {Race: "go-desktop-2-race-x86-64"},
+		"go-shell-1-race-shell-4-race-x86-64":       {Race: "go-desktop-2-race-x86-64"},
+		"go-desktop-2-race-x86-64":                  {Race: "go-lib-3-race-x86-64"},
+		"go-viewer-login-race-power-x86-64":         {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-2-race-x86-64"},
+		"go-mail-x86-64":                            {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-2-race-x86-64"},
+		"go-shell-5-gates-x86-64":                   {GoGates: "go-desktop-gates-x86-64"},
+		"go-lib-gates-files-x86-64":                 {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-2-race-x86-64"},
+		"go-secrets-settings-gates-x86-64":          {GoGates: "go-desktop-gates-x86-64", Race: "go-desktop-2-race-x86-64"},
+		"go-wm-aarch64":                             {GoGates: "go-ui-aarch64"},
 		"go-lib-polkit-splash-mcp-ctl-accounts-calendar-contacts-notes-agents-aarch64": {GoGates: "go-ui-aarch64"},
 		"go-settings-login-secrets-power-desktop-viewer-files-mail-aarch64":            {GoGates: "go-ui-aarch64"},
 		"go-shell-aarch64":                         {GoGates: "go-ui-aarch64"},

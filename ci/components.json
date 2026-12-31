@@ -1151,7 +1151,8 @@
   "go-jobs": {
     "x86_64": [
       ["shell/3:race"],
-      ["settings/1:race", "settings/2:race", "settings/3:race", "settings/6:race"],
+      ["settings/1:race", "settings/2:race"],
+      ["settings/3:race", "settings/6:race"],
       ["settings/4:race", "settings/5:race"],
       ["wm/1:race", "wm/4:race"],
       ["ui/3:gates"],
