@@ -79,8 +79,8 @@ func TestDraggingTheFreeCornerResizesThePopover(t *testing.T) {
 	if !slices.Equal(r.asked, []widget.Size{want}) {
 		t.Errorf("the drag asked for %v, want %v", r.asked, want)
 	}
-	if want := [][2]int{{244 + resizeSlack, 134 + resizeSlack}, {244, 134}}; !slices.Equal(r.surf.resizes, want) {
-		t.Errorf("the surface was resized %v, want %v: room to drag in, then the content's size", r.surf.resizes, want)
+	if want := [][2]int{{204 + resizeSlack, 104 + resizeSlack}, {244 + resizeSlack, 134 + resizeSlack}, {244, 134}}; !slices.Equal(r.surf.resizes, want) {
+		t.Errorf("the surface was resized %v, want %v: room to drag in from the press on, then the content's size", r.surf.resizes, want)
 	}
 	if r.surf.catchAll {
 		t.Error("the surface still takes input beyond the content after the drag")

@@ -265,6 +265,8 @@ func (g *popoverGrip) PressAt(p widget.Point) {
 		g.endX, g.endY = side == GravityLeft, hold == popup.HoldEnd
 	}
 	g.op.pop.CatchAll(true)
+	g.op.fitContent(widget.SizeTransitioning(g.op.keyRoot.content))
+	g.op.pop.MarkFrame()
 }
 
 // DragMove resizes the popover to the size the drag asks for.
