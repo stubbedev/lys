@@ -205,9 +205,7 @@ func refreshAll(p *settingsPage) {
 // keepsWhatItShowed are the pages with a part that does not show the config as
 // one built now would, whatever is refreshed, and what that part is.
 var keepsWhatItShowed = map[string]string{
-	"notes":            "the folder's state",
 	"date-time":        "the clock, until it ticks",
-	"launcher-modes":   "the mode selected",
 	"launcher-sources": "the order the sources were in",
 	"control-center":   "the order the tiles were in",
 }
@@ -449,8 +447,7 @@ func TestOptionsBuiltLaterFollowTheConfig(t *testing.T) {
 	k := testKit(t, "")
 	p := layoutPage(t, k, "launcher-modes")
 	c := firstPart[*launcherModeList](t, p)
-	c.selected = config.LauncherModeSSH
-	c.refresh()
+	c.pick(config.LauncherModeSSH)
 	hosts := c.groups[groupOf(config.LauncherModeSSH)]
 	at := slices.IndexFunc(hosts, func(r *fieldRow) bool { return r.path == "launcher.ssh.parse-hosts" })
 	sw := firstPart[*toggle](t, hosts[at].widget()).root

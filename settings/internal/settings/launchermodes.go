@@ -84,14 +84,17 @@ type launcherModeList struct {
 	modes    slot[[]string]
 	names    slot[map[string]string]
 	selected string
-	list     *widget.ItemGroup
-	options  *widget.Box
-	title    *settingRow
-	name     *widget.Entry
-	state    *cardState
-	groups   [][]*fieldRow
-	built    []bool
-	rows     []*fieldRow
+	// picked is whether the user selected that mode, which then stays so while
+	// it is listed; until then it is the first.
+	picked  bool
+	list    *widget.ItemGroup
+	options *widget.Box
+	title   *settingRow
+	name    *widget.Entry
+	state   *cardState
+	groups  [][]*fieldRow
+	built   []bool
+	rows    []*fieldRow
 	// listed are the rows of the modes the list shows, by mode, and order
 	// the modes as they stand.
 	listed map[string]*launcherModeRow
@@ -160,9 +163,8 @@ func (c *launcherModeList) buildNested(i int) *fieldRow {
 	at := 0
 	for g, o := range launcherModeOptions {
 		if i < at+len(o.rows) {
-			c.selected = o.modes[0]
 			c.build(g)
-			c.refresh()
+			c.pick(o.modes[0])
 			return c.groups[g][i-at]
 		}
 		at += len(o.rows)
@@ -204,8 +206,7 @@ func groupOf(mode string) int {
 func (c *launcherModeList) showNested(row *fieldRow) {
 	for i := range launcherModeOptions {
 		if c.built[i] && slices.Contains(c.groups[i], row) {
-			c.selected = launcherModeOptions[i].modes[0]
-			c.refresh()
+			c.pick(launcherModeOptions[i].modes[0])
 			return
 		}
 	}
@@ -235,11 +236,17 @@ func (c *launcherModeList) entries() []launcherModeEntry {
 	return out
 }
 
+// pick selects mode for the user.
+func (c *launcherModeList) pick(mode string) {
+	c.selected, c.picked = mode, true
+	c.refresh()
+}
+
 func (c *launcherModeList) refresh() {
 	entries := c.entries()
 	at := slices.IndexFunc(entries, func(e launcherModeEntry) bool { return e.value == c.selected })
-	if at < 0 {
-		at, c.selected = 0, entries[0].value
+	if !c.picked || at < 0 {
+		at, c.selected, c.picked = 0, entries[0].value, false
 	}
 	c.showList(entries)
 	if g := groupOf(c.selected); g >= 0 {
@@ -279,10 +286,7 @@ func (c *launcherModeList) modeRow(mode string) *launcherModeRow {
 	r := &launcherModeRow{row: c.k.row("", ""), sw: widget.NewSwitch(false)}
 	r.row.AddClass("launcher-mode")
 	r.row.SetLines(0, rowDescriptionLines)
-	r.row.opens(func() {
-		c.selected = mode
-		c.refresh()
-	})
+	r.row.opens(func() { c.pick(mode) })
 	r.sw.OnChanged = func(on bool) {
 		if !c.syncing {
 			c.turn(mode, on)
@@ -320,7 +324,7 @@ func (c *launcherModeList) showMode(r *launcherModeRow, e launcherModeEntry, nam
 // turn adds mode to the end of the tabs, or takes it off them; the last
 // mode stays, as the launcher refuses to open with none.
 func (c *launcherModeList) turn(mode string, on bool) {
-	c.selected = mode
+	c.selected, c.picked = mode, true
 	c.modes.change(c, func(modes []string) []string {
 		modes = slices.DeleteFunc(modes, func(m string) bool { return m == mode })
 		if on {
@@ -332,6 +336,7 @@ func (c *launcherModeList) turn(mode string, on bool) {
 }
 
 func (c *launcherModeList) move(mode string, delta int) {
+	c.picked = true
 	c.modes.change(c, func(modes []string) []string {
 		i := slices.Index(modes, mode)
 		if j := i + delta; i >= 0 && j >= 0 && j < len(modes) {
@@ -345,6 +350,7 @@ func (c *launcherModeList) move(mode string, delta int) {
 // rename gives the selected mode the name the launcher shows it by; an
 // empty one takes it off launcher.display-names.
 func (c *launcherModeList) rename(name string) {
+	c.picked = true
 	c.names.change(c, func(names map[string]string) map[string]string {
 		if name != "" {
 			return withText(names, c.selected, name)

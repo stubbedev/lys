@@ -203,6 +203,48 @@ func TestAFolderThatIsGoneCanBeChanged(t *testing.T) {
 	}
 }
 
+func TestTheNotesPageFollowsAFolderChosenElsewhere(t *testing.T) {
+	const goneDir = "/home/ada/Gone"
+	for _, c := range []struct {
+		name        string
+		dial, read  error
+		chosen      string
+		says, shows string
+	}{
+		{"a folder that is there", nil, nil, otherNotesDir, "", "Notes: ~/Documents/Notes"},
+		{"a folder that is gone", nil, errors.New("no such folder"), goneDir, "settings-notes-gone", "Gone: ~/Gone"},
+		{"without the service", errors.New("no bus"), nil, goneDir, "settings-notes-gone", "Gone: ~/Gone"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ctl := someNotes()
+			k := testKit(t, "")
+			k.host.env = atHome
+			k.notes = func() (notesControl, error) { return ctl, c.dial }
+			page := layoutPage(t, k, notesPageID)
+			p := firstPart[*notesPanel](t, page)
+			was := p.shows()
+			if err := k.store.svc.SetByPath(foreignKey, "Asia/Tokyo"); err != nil {
+				t.Fatal(err)
+			}
+			page.refresh()
+			if p.shows() != was || p.badge.Visible() || p.usual.shown() {
+				t.Errorf("after a change of %s it shows %q, not %q", foreignKey, p.shows(), was)
+			}
+			ctl.home, ctl.readErr = c.chosen, c.read
+			if err := k.store.svc.SetByPath(settingspage.NotesPath, c.chosen); err != nil {
+				t.Fatal(err)
+			}
+			page.refresh()
+			if p.shows() != c.shows || !p.row.Visible() || !p.badge.Visible() || !p.usual.shown() {
+				t.Errorf("it shows %q, badge %t, want %q", p.shows(), p.badge.Visible(), c.shows)
+			}
+			if failed := c.says != ""; p.state.kind.failed() != failed || failed && p.state.root.Title() != worded(c.says) {
+				t.Errorf("its state says %q", p.state.root.Title())
+			}
+		})
+	}
+}
+
 func TestTheFolderOfTheNotesIsFoundOnItsPage(t *testing.T) {
 	k := testKit(t, "")
 	k.notes = func() (notesControl, error) { return someNotes(), nil }

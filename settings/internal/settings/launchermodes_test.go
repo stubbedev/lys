@@ -178,6 +178,55 @@ func TestTheSelectedModeIsNamedInThePane(t *testing.T) {
 	}
 }
 
+// Until the user selects a mode or edits one, the first is selected, whichever
+// the config has first; one the user selected stays while it is listed.
+func TestTheModeSelectedFollowsTheConfigUntilOneIsPicked(t *testing.T) {
+	const script = "notes"
+	for _, tc := range []struct {
+		name string
+		do   func(t *testing.T, c *launcherModeList)
+		want string
+	}{
+		{"nothing", func(*testing.T, *launcherModeList) {}, config.LauncherModeSSH},
+		{"a mode selected", func(t *testing.T, c *launcherModeList) {
+			modeItem(t, c, config.LauncherModeWindow).ClickAt(widget.Point{})
+		}, config.LauncherModeWindow},
+		{"the first selected", func(t *testing.T, c *launcherModeList) {
+			modeItem(t, c, config.LauncherModeDrun).ClickAt(widget.Point{})
+		}, config.LauncherModeDrun},
+		{"the first renamed", func(_ *testing.T, c *launcherModeList) { c.name.SetText("apps") }, config.LauncherModeDrun},
+		{"the first moved", func(t *testing.T, c *launcherModeList) {
+			treetest.All[*widget.Button](modeItem(t, c, config.LauncherModeDrun))[1].ClickAt(widget.Point{})
+		}, config.LauncherModeDrun},
+		{"a mode selected that then goes", func(_ *testing.T, c *launcherModeList) { c.pick(script) }, config.LauncherModeSSH},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			k := testKit(t, "")
+			if err := k.store.svc.SetByPath(launcherScriptsPath, map[string]any{script: "~/bin/notes"}); err != nil {
+				t.Fatal(err)
+			}
+			p := layoutPage(t, k, "launcher-modes")
+			c := firstPart[*launcherModeList](t, p)
+			tc.do(t, c)
+			for path, v := range map[string]any{
+				launcherModesPath:   []any{config.LauncherModeSSH, config.LauncherModeDrun},
+				launcherScriptsPath: map[string]any{},
+			} {
+				if err := k.store.svc.SetByPath(path, v); err != nil {
+					t.Fatal(err)
+				}
+			}
+			p.refresh()
+			if c.selected != tc.want {
+				t.Errorf("%q is selected, want %q", c.selected, tc.want)
+			}
+			if got, want := visibleOptions(c), launcherModeOptions[groupOf(tc.want)].rows[0].path; len(got) == 0 || got[0] != want {
+				t.Errorf("the options shown are %q, want those from %q", got, want)
+			}
+		})
+	}
+}
+
 func visibleOptions(c *launcherModeList) []string {
 	var out []string
 	for _, r := range c.rows {
@@ -326,8 +375,7 @@ func TestTheModeOptionsRowsReadTheirTitlesWhole(t *testing.T) {
 		c := firstPart[*launcherModeList](t, win.page)
 		for _, mode := range []string{"drun", "window", "ssh", "filebrowser", "combi"} {
 			t.Run(mode, func(t *testing.T) {
-				c.selected = mode
-				c.refresh()
+				c.pick(mode)
 				layOut(win, width)
 				shownRows := 0
 				for _, r := range c.rows {

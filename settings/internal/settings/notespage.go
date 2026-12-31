@@ -74,6 +74,8 @@ type notesPanel struct {
 	state   *cardState
 	outcome *inlineState
 	held    notesHeld
+	// failed is why held was last not read, nil once it was.
+	failed error
 }
 
 // notesHeld is where the notes are, and whether there are any.
@@ -115,6 +117,16 @@ func (p *notesPanel) open() { p.live.open(p.k, p.k.notes, p.load, p.unread) }
 
 func (p *notesPanel) close() { p.live.close() }
 
+// configChanged shows where the notes are now that another folder may be chosen.
+func (p *notesPanel) configChanged() {
+	switch {
+	case p.live.at != nil:
+		p.load()
+	case p.failed != nil:
+		p.unread(p.failed)
+	}
+}
+
 // chosen is the folder that was chosen.
 func (p *notesPanel) chosen() string {
 	at, _ := p.k.store.value(settingspage.NotesPath).(string)
@@ -134,6 +146,7 @@ func (p *notesPanel) load() {
 			p.unread(err)
 			return
 		}
+		p.failed = nil
 		p.state.Clear()
 		p.show(held)
 	})
@@ -142,6 +155,7 @@ func (p *notesPanel) load() {
 // unread offers another folder only where the one that was chosen is gone, which
 // is why there are no notes to read or to move.
 func (p *notesPanel) unread(err error) {
+	p.failed = err
 	retry := p.load
 	if p.live.at == nil {
 		retry = p.open
