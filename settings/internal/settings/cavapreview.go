@@ -19,7 +19,7 @@ const (
 // cavaPreview is lys-shell's visualizer on a small wallpaper, drawn from
 // the draft at a sample frame.
 func cavaPreview(k *kit) previewWidget {
-	return newLivePreview(k, "settings-cava-preview", []string{"bar", config.ModuleCava.Path()}, drawCavaOnScreen)
+	return newLivePreview(k, "settings-cava-preview", []string{"bar", config.ModuleCava.Path()}, previewDrawing{draw: drawCavaOnScreen, beside: func() any { return k.palette() }})
 }
 
 func drawCavaOnScreen(k *kit, cfg *config.Config, _ render.Font) widget.Widget {

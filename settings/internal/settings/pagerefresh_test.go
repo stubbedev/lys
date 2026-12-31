@@ -297,11 +297,6 @@ func costOf(root widget.Widget, fn func()) string {
 	return strings.Join(cost, ", ")
 }
 
-// drawnAnew are the parts whose preview is drawn anew from the settings it
-// reads, by the row's path or the part's type: read again only when one of
-// those changed.
-var drawnAnew = []string{"bar.layout", "*settings.livePreview", "*settings.lockPreviewPanel", "*settings.dockPreview", "*settings.barItemHead"}
-
 // Reading a part again that reads what it shows makes no widget, restyles
 // none and damages nothing, whatever the config holds.
 func TestAPartReadAgainThatReadsTheSameCostsNothing(t *testing.T) {
@@ -320,7 +315,7 @@ func TestAPartReadAgainThatReadsTheSameCostsNothing(t *testing.T) {
 					p := buildPage(&k, spec)
 					p.Arrange(pageRect)
 					again := func(part string, refresh func()) {
-						if cost := costOf(p, refresh); cost != "" && !slices.Contains(drawnAnew, part) {
+						if cost := costOf(p, refresh); cost != "" {
 							t.Errorf("%s: %s", part, cost)
 						}
 					}

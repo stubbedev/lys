@@ -12,7 +12,7 @@ const themePreviewH = 180
 // themePreview is a small desktop in the colors the draft gives
 // lys-shell's own palette.
 func themePreview(k *kit) widget.Widget {
-	return newLivePreview(k, "settings-theme-preview", nil, drawThemeDesktop).widget()
+	return newLivePreview(k, "settings-theme-preview", nil, previewDrawing{draw: drawThemeDesktop}).widget()
 }
 
 // themeDesktop is the mini desktop drawn in colors, config.PaletteKeys' order.

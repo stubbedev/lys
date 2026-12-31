@@ -154,6 +154,20 @@ func (s store) config(paths ...string) *config.Config {
 	return s.svc.Service.Config()
 }
 
+// valuesAt are the effective values at paths, of which any may be a section.
+func (s store) valuesAt(paths []string) ([]any, error) {
+	values := make([]any, len(paths))
+	for i, path := range paths {
+		s.log.note(shellConfig, path)
+		v, err := s.svc.GetByPath(path)
+		if err != nil {
+			return nil, fmt.Errorf("settings: read %s: %w", path, err)
+		}
+		values[i] = v
+	}
+	return values, nil
+}
+
 // read is the effective value at path, plain; nil for an unset
 // optional.
 func (s store) read(path string) (any, error) {

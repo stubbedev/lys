@@ -71,8 +71,11 @@ type launcherPreviewState struct {
 // and launcher.case.
 func launcherPreview(k *kit) widget.Widget {
 	state := &launcherPreviewState{}
-	p := newLivePreview(k, "settings-launcher-preview", []string{"launcher"}, func(k *kit, cfg *config.Config, font render.Font) widget.Widget {
-		return drawLauncherOnScreen(k, cfg, font, state)
+	p := newLivePreview(k, "settings-launcher-preview", []string{"launcher"}, previewDrawing{
+		draw: func(k *kit, cfg *config.Config, font render.Font) widget.Widget {
+			return drawLauncherOnScreen(k, cfg, font, state)
+		},
+		beside: func() any { return state.style },
 	})
 	state.redraw = p.configChanged
 	return p.widget()

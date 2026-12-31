@@ -138,6 +138,57 @@ func TestAPreviewWhoseFontDoesNotLoadSaysWhy(t *testing.T) {
 	}
 }
 
+// A preview that cannot be drawn is tried again whenever it is read again, and
+// says anew only what is new.
+func TestAPreviewIsDrawnOnceItsFontLoads(t *testing.T) {
+	k := testKit(t, "")
+	loads := k.barFont
+	fails := func(why string) func(*config.Config) (render.Font, error) {
+		return func(*config.Config) (render.Font, error) { return nil, errors.New(why) }
+	}
+	k.barFont = fails("no font Sans")
+	p := buildPage(k, barPage(nil))
+	preview := partsIn[*livePreview](p)[0]
+	for _, c := range []struct {
+		name    string
+		barFont func(*config.Config) (render.Font, error)
+		costs   bool
+		bars    int
+	}{
+		{"the same failure", fails("no font Sans"), false, 0},
+		{"another failure", fails("the font is cut short"), true, 0},
+		{"a font that loads", loads, true, 1},
+		{"the same font", loads, false, 1},
+	} {
+		k.barFont = c.barFont
+		if cost := costOf(p, preview.configChanged); (cost != "") != c.costs {
+			t.Errorf("%s: read again the preview costs %q, want a cost %v", c.name, cost, c.costs)
+		}
+		if got := len(treetest.All[*widget.Bar](preview.widget())); got != c.bars {
+			t.Errorf("%s: the preview shows %d bars, want %d", c.name, got, c.bars)
+		}
+	}
+}
+
+// The installed apps read again redraw the dock's preview only where one it shows
+// is another.
+func TestTheDockPreviewIsDrawnAnewForTheAppsItShows(t *testing.T) {
+	dockAppsFixture(t)
+	k := testKit(t, "dock:\n  enabled: true\n  pinned: [firefox]\n")
+	p := buildPage(k, dockPage(nil))
+	preview := dockPagePreview(t, p)
+	if cost := costOf(p, preview.configChanged); cost != "" {
+		t.Errorf("the same apps cost %s", cost)
+	}
+	preview.apps = installedApps{}
+	if cost := costOf(p, preview.configChanged); cost == "" {
+		t.Error("the preview does not follow the apps")
+	}
+	if _, entries := previewedDock(t, p); entries[0].name != "firefox" {
+		t.Errorf("without its app the pinned one is called %q", entries[0].name)
+	}
+}
+
 func TestAPreviewWritesNoConfig(t *testing.T) {
 	k := testKit(t, "")
 	for _, spec := range []pageSpec{barPage(nil), batteryPage(nil), workspacesPage(compositor.Unknown), osdPage(nil), notificationsPage(nil), lockPage(nil), launcherPage(nil), themePage(nil), cavaPage(nil)} {

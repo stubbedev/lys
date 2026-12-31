@@ -2,6 +2,7 @@ package settings
 
 import (
 	"math"
+	"reflect"
 	"slices"
 
 	"github.com/stubbedev/lys/desktop/config"
@@ -18,23 +19,42 @@ const (
 )
 
 // livePreview is a lys-shell surface drawn from the config the window
-// edits, redrawn whenever one of the settings it draws changes. It only
-// reads the config.
+// edits, redrawn whenever something it draws changes. It only reads the
+// config.
 type livePreview struct {
 	onBox
 	k *kit
 	// drawn are the paths of the settings draw reads, but for those every
 	// surface does.
 	drawn []string
-	draw  func(k *kit, cfg *config.Config, font render.Font) widget.Widget
+	previewDrawing
+	// shown is what the preview was drawn from.
+	shown previewSource
+}
+
+// previewDrawing is how a live preview draws its surface.
+type previewDrawing struct {
+	draw previewDraw
+	// beside is what draw reads besides the settings, nil for nothing.
+	beside func() any
+}
+
+type previewDraw func(k *kit, cfg *config.Config, font render.Font) widget.Widget
+
+// previewSource is all that a preview is drawn from.
+type previewSource struct {
+	settings []any
+	beside   any
+	// failed is why the preview cannot be drawn, "" for one that can.
+	failed string
 }
 
 // surfaceSettings are the settings every surface of lys-shell is drawn from:
 // its font's and its colors'.
 var surfaceSettings = []string{"general", "styling", "bar.scale", "bar.button-label-size"}
 
-func newLivePreview(k *kit, name string, drawn []string, draw func(k *kit, cfg *config.Config, font render.Font) widget.Widget) *livePreview {
-	p := &livePreview{k: k, drawn: append(slices.Clone(surfaceSettings), drawn...), draw: draw}
+func newLivePreview(k *kit, name string, drawn []string, how previewDrawing) *livePreview {
+	p := &livePreview{k: k, drawn: append(slices.Clone(surfaceSettings), drawn...), previewDrawing: how}
 	p.root = rootBox{widget.NewBox(widget.Column, 0, 0), owned{p}}
 	p.root.AddClass("settings-live-preview")
 	p.root.SetAccessibleName(locale.T().Get(name))
@@ -43,14 +63,34 @@ func newLivePreview(k *kit, name string, drawn []string, draw func(k *kit, cfg *
 }
 
 func (p *livePreview) configChanged() {
-	p.root.Clear()
+	settings, err := p.k.store.valuesAt(p.drawn)
 	cfg := p.k.store.config(p.drawn...)
-	font, err := p.k.barFont(cfg)
+	var font render.Font
+	if err == nil {
+		font, err = p.k.barFont(cfg)
+	}
+	now := previewSource{settings: settings, beside: p.readBeside()}
 	if err != nil {
-		p.root.Append(previewFailed(p.k, err).widget(), false)
+		now.failed = err.Error()
+	}
+	if reflect.DeepEqual(now, p.shown) {
 		return
 	}
-	p.root.Append(p.draw(p.k, cfg, font), false)
+	p.root.Clear()
+	if err != nil {
+		p.root.Append(previewFailed(p.k, err).widget(), false)
+	} else {
+		p.root.Append(p.draw(p.k, cfg, font), false)
+		now.beside = p.readBeside()
+	}
+	p.shown = now
+}
+
+func (p *livePreview) readBeside() any {
+	if p.beside == nil {
+		return nil
+	}
+	return p.beside()
 }
 
 // previewState is the inline state a preview shows in place of, or
@@ -234,11 +274,17 @@ func moduleSettings(module config.BarModule) []string {
 // strip of the bar as the config sets it; empty while it names none.
 func barItemPreview(k *kit, module barModuleOf) *livePreview {
 	named, _ := module()
-	return newLivePreview(k, "settings-bar-item-preview", moduleSettings(named), func(_ *kit, cfg *config.Config, font render.Font) widget.Widget {
-		m, ok := module()
-		if !ok {
-			return widget.NewBox(widget.Column, 0, 0)
-		}
-		return moduleSample(barview.Sampler{Config: cfg, Font: font, On: k.parts.session}, m)
+	return newLivePreview(k, "settings-bar-item-preview", moduleSettings(named), previewDrawing{
+		draw: func(_ *kit, cfg *config.Config, font render.Font) widget.Widget {
+			m, ok := module()
+			if !ok {
+				return widget.NewBox(widget.Column, 0, 0)
+			}
+			return moduleSample(barview.Sampler{Config: cfg, Font: font, On: k.parts.session}, m)
+		},
+		beside: func() any {
+			m, _ := module()
+			return m
+		},
 	})
 }

@@ -47,8 +47,11 @@ var lockPreviewModes = [...]struct {
 func lockPreview(k *kit) widget.Widget {
 	bg := k.lockBackdrop()
 	mode := lockview.Lock
-	p := newLivePreview(k, "settings-lock-preview", []string{"login", wallpaperPath, "modules.battery"}, func(k *kit, cfg *config.Config, font render.Font) widget.Widget {
-		return drawLockOnScreen(k, cfg, font, bg, mode)
+	p := newLivePreview(k, "settings-lock-preview", []string{"login", wallpaperPath, "modules.battery"}, previewDrawing{
+		draw: func(k *kit, cfg *config.Config, font render.Font) widget.Widget {
+			return drawLockOnScreen(k, cfg, font, bg, mode)
+		},
+		beside: func() any { return lockPreviewSource{mode: mode, key: bg.key, showing: bg.showing} },
 	})
 	bg.redraw = p.configChanged
 	labels := make([]string, len(lockPreviewModes))
@@ -67,6 +70,13 @@ func lockPreview(k *kit) widget.Widget {
 	panel := &lockPreviewPanel{preview: p}
 	panel.root = rootBox{column, owned{panel}}
 	return panel.widget()
+}
+
+// lockPreviewSource is what the lock preview is drawn from besides the config.
+type lockPreviewSource struct {
+	mode    lockview.Mode
+	key     lockBackdropKey
+	showing lockBackdropShowing
 }
 
 // lockPreviewPanel is the lock preview under the switch between its

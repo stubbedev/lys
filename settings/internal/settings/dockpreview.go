@@ -24,7 +24,10 @@ type dockPreview struct {
 
 func dockPreviewLead(k *kit) widget.Widget {
 	p := &dockPreview{}
-	p.livePreview = newLivePreview(k, "settings-dock-preview", []string{"dock"}, p.draw)
+	p.livePreview = newLivePreview(k, "settings-dock-preview", []string{"dock"}, previewDrawing{
+		draw:   p.draw,
+		beside: func() any { return dockSampleApps(k.store.config("dock").Dock, p.apps) },
+	})
 	p.root.claim(p)
 	k.withInstalledApps(func(ix installedApps) {
 		p.apps = ix

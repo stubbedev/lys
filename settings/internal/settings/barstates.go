@@ -53,11 +53,19 @@ func newSteppedPreview(k *kit, module config.BarModule, read barStates, captionK
 	p.picker = k.captioned(locale.T().Get(captionKey), p.chips)
 	p.problem = k.inlineState()
 	p.readStates()
-	p.shown = newLivePreview(k, "settings-bar-item-preview", moduleSettings(module), p.draw)
+	p.shown = newLivePreview(k, "settings-bar-item-preview", moduleSettings(module), previewDrawing{draw: p.draw, beside: p.shownState})
 	p.root.Append(p.shown.widget(), false)
 	p.root.Append(p.picker, false)
 	p.root.Append(p.problem.widget(), false)
 	return p
+}
+
+// shownState is the state the preview is in, none while the module has none.
+func (p *steppedPreview) shownState() any {
+	if p.at < len(p.states) {
+		return p.states[p.at]
+	}
+	return nil
 }
 
 func (p *steppedPreview) draw(k *kit, cfg *config.Config, font render.Font) widget.Widget {

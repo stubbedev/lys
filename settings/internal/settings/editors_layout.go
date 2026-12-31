@@ -144,8 +144,11 @@ func newLayoutEditor(k *kit, s slot[[]config.BarLayout]) *layoutEditor {
 	tabRow.AppendAligned(add, false, widget.AlignCenter)
 	c.header = newReflow(widget.Current().Spacing)
 	c.header.AddClass("layout-card-header")
-	c.preview = newLivePreview(k, "settings-bar-preview", []string{"bar", "modules", "thresholds"}, func(k *kit, cfg *config.Config, font render.Font) widget.Widget {
-		return drawBarOnScreen(k, cfg, font, c.shownMonitor())
+	c.preview = newLivePreview(k, "settings-bar-preview", []string{"bar", "modules", "thresholds"}, previewDrawing{
+		draw: func(k *kit, cfg *config.Config, font render.Font) widget.Widget {
+			return drawBarOnScreen(k, cfg, font, c.shownMonitor())
+		},
+		beside: func() any { return c.shownMonitor() },
 	})
 	c.body = newReflow(widget.Current().Spacing)
 	c.body.AddClass("layout-card-body")
