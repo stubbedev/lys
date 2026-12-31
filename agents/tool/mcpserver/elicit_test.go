@@ -291,8 +291,8 @@ func TestAServerOverHTTPAsksWithinACall(t *testing.T) {
 	if _, got := u.do("mcp_call", callArgs{Server: "web", Tool: "echo"}); got != "{}" || len(asked) != 1 {
 		t.Errorf("the call gives %q after %d forms", got, len(asked))
 	}
-	if want := `{"action":"decline"}`; s.told != want {
-		t.Errorf("it was told %q, want %q", s.told, want)
+	if want := `{"action":"decline"}`; heard(s, &s.told) != want {
+		t.Errorf("it was told %q, want %q", heard(s, &s.told), want)
 	}
 }
 

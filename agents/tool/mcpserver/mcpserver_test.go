@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,6 +37,15 @@ type host struct {
 	tool.Host
 	notes []string
 	asks
+	// changes has room for one word that a server changed.
+	changes chan struct{}
+}
+
+func (h *host) ServersChanged() {
+	select {
+	case h.changes <- struct{}{}:
+	default:
+	}
 }
 
 func (h *host) Ask(ctx context.Context, questions []agentsapi.Question) ([]agentsapi.Reply, bool, error) {
@@ -132,6 +142,7 @@ type user struct {
 	settings *config.Service
 	bin      string
 	trusted  bool
+	off      map[string]bool
 	consents tooltest.Consents
 	host     *host
 	started  []*program
@@ -148,7 +159,7 @@ func newUser(t *testing.T) *user {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u := &user{T: t, root: filepath.Join(top, "w"), settings: configtest.Main(t, ""), bin: filepath.Join(top, "bin"), consents: tooltest.Consents{}, host: &host{}, keyring: credentialtest.New()}
+	u := &user{T: t, root: filepath.Join(top, "w"), settings: configtest.Main(t, ""), bin: filepath.Join(top, "bin"), consents: tooltest.Consents{}, off: map[string]bool{}, host: &host{changes: make(chan struct{}, 1)}, keyring: credentialtest.New()}
 	u.signer = signin.New(signin.Effects{Keyring: u.keyring, Over: http.DefaultTransport, Now: time.Now, Random: rand.Reader, Pages: func() authcode.Pages { return authcode.Pages{} }})
 	u.write(filepath.Join(u.bin, "serve"), "")
 	u.write(filepath.Join(u.root, "own"), "1")
@@ -180,8 +191,8 @@ func (u *user) open(mine, projects string) {
 	if projects != "" {
 		u.write(filepath.Join(u.root, projectFile), `{"mcpServers":{`+projects+`}}`)
 	}
-	set, err := Kit(OwnOf(u.settings), u.start, http.DefaultTransport, u.signer)(u.Context(), tool.Place{
-		Root: u.root, Scratch: filepath.Join(filepath.Dir(u.root), "scratch"), Host: u.host, Consents: u.consents, Trusted: func() bool { return u.trusted },
+	set, err := Kit(OwnOf(u.settings), u.effects(), time.Now)(u.Context(), tool.Place{
+		Root: u.root, Scratch: filepath.Join(filepath.Dir(u.root), "scratch"), Host: u.host, Consents: u.consents, Trusted: func() bool { return u.trusted }, Off: func(name string) bool { return u.off[name] },
 		Environ: []string{"PATH=" + u.bin, "TOKEN=hunter2", "OTHER=secret"},
 	})
 	if err != nil {
@@ -197,6 +208,8 @@ func (u *user) open(mine, projects string) {
 		}
 	})
 }
+
+func (u *user) effects() Effects { return Effects{u.start, http.DefaultTransport, u.signer} }
 
 func (u *user) start(c process.Command) (process.Server, error) {
 	here, there := net.Pipe()
@@ -438,6 +451,7 @@ func TestAServerThatEndedStartsAnew(t *testing.T) {
 // site is a server over HTTP.
 type site struct {
 	stream  bool
+	mu      sync.Mutex
 	headers []http.Header
 	refuse  int
 	deleted bool
@@ -448,6 +462,8 @@ type site struct {
 }
 
 func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.headers = append(s.headers, r.Header.Clone())
 	if r.Method == http.MethodDelete {
 		s.deleted = true
@@ -487,6 +503,20 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, ": hello\n\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"x\"}\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ping\"}\n\ndata: %s\n\n", got)
 }
 
+// refuses has it answer with status from now on, 0 for as it should.
+func (s *site) refuses(status int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.refuse = status
+}
+
+// heard is what s has as ServeHTTP sets it.
+func heard[T any](s *site, what *T) T {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return *what
+}
+
 func TestAServerOverHTTP(t *testing.T) {
 	for _, stream := range []bool{false, true} {
 		s := &site{stream: stream}
@@ -497,30 +527,31 @@ func TestAServerOverHTTP(t *testing.T) {
 		if _, got := u.do("mcp_call", call); got != `{"a":1}` {
 			t.Errorf("streamed %v: %q", stream, got)
 		}
-		last := s.headers[len(s.headers)-1]
+		headers := heard(s, &s.headers)
+		last := headers[len(headers)-1]
 		if last.Get(headerSession) != "s1" || last.Get(headerVersion) != mcp.LatestProtocolVersion || last.Get("Authorization") != "Bearer hunter2" {
 			t.Errorf("the headers are %v", last)
 		}
-		if stream && s.pinged != "{}" {
-			t.Errorf("a ping was answered with %q", s.pinged)
+		if pinged := heard(s, &s.pinged); stream && pinged != "{}" {
+			t.Errorf("a ping was answered with %q", pinged)
 		}
 		for status, want := range map[int]string{
 			http.StatusUnauthorized: "does not take the key in its headers", http.StatusFound: "redirects", http.StatusInternalServerError: "500 Internal Server Error: refused",
 		} {
-			s.refuse = status
+			s.refuses(status)
 			if _, got := u.do("mcp_call", call); !strings.Contains(got, want) {
 				t.Errorf("%d gives %q", status, got)
 			}
 		}
-		s.refuse = http.StatusNotFound
+		s.refuses(http.StatusNotFound)
 		if _, got := u.do("mcp_call", call); !strings.Contains(got, errSessionGone.Error()) {
 			t.Errorf("a session that is gone: %q", got)
 		}
-		s.refuse = 0
+		s.refuses(0)
 		if _, got := u.do("mcp_call", call); got != `{"a":1}` {
 			t.Errorf("after the session was gone: %q", got)
 		}
-		if err := u.set.Close(); err != nil || !s.deleted {
+		if err := u.set.Close(); err != nil || !heard(s, &s.deleted) {
 			t.Errorf("the server was not told of the end: %v", err)
 		}
 		server.Close()

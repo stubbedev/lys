@@ -71,12 +71,25 @@ func (s *servers) use(ctx context.Context, w wanted, do func(ctx context.Context
 		if !ok || asked == maxSignIns {
 			return err
 		}
+		s.stands(w.name, c, agentsapi.ServerSignsIn, err.Error())
 		token, err := no.with.signer.SignIn(ctx, no.with.server, no.said, s.show(w.name))
 		if err != nil {
-			return fmt.Errorf("sign in with the MCP server %s: %w", w.name, err)
+			err = fmt.Errorf("sign in with the MCP server %s: %w", w.name, err)
+			s.stands(w.name, c, afterSignIn(c), err.Error())
+			return err
 		}
 		no.with.set(token)
+		s.stands(w.name, c, afterSignIn(c), "")
 	}
+}
+
+// afterSignIn is how a server stands that the user was asked to sign in with:
+// c, which runs, or none, as the server did not let it.
+func afterSignIn(c *client) agentsapi.ServerState {
+	if c == nil {
+		return agentsapi.ServerSignsIn
+	}
+	return agentsapi.ServerReady
 }
 
 // show asks the user to sign in with server on a page.

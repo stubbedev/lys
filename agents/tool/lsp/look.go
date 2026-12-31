@@ -88,7 +88,7 @@ func (s *servers) Restart(ctx context.Context, name string, allows tool.Allows) 
 	}
 	i := slices.IndexFunc(known, func(k programs.LanguageServer) bool { return k.Name == name })
 	if i < 0 {
-		return tool.ErrNoServer
+		return tool.NoServer(name)
 	}
 	if !s.place.Trusted() {
 		return agentsapi.Errorf(agentsapi.CodeInvalid, "%v", errUntrusted)

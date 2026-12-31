@@ -3,11 +3,8 @@ package mcpserver
 import (
 	"context"
 	"fmt"
-	"net/http"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
-	"github.com/stubbedev/lys/agents/internal/process"
-	"github.com/stubbedev/lys/agents/internal/signin"
 )
 
 // asker is the user as a server reaches them, which tool.Host is.
@@ -35,8 +32,8 @@ type Lister struct {
 
 // NewLister lists for the user who has own. The programs it starts work in dir
 // with the variables of environ.
-func NewLister(own Own, start process.Starter, over http.RoundTripper, signer *signin.Signer, dir string, environ []string) Lister {
-	return Lister{own: own, dialer: dialer{start, over, nobody{}, signer}, dir: dir, environ: environ}
+func NewLister(own Own, with Effects, dir string, environ []string) Lister {
+	return Lister{own: own, dialer: dialer{with, nobody{}}, dir: dir, environ: environ}
 }
 
 // Tools starts the server of the user called name, on or off, and are all its

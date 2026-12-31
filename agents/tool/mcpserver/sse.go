@@ -22,8 +22,6 @@ type broadcast struct {
 	stream *stream
 }
 
-func (b broadcast) ended() bool { return b.Err() != nil }
-
 func (b broadcast) Close() error {
 	b.stream.end()
 	<-b.Done()
@@ -112,6 +110,9 @@ func (s *stream) Read() ([]byte, error) {
 // Write implements jsonrpc.Framing.
 func (s *stream) Write(message []byte) error {
 	resp, err := s.send(s.ctx, http.MethodPost, s.to, message, nil)
+	if _, ok := errors.AsType[*unsigned](err); ok {
+		return &jsonrpc.Declined{Err: err}
+	}
 	if err != nil {
 		return err
 	}

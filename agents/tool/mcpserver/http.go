@@ -156,10 +156,17 @@ type remote struct {
 	gone    bool
 }
 
-func (r *remote) ended() bool {
+// Done implements link.
+func (r *remote) Done() <-chan struct{} { return nil }
+
+// Err implements link.
+func (r *remote) Err() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.gone
+	if r.gone {
+		return errSessionGone
+	}
+	return nil
 }
 
 func (r *remote) speaks(version string) {

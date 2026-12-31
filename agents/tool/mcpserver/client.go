@@ -40,6 +40,7 @@ const (
 	methodPrompts     = "prompts/list"
 	methodPrompt      = "prompts/get"
 	methodNewPrompts  = "notifications/prompts/list_changed"
+	methodNewReading  = "notifications/resources/list_changed"
 	methodElicit      = "elicitation/create"
 )
 
@@ -49,7 +50,10 @@ func cancelled(id int64) (string, any) { return methodCancelled, map[string]any{
 type link interface {
 	Call(ctx context.Context, method string, params, result any) error
 	Notify(ctx context.Context, method string, params any) error
-	ended() bool
+	// Done is closed when the server ends by itself, nil for one that is
+	// reached anew each time, and Err is then why.
+	Done() <-chan struct{}
+	Err() error
 	Close() error
 }
 
@@ -59,14 +63,19 @@ type pipes struct {
 	server process.Server
 }
 
-func (p pipes) ended() bool  { return p.Err() != nil }
 func (p pipes) Close() error { return p.server.Close() }
 
-// Call implements link. When the program ended, the error has the end of what
-// it wrote.
+// Call implements link.
 func (p pipes) Call(ctx context.Context, method string, params, result any) error {
-	err := p.Conn.Call(ctx, method, params, result)
-	if said := p.server.Said(); err != nil && p.ended() && said != "" {
+	return p.told(p.Conn.Call(ctx, method, params, result))
+}
+
+// Err implements link.
+func (p pipes) Err() error { return p.told(p.Conn.Err()) }
+
+// told is err with the end of what the program wrote, when it ended.
+func (p pipes) told(err error) error {
+	if said := p.server.Said(); err != nil && p.Conn.Err() != nil && said != "" {
 		return fmt.Errorf("%w; it wrote: %s", err, said)
 	}
 	return err
@@ -85,44 +94,66 @@ type client struct {
 	digest string
 	host   asker
 	link
+	// life ends when the client is closed.
+	life context.Context
+	stop context.CancelFunc
+	// news has room for one word that the server offers something else.
+	news chan struct{}
 
 	mu      sync.Mutex
 	running []*running
+	offers  offers
 
-	tools   listed[offered]
-	prompts listed[prompt]
+	tools     listed[offered]
+	prompts   listed[prompt]
+	resources listed[resource]
 	// prompting is a server that has prompts.
 	prompting bool
+}
+
+func (c *client) ended() bool { return c.Err() != nil }
+
+// Close ends it.
+func (c *client) Close() error {
+	c.stop()
+	return c.link.Close()
 }
 
 // listed is a list of a server until the server says that it changed.
 type listed[Item any] struct {
 	mu    sync.Mutex
+	held  bool
 	items []Item
+	// drops counts how often it changed, so that a list which was asked for
+	// before is not kept.
+	drops int
 }
 
 func (k *listed[Item]) drop() {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.items = nil
+	k.items, k.held = nil, false
+	k.drops++
 }
 
 // get is the list, which list asks for when none is held.
 func (k *listed[Item]) get(list func() ([]Item, error)) ([]Item, error) {
 	k.mu.Lock()
-	held := k.items
+	items, held, drops := k.items, k.held, k.drops
 	k.mu.Unlock()
-	if held != nil {
-		return held, nil
+	if held {
+		return items, nil
 	}
-	held, err := list()
+	items, err := list()
 	if err != nil {
 		return nil, err
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.items = held
-	return held, nil
+	if k.drops == drops {
+		k.items, k.held = items, true
+	}
+	return items, nil
 }
 
 var _ jsonrpc.Handler = (*client)(nil)
@@ -145,41 +176,58 @@ func (c *client) Notified(method string, _ json.RawMessage) {
 		c.tools.drop()
 	case methodNewPrompts:
 		c.prompts.drop()
+	case methodNewReading:
+		c.resources.drop()
+	default:
+		return
 	}
+	select {
+	case c.news <- struct{}{}:
+	default:
+	}
+}
+
+// Effects are what servers are reached by.
+type Effects struct {
+	Start process.Starter
+	Over  http.RoundTripper
+	// Signer signs in with the servers that want it.
+	Signer *signin.Signer
 }
 
 // dialer reaches servers.
 type dialer struct {
-	start process.Starter
-	over  http.RoundTripper
-	host  asker
-	// signer signs in with the servers that want it.
-	signer *signin.Signer
+	Effects
+	host asker
 }
 
 // dial starts or reaches s, whose program works in dir, and has it begin.
 func (d dialer) dial(ctx context.Context, s server, digest, root, dir string, environ []string, trusted bool) (*client, error) {
-	c := &client{server: s, digest: digest, host: d.host}
+	c := &client{server: s, digest: digest, host: d.host, news: make(chan struct{}, 1)}
 	s, err := s.resolved(environ)
 	if err != nil {
 		return nil, err
 	}
-	switch s.transport() {
-	case overHTTP, overSSE:
-		if c.link, err = d.reach(ctx, s, c); err != nil {
-			return nil, err
-		}
-	case overPipes:
-		if c.link, err = d.pipe(ctx, s, c, root, dir, environ, trusted); err != nil {
-			return nil, err
-		}
-	default:
-		return nil, fmt.Errorf("an MCP server of the type %q is not supported, only %s, %s and %s", s.Type, overPipes, overHTTP, overSSE)
+	c.life, c.stop = context.WithCancel(context.WithoutCancel(ctx))
+	if c.link, err = d.link(ctx, s, c, root, dir, environ, trusted); err != nil {
+		c.stop()
+		return nil, err
 	}
 	if err := c.begin(ctx); err != nil {
 		return nil, errors.Join(err, c.Close())
 	}
 	return c, nil
+}
+
+// link is the way to s, whose messages h takes.
+func (d dialer) link(ctx context.Context, s server, h jsonrpc.Handler, root, dir string, environ []string, trusted bool) (link, error) {
+	switch s.transport() {
+	case overHTTP, overSSE:
+		return d.reach(ctx, s, h)
+	case overPipes:
+		return d.pipe(ctx, s, h, root, dir, environ, trusted)
+	}
+	return nil, fmt.Errorf("an MCP server of the type %q is not supported, only %s, %s and %s", s.Type, overPipes, overHTTP, overSSE)
 }
 
 func (d dialer) reach(ctx context.Context, s server, h jsonrpc.Handler) (link, error) {
@@ -189,9 +237,9 @@ func (d dialer) reach(ctx context.Context, s server, h jsonrpc.Handler) (link, e
 	}
 	var with *signed
 	if !s.hasKey() {
-		with = &signed{signer: d.signer, server: s.signIn(at)}
+		with = &signed{signer: d.Signer, server: s.signIn(at)}
 	}
-	way := newDoor(at, s.Headers, d.over, with)
+	way := newDoor(at, s.Headers, d.Over, with)
 	if s.transport() == overHTTP {
 		return &remote{door: way, handler: h}, nil
 	}
@@ -214,7 +262,7 @@ func (d dialer) pipe(ctx context.Context, s server, h jsonrpc.Handler, root, dir
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("make its directory: %w", err)
 	}
-	program, err := d.start(process.Command{Path: path, Args: s.Args, Dir: dir, Env: s.environ(environ)})
+	program, err := d.Start(process.Command{Path: path, Args: s.Args, Dir: dir, Env: s.environ(environ)})
 	if err != nil {
 		return nil, err
 	}

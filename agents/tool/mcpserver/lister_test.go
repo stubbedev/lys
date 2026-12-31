@@ -2,7 +2,6 @@ package mcpserver
 
 import (
 	"errors"
-	"net/http"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -15,7 +14,7 @@ import (
 func (u *user) lists(servers string) Lister {
 	u.Helper()
 	own := OwnOf(configtest.Main(u.T, "agents: {mcp-servers: {"+servers+"}}"))
-	return NewLister(own, u.start, http.DefaultTransport, u.signer, filepath.Join(filepath.Dir(u.root), "scratch"), []string{"PATH=" + u.bin, "TOKEN=hunter2"})
+	return NewLister(own, u.effects(), filepath.Join(filepath.Dir(u.root), "scratch"), []string{"PATH=" + u.bin, "TOKEN=hunter2"})
 }
 
 func TestAllToolsOfAServerAreListedToChooseAmong(t *testing.T) {

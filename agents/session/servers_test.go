@@ -33,7 +33,7 @@ type served struct {
 
 func (s *served) Restart(ctx context.Context, name string, allows tool.Allows) error {
 	if name != s.name {
-		return tool.ErrNoServer
+		return tool.NoServer(name)
 	}
 	if err := allows(ctx, tool.Plan{Action: "start " + name, Claims: []tool.Claim{{Rule: name, Effect: op.Destructive, EachTime: true}}}); err != nil {
 		return err

@@ -71,6 +71,7 @@ func (s *servers) Prompts(ctx context.Context) ([]agentsapi.Command, error) {
 	if err != nil {
 		return nil, err
 	}
+	named = slices.DeleteFunc(named, func(one server) bool { return s.place.Off(one.name) })
 	found := make([][]agentsapi.Command, len(named))
 	var all sync.WaitGroup
 	for i, one := range named {
@@ -110,10 +111,18 @@ func (s *servers) promptsOf(ctx context.Context, name string) ([]prompt, error) 
 // start is not: they are asked when the agent needs it.
 func (s *servers) known(ctx context.Context, name string) (wanted, error) {
 	w, err := s.want(ctx, name)
-	if err == nil && w.project && !w.start.Known {
-		err = fmt.Errorf("you have not let the server %s of this project start; ask the agent to use it", w.name)
+	if err != nil {
+		return w, err
 	}
-	return w, err
+	return w, w.let()
+}
+
+// let is nil when the user let w start.
+func (w wanted) let() error {
+	if w.project && !w.start.Known {
+		return agentsapi.Errorf(agentsapi.CodeInvalid, "you have not let the server %s of this project start; ask the agent to use it", w.name)
+	}
+	return nil
 }
 
 func (c *client) listPrompts(ctx context.Context) ([]prompt, error) {

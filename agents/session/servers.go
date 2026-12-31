@@ -54,14 +54,6 @@ func (l *live) allowsUser(ctx context.Context, plan tool.Plan) error {
 	return err
 }
 
-// noServer is err with the code of a server there is not.
-func noServer(err error) error {
-	if errors.Is(err, tool.ErrNoServer) {
-		return agentsapi.Errorf(agentsapi.CodeNotFound, "%v", err)
-	}
-	return err
-}
-
 // equippedAs is the session id with its tools.
 func (s *Service) equippedAs(ctx context.Context, id agentsapi.SessionID) (*live, tool.Set, error) {
 	l, err := s.load(ctx, id)
@@ -87,7 +79,7 @@ func (s *Service) RestartLanguageServer(ctx context.Context, req agentsapi.Named
 	if err != nil {
 		return agentsapi.None{}, err
 	}
-	return agentsapi.None{}, noServer(tools.RestartLanguageServer(ctx, req.Name, l.allowsUser))
+	return agentsapi.None{}, tools.RestartLanguageServer(ctx, req.Name, l.allowsUser)
 }
 
 // FileDiagnostics implements agentsapi.Inspections.
@@ -114,7 +106,7 @@ func (s *Service) ReconnectServer(ctx context.Context, req agentsapi.NamedServer
 	if err != nil {
 		return agentsapi.None{}, err
 	}
-	return agentsapi.None{}, noServer(tools.ReconnectServer(ctx, req.Name, l.allowsUser))
+	return agentsapi.None{}, tools.ReconnectServer(ctx, req.Name, l.allowsUser)
 }
 
 // Resources implements agentsapi.Inspections.
@@ -132,8 +124,7 @@ func (s *Service) ReadResource(ctx context.Context, req agentsapi.ResourceRef) (
 	if err != nil {
 		return agentsapi.File{}, err
 	}
-	f, err := tools.ReadResource(ctx, req.Server, req.URI, l.allowsUser)
-	return f, noServer(err)
+	return tools.ReadResource(ctx, req.Server, req.URI, l.allowsUser)
 }
 
 // SwitchServer implements agentsapi.Inspections.
@@ -177,7 +168,7 @@ func hasServer(ctx context.Context, tools tool.Set, name string) error {
 	if err := errors.Join(errLanguages, errContexts); err != nil {
 		return err
 	}
-	return agentsapi.Errorf(agentsapi.CodeNotFound, "the session has no server %q", name)
+	return tool.NoServer(name)
 }
 
 // switches keeps with the session whether it does without the server called

@@ -105,7 +105,7 @@ func TestALanguageServerIsRestartedByTheUser(t *testing.T) {
 		p := newProject(t, goProject)
 		defer p.close()
 		look := args{Action: actionProblems, Path: "a.go"}
-		if err := p.restart("none", nil); !errors.Is(err, tool.ErrNoServer) {
+		if err := p.restart("none", nil); !errors.Is(err, agentsapi.ErrNotFound) {
 			t.Errorf("one there is not gives %v", err)
 		}
 		if err := p.restart("gopls", nil); !errors.Is(err, agentsapi.ErrInvalid) || len(p.started) > 0 {

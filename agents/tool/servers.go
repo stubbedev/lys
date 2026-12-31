@@ -4,15 +4,16 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 )
 
-// ErrNoServer is a name that none of the servers has.
-var ErrNoServer = errors.New("no such server")
+// NoServer is that there is no server called name.
+func NoServer(name string) error {
+	return agentsapi.Errorf(agentsapi.CodeNotFound, "the session has no server %q", name)
+}
 
 // SwitchedOff is why the server called name is not started.
 func SwitchedOff(name string) error {
@@ -26,7 +27,7 @@ type Allows func(ctx context.Context, plan Plan) error
 // Servers are what a kit starts for its tools, for the user to look after.
 type Servers interface {
 	// Restart ends the server called name if it runs, and starts it once
-	// allows has let it; ErrNoServer is one there is not.
+	// allows has let it. It is ErrNotFound for one there is not.
 	Restart(ctx context.Context, name string, allows Allows) error
 	// Switched is that Place.Off has another answer for the server called
 	// name. One that is off is ended, which is not waited for.
@@ -102,22 +103,25 @@ func (s Set) ReconnectServer(ctx context.Context, name string, allows Allows) er
 }
 
 func restart[Kit Servers](ctx context.Context, kits []Kit, name string, allows Allows) error {
+	err := NoServer(name)
 	for _, kit := range kits {
-		if err := kit.Restart(ctx, name, allows); !errors.Is(err, ErrNoServer) {
+		if err = kit.Restart(ctx, name, allows); !errors.Is(err, agentsapi.ErrNotFound) {
 			return err
 		}
 	}
-	return fmt.Errorf("%s: %w", name, ErrNoServer)
+	return err
 }
 
 // ReadResource reads a resource of an MCP server of any of the tools.
 func (s Set) ReadResource(ctx context.Context, server, uri string, allows Allows) (agentsapi.File, error) {
+	err := NoServer(server)
 	for _, c := range s.Contexts {
-		if f, err := c.Read(ctx, server, uri, allows); !errors.Is(err, ErrNoServer) {
+		var f agentsapi.File
+		if f, err = c.Read(ctx, server, uri, allows); !errors.Is(err, agentsapi.ErrNotFound) {
 			return f, err
 		}
 	}
-	return agentsapi.File{}, fmt.Errorf("%s: %w", server, ErrNoServer)
+	return agentsapi.File{}, err
 }
 
 // FileDiagnostics are the files in which the language servers that run find

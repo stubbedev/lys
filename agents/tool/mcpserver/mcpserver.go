@@ -10,19 +10,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
 	"github.com/stubbedev/lys/agents/internal/locale"
-	"github.com/stubbedev/lys/agents/internal/process"
-	"github.com/stubbedev/lys/agents/internal/signin"
+	"github.com/stubbedev/lys/agents/internal/standing"
 	"github.com/stubbedev/lys/agents/internal/steer"
 	"github.com/stubbedev/lys/agents/programs"
 	"github.com/stubbedev/lys/agents/tool"
@@ -50,24 +50,25 @@ const (
 var toolName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_./-]{0,127}$`)
 
 // Kit makes the tools for the user who has own. There are none in a session that
-// begins without a server. Servers are started by start and reached over
-// over, and signer signs in with those that want it.
-func Kit(own Own, start process.Starter, over http.RoundTripper, signer *signin.Signer) tool.Kit {
+// begins without a server.
+func Kit(own Own, with Effects, now func() time.Time) tool.Kit {
 	return func(_ context.Context, place tool.Place) (tool.Set, error) {
-		s := &servers{own: own, place: place, dialer: dialer{start, over, place.Host, signer}, running: map[string]*client{}, failed: map[string]string{}}
+		s := &servers{own: own, place: place, dialer: dialer{with, place.Host}, board: standing.New[string](now, place.Host.ServersChanged), running: map[string]*client{}}
+		set := tool.Set{Contexts: []tool.ContextServers{s}, Closers: []io.Closer{s}}
 		named, err := s.load()
 		if err != nil {
 			place.Host.Note("The MCP servers cannot be used: " + err.Error())
-			return tool.Set{}, nil
+			return set, nil
 		}
 		if len(named) == 0 {
-			return tool.Set{}, nil
+			return set, nil
 		}
 		names := make([]string, len(named))
 		for i, one := range named {
 			names[i] = one.name
 		}
-		return tool.Set{Tools: []tool.Tool{s.list(names), s.call(), s.resource()}, Prompts: []tool.Prompts{s}, Closers: []io.Closer{s}}, nil
+		set.Tools, set.Prompts = []tool.Tool{s.list(names), s.call(), s.resource()}, []tool.Prompts{s}
+		return set, nil
 	}
 }
 
@@ -76,12 +77,17 @@ type servers struct {
 	own   Own
 	place tool.Place
 	dialer
+	board *standing.Board[string]
+	// beside is what follows the servers and ends them beside the calls.
+	beside sync.WaitGroup
+
+	// changing is held while a server is started or ended, before mu, which is
+	// held for no longer than it takes to look.
+	changing sync.Mutex
 
 	mu      sync.Mutex
 	running map[string]*client
-	// failed is why a server did not start the last time.
-	failed map[string]string
-	closed bool
+	closed  bool
 }
 
 func (s *servers) load() ([]server, error) {
@@ -142,7 +148,10 @@ func (s *servers) want(ctx context.Context, name string) (wanted, error) {
 		for i, one := range named {
 			names[i] = one.name
 		}
-		return wanted{}, fmt.Errorf("there is no MCP server %q; there are: %s", name, strings.Join(names, ", "))
+		return wanted{}, agentsapi.Errorf(agentsapi.CodeNotFound, "there is no MCP server %q; there are: %s", name, strings.Join(names, ", "))
+	}
+	if s.place.Off(name) {
+		return wanted{}, tool.SwitchedOff(name)
 	}
 	w := wanted{server: named[i]}
 	if w.digest, err = w.server.digest(s.place.Root); err != nil {
@@ -155,15 +164,25 @@ func (s *servers) want(ctx context.Context, name string) (wanted, error) {
 	return w, err
 }
 
+// claims are more, and that the server w starts.
+func (w wanted) claims(more ...tool.Claim) []tool.Claim {
+	if !w.project {
+		return more
+	}
+	return append([]tool.Claim{w.start.Claim(rule(w.name))}, more...)
+}
+
+// reads is the claim of reading a resource of w.
+func (w wanted) reads() tool.Claim {
+	return tool.Claim{Rule: rule(w.name, ruleResources), Effect: op.Destructive, Allows: locale.Text("agents-always-mcp-read", i18n.Str("server", w.name))}
+}
+
 // plan is a call that needs the server w and then does do.
 func (w wanted) plan(action string, claims []tool.Claim, do func(ctx context.Context) (tool.Output, error)) tool.Plan {
-	if w.project {
-		claims = append([]tool.Claim{w.start.Claim(rule(w.name))}, claims...)
-		if !w.start.Known {
-			action = locale.Text("agents-mcp-start", i18n.Str("server", w.name), i18n.Str("command", w.shown())) + "\n" + action
-		}
+	if w.project && !w.start.Known {
+		action = locale.Text("agents-mcp-start", i18n.Str("server", w.name), i18n.Str("command", w.shown())) + "\n" + action
 	}
-	return tool.Plan{Action: action, Claims: claims, Run: func(ctx context.Context, _ func(string)) (tool.Output, error) { return do(ctx) }}
+	return tool.Plan{Action: action, Claims: w.claims(claims...), Run: func(ctx context.Context, _ func(string)) (tool.Output, error) { return do(ctx) }}
 }
 
 func rule(server string, more ...string) string {
@@ -172,10 +191,14 @@ func rule(server string, more ...string) string {
 
 // client is the server w, which the user has let start.
 func (s *servers) client(ctx context.Context, w wanted) (*client, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
+	s.changing.Lock()
+	defer s.changing.Unlock()
+	c, closed := s.look(w.name)
+	if closed {
 		return nil, errors.New("the session has ended")
+	}
+	if s.place.Off(w.name) {
+		return nil, tool.SwitchedOff(w.name)
 	}
 	trusted := s.place.Trusted()
 	if w.project {
@@ -186,39 +209,80 @@ func (s *servers) client(ctx context.Context, w wanted) (*client, error) {
 			return nil, err
 		}
 	}
-	if c := s.running[w.name]; c != nil {
+	if c != nil {
 		if c.digest == w.digest && !c.ended() {
 			return c, nil
 		}
-		delete(s.running, w.name)
-		_ = c.Close()
+		s.drop(w.name, c, agentsapi.ServerIdle, "")
 	}
 	dir := s.place.Root
 	if !trusted {
 		dir = s.place.Scratch
 	}
+	s.board.Set(w.name, agentsapi.ServerStarting, "")
 	c, err := s.dial(ctx, w.server, w.digest, s.place.Root, dir, s.place.Environ, trusted)
 	if err != nil {
+		state := agentsapi.ServerFailed
+		if _, ok := errors.AsType[*unsigned](err); ok {
+			state = agentsapi.ServerSignsIn
+		}
 		err = fmt.Errorf("start the MCP server %s: %w", w.name, err)
-		s.failed[w.name] = err.Error()
+		s.board.Set(w.name, state, err.Error())
 		return nil, err
 	}
-	delete(s.failed, w.name)
+	s.mu.Lock()
 	s.running[w.name] = c
+	s.mu.Unlock()
+	s.board.Set(w.name, agentsapi.ServerReady, "")
+	s.beside.Go(func() { s.follow(w.name, c) })
 	return c, nil
+}
+
+// look is the server called name if it runs, and whether the session has
+// ended.
+func (s *servers) look(name string) (c *client, closed bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.running[name], s.closed
+}
+
+// stands records how the server called name stands, unless it is not c any
+// more, nil for one that did not start.
+func (s *servers) stands(name string, c *client, state agentsapi.ServerState, problem string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running[name] == c {
+		s.board.Set(name, state, problem)
+	}
+}
+
+// drop ends c, which runs by name and then stands as told, unless it was
+// dropped before.
+func (s *servers) drop(name string, c *client, state agentsapi.ServerState, problem string) {
+	s.mu.Lock()
+	dropped := s.running[name] == c
+	if dropped {
+		delete(s.running, name)
+		s.board.Set(name, state, problem)
+	}
+	s.mu.Unlock()
+	if dropped {
+		_ = c.Close()
+	}
 }
 
 // Close implements io.Closer: the servers end with the session.
 func (s *servers) Close() error {
+	s.changing.Lock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.closed = true
-	var all sync.WaitGroup
-	for name, c := range s.running {
-		delete(s.running, name)
-		all.Go(func() { _ = c.Close() })
+	running := maps.Clone(s.running)
+	s.mu.Unlock()
+	for name, c := range running {
+		s.beside.Go(func() { s.drop(name, c, agentsapi.ServerIdle, "") })
 	}
-	all.Wait()
+	s.changing.Unlock()
+	s.beside.Wait()
 	return nil
 }
 
@@ -255,22 +319,24 @@ func (s *servers) list(names []string) tool.Tool {
 	})
 }
 
+// said are the states of a server as the model is told them.
+var said = map[agentsapi.ServerState]string{
+	agentsapi.ServerOff: "switched off by the user", agentsapi.ServerIdle: "not started", agentsapi.ServerStarting: "starts",
+	agentsapi.ServerReady: "runs", agentsapi.ServerFailed: "failed", agentsapi.ServerSignsIn: "waits for the user to sign in",
+}
+
 func (s *servers) states() (string, error) {
 	named, err := s.load()
 	if err != nil {
 		return "", err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	lines := make([]string, len(named))
 	for i, one := range named {
-		state := "not started"
-		if c := s.running[one.name]; c != nil && !c.ended() {
-			state = "runs"
-		} else if why := s.failed[one.name]; why != "" {
-			state = "failed: " + why
+		at := s.standing(one.name)
+		lines[i] = one.name + ": " + said[at.State]
+		if at.Problem != "" {
+			lines[i] += ": " + at.Problem
 		}
-		lines[i] = one.name + ": " + state
 	}
 	return strings.Join(lines, "\n"), nil
 }
@@ -426,7 +492,7 @@ func (s *servers) resource() tool.Tool {
 			return w.plan(locale.Text("agents-mcp-resources", i18n.Str("server", w.name)), nil, func(ctx context.Context) (tool.Output, error) {
 				var out tool.Output
 				err := s.use(ctx, w, func(ctx context.Context, c *client) (err error) {
-					out.Text, err = c.resources(ctx)
+					out.Text, err = c.resourcesText(ctx)
 					return err
 				})
 				return out, err
@@ -435,18 +501,16 @@ func (s *servers) resource() tool.Tool {
 		if !utf8.ValidString(args.URI) {
 			return tool.Plan{}, errors.New("the uri is no text")
 		}
-		claim := tool.Claim{Rule: rule(w.name, ruleResources), Effect: op.Destructive, Allows: locale.Text("agents-always-mcp-read", i18n.Str("server", w.name))}
-		return w.plan(locale.Text("agents-mcp-read", i18n.Str("uri", args.URI), i18n.Str("server", w.name)), []tool.Claim{claim}, func(ctx context.Context) (tool.Output, error) {
-			var got struct {
-				Contents []resource `json:"contents"`
-			}
-			if err := s.use(ctx, w, func(ctx context.Context, c *client) error {
-				return c.run(ctx, methodRead, map[string]any{"uri": args.URI}, &got)
+		return w.plan(locale.Text("agents-mcp-read", i18n.Str("uri", args.URI), i18n.Str("server", w.name)), []tool.Claim{w.reads()}, func(ctx context.Context) (tool.Output, error) {
+			var got []resource
+			if err := s.use(ctx, w, func(ctx context.Context, c *client) (err error) {
+				got, err = c.read(ctx, args.URI)
+				return err
 			}); err != nil {
 				return tool.Output{}, err
 			}
-			parts := make([]content, len(got.Contents))
-			for i, r := range got.Contents {
+			parts := make([]content, len(got))
+			for i, r := range got {
 				parts[i] = r.content()
 			}
 			out := s.output(parts)
@@ -458,18 +522,15 @@ func (s *servers) resource() tool.Tool {
 	})
 }
 
-func (c *client) resources(ctx context.Context) (string, error) {
-	found, err := pages(ctx, c, methodResources, func(page json.RawMessage) ([]resource, error) {
-		var p struct {
-			Resources []resource `json:"resources"`
-		}
-		return p.Resources, json.Unmarshal(page, &p)
-	})
-	if refused, ok := errors.AsType[*jsonrpc.Error](err); ok && refused.Code == jsonrpc.CodeMethodNotFound || err == nil && len(found) == 0 {
-		return c.server.name + " has no resources.", nil
-	}
+// resourcesText is the list of its resources as they are now, for the model.
+func (c *client) resourcesText(ctx context.Context) (string, error) {
+	c.resources.drop()
+	found, err := c.listResources(ctx)
 	if err != nil {
 		return "", err
+	}
+	if len(found) == 0 {
+		return c.server.name + " has no resources.", nil
 	}
 	lines := make([]string, len(found))
 	for i, r := range found {
@@ -479,4 +540,32 @@ func (c *client) resources(ctx context.Context) (string, error) {
 		}
 	}
 	return strings.Join(lines, "\n"), nil
+}
+
+func (c *client) listResources(ctx context.Context) ([]resource, error) {
+	return c.resources.get(func() ([]resource, error) {
+		found, err := pages(ctx, c, methodResources, func(page json.RawMessage) ([]resource, error) {
+			var p struct {
+				Resources []resource `json:"resources"`
+			}
+			return p.Resources, json.Unmarshal(page, &p)
+		})
+		return found, unlessNone(err)
+	})
+}
+
+// unlessNone is err, nil when it is that the server has no such list.
+func unlessNone(err error) error {
+	if refused, ok := errors.AsType[*jsonrpc.Error](err); ok && refused.Code == jsonrpc.CodeMethodNotFound {
+		return nil
+	}
+	return err
+}
+
+func (c *client) read(ctx context.Context, uri string) ([]resource, error) {
+	var got struct {
+		Contents []resource `json:"contents"`
+	}
+	err := c.run(ctx, methodRead, map[string]any{"uri": uri}, &got)
+	return got.Contents, err
 }
