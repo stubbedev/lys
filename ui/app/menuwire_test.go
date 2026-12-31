@@ -369,6 +369,28 @@ func TestAnOpenPopoverFollowsItsAnchorInTheWindow(t *testing.T) {
 	}
 }
 
+// emojiTarget is a button that takes an emoji.
+type emojiTarget struct{ *widget.Button }
+
+func (emojiTarget) Insert(string) {}
+
+func TestTheEmojiChooserOpensBesideItsTarget(t *testing.T) {
+	target := emojiTarget{widget.NewButton(widget.NewSpacer(200, 40), 0, 0)}
+	s := newPopupScreen(t, popupScreenConfig{width: 900, window: image.Pt(100, 100), content: target, size: widget.Size{W: 400, H: 200}, shell: 3})
+	var err error
+	s.on(func() {
+		s.a.SetTooltipFace(goFace(t))
+		target.OnClick = func() { _, err = s.a.EmojiChooserForEntry(s.win, target) }
+	})
+	s.clickWindow(clickAt, evdev.BTNLeft)
+	s.until(t, "the chooser to open", func() bool {
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.shown(1)
+	})
+}
+
 // An open popover takes a new cap on its size at once, wider and
 // narrower, and grows no further than its content asks for; the cap it has
 // asks the compositor for nothing.

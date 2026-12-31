@@ -34,10 +34,10 @@ func emojiFace(sizePx float64) render.Font {
 	return tf
 }
 
-// EmojiChooser opens the emoji picker over host: categories in a
+// EmojiChooser opens the emoji picker beside anchor on host: categories in a
 // scrollable grid, a search field, and OnPick receiving the chosen
 // emoji string exactly once (the popover closes with the pick).
-func (a *Application) EmojiChooser(host Host, onPick func(emoji string)) (*Popover, error) {
+func (a *Application) EmojiChooser(host Host, anchor widget.Boundser, onPick func(emoji string)) (*Popover, error) {
 	face := a.resolveFace(nil)
 	if face == nil {
 		return nil, ErrNoDialogFace
@@ -58,6 +58,7 @@ func (a *Application) EmojiChooser(host Host, onPick func(emoji string)) (*Popov
 	}
 	var err error
 	pop, err = a.OpenPopover(host, PopoverConfig{
+		Anchor:    anchor,
 		Content:   newEmojiPicker(face, glyph, pick),
 		MaxHeight: 320,
 	})
@@ -168,12 +169,13 @@ func (p *emojiPicker) show(query string) {
 // EmojiInserter is the insertion half an emoji target offers: Entry
 // and TextArea both implement it (Insert at the caret).
 type EmojiInserter interface {
+	widget.Boundser
 	Insert(s string)
 }
 
-// EmojiChooserForEntry opens the picker over host and inserts the
+// EmojiChooserForEntry opens the picker beside target on host and inserts the
 // chosen emoji into target at its caret - the ctrl+period flow. The
 // binding itself stays the app's (an accel); this is the handler.
 func (a *Application) EmojiChooserForEntry(host Host, target EmojiInserter) (*Popover, error) {
-	return a.EmojiChooser(host, func(e string) { target.Insert(e) })
+	return a.EmojiChooser(host, target, func(e string) { target.Insert(e) })
 }
