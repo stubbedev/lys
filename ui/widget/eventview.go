@@ -160,16 +160,15 @@ func (v *eventView) setHovered(on bool) {
 
 func (v *eventView) hoverState() style.State { return stateIf(v.hovered, style.Hover) }
 
-// agePast updates whether the event is over, reporting a change.
-func (v *eventView) agePast() bool {
+// agePast updates whether the event is over.
+func (v *eventView) agePast() {
 	past := v.deck.isPast(v.event)
 	if past == v.past {
-		return false
+		return
 	}
 	v.past = past
 	v.SetClass("past", past)
 	v.Invalidate()
-	return true
 }
 
 // styleRestyled implements styleRestyler: text set in another face is
