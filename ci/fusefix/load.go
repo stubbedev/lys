@@ -16,9 +16,11 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+
+	"github.com/stubbedev/lys/ci/internal/target"
 )
 
-const targetOS, targetArch = "linux", "arm64"
+const targetArch = target.ARM64
 
 type listedPackage struct {
 	ImportPath string
@@ -58,7 +60,7 @@ func load(patterns []string) ([]checkedPackage, error) {
 		return nil, err
 	}
 	fset := token.NewFileSet()
-	sizes := types.SizesFor("gc", targetArch)
+	sizes := types.SizesFor("gc", string(targetArch))
 	results := make(map[string]*result, len(listed))
 	for _, p := range listed {
 		results[p.ImportPath] = &result{ready: make(chan struct{})}
@@ -101,12 +103,12 @@ func load(patterns []string) ([]checkedPackage, error) {
 func list(patterns []string) ([]listedPackage, error) {
 	args := append([]string{"list", "-deps", "-json=ImportPath,Dir,GoFiles,Imports,ImportMap,DepOnly,Error", "--"}, patterns...)
 	cmd := exec.Command("go", args...) //nolint:gosec // the go tool, listing the patterns the recipe names
-	cmd.Env = append(os.Environ(), "GOOS="+targetOS, "GOARCH="+targetArch, "CGO_ENABLED=0")
+	cmd.Env = append(os.Environ(), targetArch.Env()...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("go list %s for %s/%s: %w: %s", strings.Join(patterns, " "), targetOS, targetArch, err, bytes.TrimSpace(stderr.Bytes()))
+		return nil, fmt.Errorf("go list %s for %s/%s: %w: %s", strings.Join(patterns, " "), target.OS, targetArch, err, bytes.TrimSpace(stderr.Bytes()))
 	}
 	var listed []listedPackage
 	dec := json.NewDecoder(bytes.NewReader(out))

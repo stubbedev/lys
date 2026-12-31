@@ -17,6 +17,7 @@ import (
 
 	"github.com/stubbedev/lys/ci/internal/gograph"
 	"github.com/stubbedev/lys/ci/internal/manifest"
+	"github.com/stubbedev/lys/ci/internal/target"
 )
 
 const dynamic = "dynamic"
@@ -29,8 +30,6 @@ var processStarts = map[string]map[string]int{
 }
 
 const execPackage, cmdType, cmdPathField = "os/exec", "Cmd", "Path"
-
-var targetArchitectures = []string{"amd64", "arm64"}
 
 type position struct {
 	file string
@@ -126,10 +125,8 @@ func newGoTree(fsys fs.FS, module string) (*goTree, error) {
 		return nil, err
 	}
 	t := &goTree{fsys: fsys, module: module, graphPath: graphPath, graph: graph, fset: token.NewFileSet(), packages: map[string]*goPackage{}}
-	for _, arch := range targetArchitectures {
-		ctx := build.Default
-		ctx.GOOS, ctx.GOARCH, ctx.CgoEnabled = "linux", arch, false
-		ctx.BuildTags, ctx.ToolTags = nil, nil
+	for _, arch := range target.Architectures() {
+		ctx := arch.Context()
 		ctx.JoinPath = path.Join
 		ctx.OpenFile = func(name string) (io.ReadCloser, error) { return fsys.Open(name) }
 		t.contexts = append(t.contexts, ctx)

@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -225,5 +227,50 @@ func TestGoToolsListTheRepositorysPackages(t *testing.T) {
 	}
 	if !slices.Contains(tracked, "ci/licenses/main.go") {
 		t.Errorf("git lists %d files, not ci/licenses/main.go", len(tracked))
+	}
+}
+
+func TestGoToolsListWhatEveryArchitectureLinksWhateverTheHostIs(t *testing.T) {
+	const mod = "example.com/perarch"
+	root := t.TempDir()
+	for name, text := range map[string]string{
+		"go.mod":                 "module " + mod + "\n\ngo 1.24\n",
+		"main.go":                "package main\n\nfunc main() { run() }\n",
+		"run_amd64.go":           "package main\n\nimport \"" + mod + "/onamd64\"\n\nfunc run() { onamd64.Run() }\n",
+		"run_arm64.go":           "package main\n\nimport \"" + mod + "/onarm64\"\n\nfunc run() { onarm64.Run() }\n",
+		"onamd64/onamd64.go":     "package onamd64\n\nfunc Run() {}\n",
+		"onarm64/onarm64.go":     "package onarm64\n\nfunc Run() {}\n",
+		"elsewhere/elsewhere.go": "package elsewhere\n\nfunc Run() {}\n",
+	} {
+		if err := os.MkdirAll(filepath.Join(root, filepath.Dir(name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type listed struct{ dir, files string }
+	want := map[string]listed{
+		mod:              {".", "main.go run_amd64.go run_arm64.go"},
+		mod + "/onamd64": {"onamd64", "onamd64.go"},
+		mod + "/onarm64": {"onarm64", "onarm64.go"},
+	}
+	for _, host := range []string{"amd64", "arm64", "riscv64"} {
+		t.Run(host, func(t *testing.T) {
+			t.Setenv("GOARCH", host)
+			pkgs, err := goTools{root: root, module: mod}.Packages([]string{mod})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]listed{}
+			for _, p := range pkgs {
+				if !p.Standard {
+					got[p.ImportPath] = listed{p.Dir, strings.Join(p.GoFiles, " ")}
+				}
+			}
+			if !maps.Equal(got, want) {
+				t.Errorf("on %s go list gave %v, want %v", host, got, want)
+			}
+		})
 	}
 }

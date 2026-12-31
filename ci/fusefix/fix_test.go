@@ -55,7 +55,7 @@ func fixSource(t *testing.T, src string) (fixed, error) {
 		Defs:  make(map[*ast.Ident]types.Object),
 		Uses:  make(map[*ast.Ident]types.Object),
 	}
-	conf := types.Config{Importer: newTestImporter(t, fset), Sizes: types.SizesFor("gc", targetArch)}
+	conf := types.Config{Importer: newTestImporter(t, fset), Sizes: types.SizesFor("gc", string(targetArch))}
 	pkg, err := conf.Check("example.com/p", fset, []*ast.File{syntax}, info)
 	if err != nil {
 		t.Fatalf("type-check:\n%s\n%v", src, err)

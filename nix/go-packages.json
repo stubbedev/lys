@@ -3846,6 +3846,7 @@
       "ci/internal/gograph",
       "ci/internal/manifest",
       "ci/internal/nix",
+      "ci/internal/target",
       "lib/srcroot"
     ],
     "external": [
@@ -3897,6 +3898,7 @@
   },
   "ci/fusefix": {
     "imports": [
+      "ci/internal/target",
       "lib/atomicfile"
     ],
     "external": [
@@ -4002,6 +4004,11 @@
       "strings"
     ]
   },
+  "ci/internal/target": {
+    "external": [
+      "go/build"
+    ]
+  },
   "ci/issueforms": {
     "imports": [
       "ci/internal/manifest",
@@ -4040,6 +4047,7 @@
     "imports": [
       "ci/internal/justfile",
       "ci/internal/nix",
+      "ci/internal/target",
       "lib/atomicfile",
       "lib/srcroot"
     ],
@@ -4059,7 +4067,8 @@
       "path/filepath",
       "regexp",
       "slices",
-      "strings"
+      "strings",
+      "sync"
     ],
     "testExternal": [
       "testing",
