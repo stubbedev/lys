@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -32,8 +33,121 @@ var addresses = map[string][]string{
 	"cerebras":       {"https://api.cerebras.ai/v1"},
 	"deepinfra":      {"https://api.deepinfra.com/v1/openai"},
 	"openrouter":     {"https://openrouter.ai/api/v1"},
+	"vercel":         {"https://ai-gateway.vercel.sh/v1"},
+	"cohere":         {"https://api.cohere.ai/compatibility/v1"},
+	"perplexity":     {"https://api.perplexity.ai"},
+	"venice":         {"https://api.venice.ai/api/v1"},
+	"aihubmix":       {"https://aihubmix.com/v1"},
+	"azure":          {string(config.ProviderAzure)},
+	"google-vertex":  {string(config.ProviderVertex)},
 	"opencode":       {"https://opencode.ai/zen/v1"},
 	"opencode-go":    {"https://opencode.ai/zen/go/v1"},
+}
+
+// types are the providers that are set up as what they are and not as a server
+// that speaks as another does.
+var types = map[string]config.LauncherProviderType{
+	"anthropic":      config.ProviderAnthropic,
+	"openai":         config.ProviderOpenAI,
+	"google":         config.ProviderGemini,
+	"amazon-bedrock": config.ProviderBedrock,
+	"azure":          config.ProviderAzure,
+	"google-vertex":  config.ProviderVertex,
+	"lmstudio":       config.ProviderLMStudio,
+}
+
+// formats are what the packages that models.dev names speak.
+var formats = map[string]catalogue.Wire{
+	"@ai-sdk/openai-compatible": catalogue.WireChat,
+	"@ai-sdk/openai":            catalogue.WireResponses,
+	"@ai-sdk/anthropic":         catalogue.WireMessages,
+	"@ai-sdk/google":            catalogue.WireGenerate,
+}
+
+// shapes are the formats that models.dev names apart from the package.
+var shapes = map[string]catalogue.Wire{
+	"completions": catalogue.WireChat,
+	"responses":   catalogue.WireResponses,
+}
+
+// usual is the format that the models of a type are asked in, "" for one that
+// has a format of its own.
+func usual(kind config.LauncherProviderType) catalogue.Wire {
+	switch kind {
+	case config.ProviderOpenAICompat:
+		return catalogue.WireChat
+	case config.ProviderAzure:
+		return catalogue.WireResponses
+	case config.ProviderAnthropic:
+		return catalogue.WireMessages
+	}
+	return ""
+}
+
+// baseOf is the address that a format is asked under, which the Messages API
+// has without its version.
+func baseOf(wire catalogue.Wire, address string) string {
+	address = strings.TrimRight(strings.TrimSpace(address), "/")
+	if wire == catalogue.WireMessages {
+		return strings.TrimSuffix(address, catalogue.V1)
+	}
+	return address
+}
+
+// offer is p as the user sets it up, without an ID when it is not known how.
+func (p provider) offer(id string) catalogue.Offer {
+	o := catalogue.Offer{ID: id, Name: p.Name, Type: types[id]}
+	if o.Type != "" {
+		return o
+	}
+	switch wire := formats[p.NPM]; {
+	case wire == catalogue.WireMessages && p.API != "":
+		o.Type, o.Base = config.ProviderAnthropic, baseOf(wire, p.API)
+	case wire != "" && p.API != "":
+		o.Type, o.Base = config.ProviderOpenAICompat, baseOf(wire, p.API)
+	case len(addresses[id]) > 0:
+		o.Type, o.Base = config.ProviderOpenAICompat, addresses[id][0]
+	default:
+		return catalogue.Offer{}
+	}
+	return o
+}
+
+// route is how m is asked within the offer o of p, empty for as the type of o
+// is. One at another host is not followed: the key is for the host of the offer.
+func (p provider) route(o catalogue.Offer, m model) catalogue.Route {
+	own := formats[p.NPM]
+	if o.Type == config.ProviderAzure {
+		own = usual(o.Type)
+	}
+	if own == "" || usual(o.Type) == "" {
+		return catalogue.Route{}
+	}
+	wire := cmp.Or(shapes[m.Provider.Shape], formats[m.Provider.NPM], own)
+	base := ""
+	if m.Provider.API != "" {
+		if base = baseOf(wire, m.Provider.API); host(base) != host(o.Base) {
+			return catalogue.Route{}
+		}
+	}
+	if wire == catalogue.WireMessages && base == "" {
+		base = baseOf(wire, o.Base)
+	}
+	if base == o.Base {
+		base = ""
+	}
+	if base == "" && wire == usual(o.Type) {
+		return catalogue.Route{}
+	}
+	return catalogue.Route{Wire: wire, Base: base}
+}
+
+func host(address string) string {
+	at, err := url.Parse(address)
+	if err != nil {
+		return ""
+	}
+	return at.Host
 }
 
 func ofBedrock() []string {
@@ -77,15 +191,21 @@ type model struct {
 		Output  int `json:"output"`
 	} `json:"limit"`
 	Provider struct {
-		API string `json:"api"`
+		NPM   string `json:"npm"`
+		API   string `json:"api"`
+		Shape string `json:"shape"`
 	} `json:"provider"`
-	Cost *struct {
+	Status   string `json:"status"`
+	Released string `json:"release_date"`
+	Cost     *struct {
 		rates
 		Tiers []tier `json:"tiers"`
 	} `json:"cost"`
 }
 
 type provider struct {
+	Name   string           `json:"name"`
+	NPM    string           `json:"npm"`
 	API    string           `json:"api"`
 	Models map[string]model `json:"models"`
 }
@@ -114,8 +234,9 @@ func run(in io.Reader, to io.Writer) error {
 		for _, address := range append(slices.Clone(addresses[name]), p.API) {
 			at[normal(address)] = true
 		}
+		offer := p.offer(name)
 		var lines []string
-		for _, id := range slices.Sorted(maps.Keys(p.Models)) {
+		for _, id := range slices.SortedFunc(maps.Keys(p.Models), p.newer) {
 			m := p.Models[id]
 			if !slices.Contains(m.Modalities.Output, "text") || onlyKnownToUser(m.Provider.API) {
 				continue
@@ -124,16 +245,34 @@ func run(in io.Reader, to io.Writer) error {
 			if err != nil {
 				return fmt.Errorf("%s of %s: %w", id, name, err)
 			}
+			known.Route = p.route(offer, m)
 			lines = append(lines, known.Line())
 			at[normal(m.Provider.API)] = true
 		}
 		delete(at, "")
-		if len(at) == 0 || len(lines) == 0 {
+		if len(at) == 0 && offer.ID == "" || len(lines) == 0 {
 			continue
 		}
-		fmt.Fprintf(out, "%s%s\n%s\n", catalogue.AddressMark, strings.Join(slices.Sorted(maps.Keys(at)), " "), strings.Join(lines, "\n"))
+		if strings.ContainsAny(offer.Name, "\t\n") {
+			return fmt.Errorf("the name %q of %s cannot be written", offer.Name, name)
+		}
+		fmt.Fprintf(out, "%s\n%s\n", offer.Header(slices.Sorted(maps.Keys(at))), strings.Join(lines, "\n"))
 	}
 	return out.Flush()
+}
+
+// newer orders the models of p: the newest first, and of those that came
+// together the dearest.
+func (p provider) newer(a, b string) int {
+	return cmp.Or(strings.Compare(p.Models[b].Released, p.Models[a].Released), cmp.Compare(p.Models[b].answers(), p.Models[a].answers()), strings.Compare(a, b))
+}
+
+// answers is what the answers of m cost, 0 when that is unknown.
+func (m model) answers() float64 {
+	if m.Cost == nil {
+		return 0
+	}
+	return m.Cost.Output
 }
 
 // onlyKnownToUser reports whether an address has a part for its user to fill in.
@@ -155,6 +294,7 @@ func (m model) known(id string) (catalogue.Model, error) {
 	out := catalogue.Model{
 		ID: id, Window: m.Limit.Context, MaxOutput: m.Limit.Output,
 		Sees: slices.Contains(m.Modalities.Input, "image"), Calls: m.ToolCall, Thinks: m.Reasoning,
+		Ended: m.Status == "deprecated",
 	}
 	for _, o := range m.Options {
 		for _, v := range o.Values {

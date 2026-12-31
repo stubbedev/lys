@@ -4,6 +4,7 @@
 package catalogue
 
 import (
+	"cmp"
 	_ "embed"
 	"fmt"
 	"iter"
@@ -13,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/stubbedev/lys/agents/agentsapi"
+	"github.com/stubbedev/lys/desktop/config"
 )
 
 //go:embed models.tsv
@@ -32,31 +34,142 @@ type Model struct {
 	// Price is what it costs, all zero for one that is not charged for by the
 	// token, and nil when unknown.
 	Price *agentsapi.Price
+	// Ended is that who offers it is about to stop, or has.
+	Ended bool
+	// Route is how it is asked where that is not as the others of its offer.
+	Route Route
+}
+
+// Wire is a format that a model is asked in.
+type Wire string
+
+// The formats that a route may name.
+const (
+	WireChat      Wire = "chat"
+	WireResponses Wire = "responses"
+	WireMessages  Wire = "messages"
+	WireGenerate  Wire = "generate"
+)
+
+// Route is how a model is asked: in Wire, and at Base, "" for where the others
+// are. A Route without a Wire says nothing.
+type Route struct {
+	Wire Wire
+	Base string
+}
+
+// Offer is a provider as models.dev has it, for the user to set up.
+type Offer struct {
+	ID, Name string
+	// Type is what the provider is set up as.
+	Type config.LauncherProviderType
+	// Base is its address, "" for a provider that has one in each region or
+	// account. A part for the user to fill in is written as ${NAME}.
+	Base string
+	// Models are those it has, the newest first.
+	Models []Model
 }
 
 const (
 	// AddressMark begins the line with the addresses of an offer, which the lines
 	// of its models follow.
 	AddressMark = ">"
-	// The signs of what a model can do.
-	seesSign, callsSign, thinksSign = "v", "t", "r"
+	// The signs of what a model can do, and of one that ended.
+	seesSign, callsSign, thinksSign, endedSign = "v", "t", "r", "x"
+	// headerFields and modelFields are how many a line has, between tabs. The
+	// header of an offer that nobody can set up has its addresses alone.
+	headerFields, modelFields = 5, 7
 )
+
+// AddressOf is the address that the models of a provider are looked up by, the
+// name of its type where each account has another.
+func AddressOf(p config.LauncherAIProvider) string {
+	switch kind := p.Protocol(); kind {
+	case config.ProviderAzure, config.ProviderVertex:
+		return string(kind)
+	}
+	return p.BaseURLOrDefault()
+}
+
+// RouteOf is how the model with id is asked at the provider p, where that is
+// not as others are. It is known only of a provider that is set up with the type
+// of its offer: another speaks the format its user chose.
+func RouteOf(p config.LauncherAIProvider, id string) Route {
+	for _, o := range all()[Address(AddressOf(p))] {
+		if o.kind != p.Protocol() {
+			continue
+		}
+		for line := range o.each {
+			if name, _, _ := strings.Cut(line, "\t"); name == id {
+				return read(line).Route
+			}
+		}
+	}
+	return Route{}
+}
+
+// Offers are the providers that can be set up, by their names.
+func Offers() []Offer {
+	var out []Offer
+	for block := range blocks(source()) {
+		header, lines, _ := strings.Cut(block, "\n")
+		o, err := parseHeader(header)
+		if err != nil {
+			panic(err)
+		}
+		if o.ID == "" {
+			continue
+		}
+		for line := range offer(lines).each {
+			o.Models = append(o.Models, read(line))
+		}
+		out = append(out, o)
+	}
+	slices.SortFunc(out, func(a, b Offer) int {
+		return cmp.Or(strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.ID, b.ID))
+	})
+	return out
+}
+
+// Header is the first line of o, whose models are looked up by addresses.
+func (o Offer) Header(addresses []string) string {
+	at := AddressMark + strings.Join(addresses, " ")
+	if o.ID == "" {
+		return at
+	}
+	return strings.Join([]string{at, o.ID, o.Name, string(o.Type), o.Base}, "\t")
+}
+
+func parseHeader(line string) (Offer, error) {
+	fields := strings.Split(line, "\t")
+	if len(fields) == 1 {
+		return Offer{}, nil
+	}
+	if len(fields) != headerFields {
+		return Offer{}, fmt.Errorf("the catalogue header %q has %d fields", line, len(fields))
+	}
+	return Offer{ID: fields[1], Name: fields[2], Type: config.LauncherProviderType(fields[3]), Base: fields[4]}, nil
+}
+
+// V1 ends the address of the first version of an interface.
+const V1 = "/v1"
 
 // Address is an address as the snapshot has it: whoever speaks to a provider
 // adds the version of its interface, or not.
 func Address(address string) string {
-	return strings.TrimSuffix(strings.TrimRight(strings.ToLower(strings.TrimSpace(address)), "/"), "/v1")
+	return strings.TrimSuffix(strings.TrimRight(strings.ToLower(strings.TrimSpace(address)), "/"), V1)
 }
 
-// At are the models that are offered at an address, by their ids, none for one
-// that is not known.
+// At are the models that are offered at an address, the newest of each offer
+// first, none for one that is not known.
 func At(address string) []Model {
 	var out []Model
-	for line := range offered(address) {
+	at := map[string]int{}
+	for line := range offeredAt(address) {
 		m := read(line)
-		i, known := slices.BinarySearchFunc(out, m, func(a, b Model) int { return strings.Compare(a.ID, b.ID) })
+		i, known := at[m.ID]
 		if !known {
-			out = slices.Insert(out, i, m)
+			at[m.ID], out = len(out), append(out, m)
 			continue
 		}
 		out[i] = both(out[i], m)
@@ -64,11 +177,24 @@ func At(address string) []Model {
 	return out
 }
 
+// Usual are the models of the provider p that a chat with tools would use, the
+// first of them when nothing else is said. Nobody knows those of a server that
+// the user runs.
+func Usual(p config.LauncherAIProvider) []Model {
+	if p.OwnServer() {
+		return nil
+	}
+	return slices.DeleteFunc(At(AddressOf(p)), func(m Model) bool { return !m.Useful() })
+}
+
+// Useful is whether m calls tools and is there to stay.
+func (m Model) Useful() bool { return m.Calls && !m.Ended }
+
 // Find is the model with id at an address, false for one that is not known.
 func Find(address, id string) (Model, bool) {
 	var found Model
 	known := false
-	for line := range offered(address) {
+	for line := range offeredAt(address) {
 		if name, _, _ := strings.Cut(line, "\t"); name != id {
 			continue
 		}
@@ -90,28 +216,55 @@ func both(a, b Model) Model {
 	return a
 }
 
-// offers are the lines of the models of each offer, by its addresses.
-type offers map[string][]string
+// offered is what one offer has at an address: the lines of its models, and the
+// type it is set up with.
+type offered struct {
+	offer
+	kind config.LauncherProviderType
+}
 
-func index(snapshot string) offers {
-	out := offers{}
-	for block := range strings.SplitSeq(snapshot, "\n"+AddressMark) {
-		addresses, lines, _ := strings.Cut(strings.TrimPrefix(block, AddressMark), "\n")
+// offer is the lines of the models of an offer.
+type offer string
+
+func (o offer) each(yield func(string) bool) {
+	for line := range strings.Lines(string(o)) {
+		if !yield(strings.TrimSuffix(line, "\n")) {
+			return
+		}
+	}
+}
+
+func blocks(snapshot string) iter.Seq[string] {
+	return strings.SplitSeq(strings.TrimPrefix(snapshot, AddressMark), "\n"+AddressMark)
+}
+
+func index(snapshot string) map[string][]offered {
+	out := map[string][]offered{}
+	for block := range blocks(snapshot) {
+		header, lines, _ := strings.Cut(block, "\n")
+		o, err := parseHeader(header)
+		if err != nil {
+			panic(err)
+		}
+		addresses, _, _ := strings.Cut(header, "\t")
 		for address := range strings.FieldsSeq(addresses) {
-			out[address] = append(out[address], lines)
+			out[address] = append(out[address], offered{offer: offer(lines), kind: o.Type})
 		}
 	}
 	return out
 }
 
-var all = sync.OnceValue(func() offers { return index(snapshot) })
+var (
+	source = func() string { return snapshot }
+	all    = sync.OnceValue(func() map[string][]offered { return index(source()) })
+)
 
-// offered are the lines of the models at an address.
-func offered(address string) iter.Seq[string] {
+// offeredAt are the lines of the models at an address.
+func offeredAt(address string) iter.Seq[string] {
 	return func(yield func(string) bool) {
-		for _, lines := range all()[Address(address)] {
-			for line := range strings.Lines(lines) {
-				if !yield(strings.TrimSuffix(line, "\n")) {
+		for _, o := range all()[Address(address)] {
+			for line := range o.each {
+				if !yield(line) {
 					return
 				}
 			}
@@ -125,7 +278,7 @@ func (m Model) Line() string {
 	for _, one := range []struct {
 		does bool
 		sign string
-	}{{m.Sees, seesSign}, {m.Calls, callsSign}, {m.Thinks, thinksSign}} {
+	}{{m.Sees, seesSign}, {m.Calls, callsSign}, {m.Thinks, thinksSign}, {m.Ended, endedSign}} {
 		if one.does {
 			can.WriteString(one.sign)
 		}
@@ -141,7 +294,23 @@ func (m Model) Line() string {
 			fmt.Fprintf(&price, ";%d:%s", a.Tokens, written(a.Rates))
 		}
 	}
-	return strings.Join([]string{m.ID, strconv.Itoa(m.Window), strconv.Itoa(m.MaxOutput), can.String(), strings.Join(efforts, ","), price.String()}, "\t")
+	return strings.Join([]string{m.ID, strconv.Itoa(m.Window), strconv.Itoa(m.MaxOutput), can.String(), strings.Join(efforts, ","), price.String(), m.Route.String()}, "\t")
+}
+
+// String is the route as a line has it, "" for one that says nothing.
+func (r Route) String() string { return strings.TrimSpace(string(r.Wire) + " " + r.Base) }
+
+func parseRoute(text string) (Route, error) {
+	wire, base, _ := strings.Cut(text, " ")
+	switch r := (Route{Wire: Wire(wire), Base: base}); r.Wire {
+	case WireChat, WireResponses, WireMessages, WireGenerate:
+		return r, nil
+	case "":
+		if base == "" {
+			return r, nil
+		}
+	}
+	return Route{}, fmt.Errorf("unknown route %q", text)
 }
 
 func written(r agentsapi.Rates) string {
@@ -164,10 +333,10 @@ func read(line string) Model {
 
 func parse(line string) (Model, error) {
 	fields := strings.Split(line, "\t")
-	if len(fields) != 6 {
+	if len(fields) != modelFields {
 		return Model{}, fmt.Errorf("the catalogue line %q has %d fields", line, len(fields))
 	}
-	m := Model{ID: fields[0], Sees: strings.Contains(fields[3], seesSign), Calls: strings.Contains(fields[3], callsSign), Thinks: strings.Contains(fields[3], thinksSign)}
+	m := Model{ID: fields[0], Sees: strings.Contains(fields[3], seesSign), Calls: strings.Contains(fields[3], callsSign), Thinks: strings.Contains(fields[3], thinksSign), Ended: strings.Contains(fields[3], endedSign)}
 	var err error
 	if m.Window, err = strconv.Atoi(fields[1]); err != nil {
 		return Model{}, fmt.Errorf("the catalogue line %q: %w", line, err)
@@ -184,6 +353,9 @@ func parse(line string) (Model, error) {
 		}
 	}
 	if m.Price, err = parsePrice(fields[5]); err != nil {
+		return Model{}, fmt.Errorf("the catalogue line %q: %w", line, err)
+	}
+	if m.Route, err = parseRoute(fields[6]); err != nil {
 		return Model{}, fmt.Errorf("the catalogue line %q: %w", line, err)
 	}
 	return m, nil
