@@ -344,6 +344,7 @@ var laidDividers = []struct {
 	{"sidebar", func(t *testing.T) laidDivider {
 		s, _ := newTestSidebar(t, dividerRoomW)
 		s.SetResizable(sidebarRail, dividerRoomW)
+		arrangeStill(t, s, dividerRoomW, dividerRoomH)
 		return laidDivider{root: s, line: s.edgeLine()}
 	}},
 }
@@ -431,5 +432,25 @@ func TestASidebarThatDoesNotResizeHasNoDivider(t *testing.T) {
 	r.Press(evdev.BTNLeft, at, 0, NoInputTime)
 	if got := edge(); got != away {
 		t.Errorf("the edge paints %#08x under a press, want what it paints without, %#08x", uint32(got), uint32(away))
+	}
+}
+
+// A sidebar that resizes paints its divider and nothing else of its own, so
+// a window that grows repaints none of the panel, and a hover the line alone.
+func TestASidebarsDividerCostsItsLineAlone(t *testing.T) {
+	s, _ := newTestSidebar(t, dividerRoomW)
+	s.SetResizable(sidebarRail, dividerRoomW)
+	root := NewBox(Row, 0, 0)
+	root.Append(s, true)
+	relaidOut(root, dividerRoomW, dividerRoomH)
+	paintTree(root, dividerRoomW, dividerRoomH)
+	CollectDamage(root)
+	line := s.edgeLine()
+	if _, damage := relaidOut(root, dividerRoomW+20, dividerRoomH); damage.Empty() || damage.X < line.X+line.W {
+		t.Errorf("a wider window repaints %+v, want nothing up to the divider %+v", damage, line)
+	}
+	(&Router{Root: root}).Move(Point{X: line.X, Y: line.Y + line.H/2})
+	if _, damage := relaidOut(root, dividerRoomW+20, dividerRoomH); damage != line {
+		t.Errorf("the pointer on the divider repaints %+v, want its line %+v", damage, line)
 	}
 }

@@ -246,6 +246,7 @@ func setterArguments(t *testing.T) map[setterName][2][]any {
 		{"Notebook", "SetTabLabel"}:       {{"ab", one}, {"ab", two}},
 		{"Notebook", "SetTabExpand"}:      {{"ab", true}, {"ab", false}},
 		{"ShortcutRecorder", "SetTap"}:    {{NewTap(ModSuper, 0)}, {NewTap(ModAlt, 0)}},
+		{"Sidebar", "SetWidth"}:           {{200}, {300}},
 		{"SpinButton", "SetFitRange"}:     {{0.0, 100.0}, {0.0, 100000.0}},
 		{"Grid", "SetAlign"}:              {{firstCell, AlignCenter, AlignStart}, {firstCell, AlignEnd, AlignStart}},
 		{"TabView", "SetPinned"}:          {{firstPage, true}, {firstPage, false}},
@@ -660,7 +661,7 @@ var quietSetters = map[string][]string{
 	},
 	"the pointer is on none of its parts": {
 		"BlockEditor.SetHovered", "Calendar.SetHovered", "Chart.SetHovered", "ImageView.SetPressed", "List.SetPressed", "Menu.SetHovered",
-		"MenuStack.SetHovered", "Notebook.SetHovered", "RichLabel.SetHovered", "Sidebar.SetHovered", "Sidebar.SetPressed",
+		"MenuStack.SetHovered", "Notebook.SetHovered", "RichLabel.SetHovered",
 	},
 	"what turns stops where it is": {"ProgressBar.SetPulsing", "Spinner.SetSpinning"},
 	"its tree has nothing it changes": {
@@ -686,7 +687,7 @@ var costlySetters = map[string][]string{
 		"Command.SetGroups", "ComboEntry.SetItems", "Dropdown.SetItems", "Dropdown.SetRows", "Menu.SetItems", "MenuStack.SetItems",
 	},
 	"it is about to return for what it has": {
-		"Paned.SetPosition", "Paned.SetEndSize", "Sidebar.SetHeader", "Sidebar.SetFooter", "Sidebar.SetActive", "Sidebar.SetWidth", "Sidebar.SetNarrowWidth",
+		"Paned.SetPosition", "Paned.SetEndSize",
 	},
 }
 

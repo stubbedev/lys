@@ -102,6 +102,36 @@ func (r *sidebarRow) highlight(hover, on bool, tell func(bool)) {
 	}
 }
 
+// sidebarEdge is the divider's line over the docked panel's last columns, a
+// widget of its own so that the sidebar around it paints nothing itself and
+// a resize or a theme change leaves its pixels alone. The Sidebar takes the
+// pointer for it.
+type sidebarEdge struct {
+	node
+	held divider
+}
+
+// Measure implements Widget.
+func (e *sidebarEdge) Measure(axis Axis, _ int) Sizes {
+	if axis == Column {
+		return FixedSizes(0)
+	}
+	return FixedSizes(atScale(panedHandleW))
+}
+
+// Paint implements Widget. At rest the line is the panel's own border, which
+// lies under it.
+func (e *sidebarEdge) Paint(cv *render.Canvas) {
+	if on := IsEnabled(e); !on || e.held != (divider{}) {
+		e.held.paint(cv, &unstyled, e.bounds, on)
+	}
+}
+
+// HitTest implements Widget: what lies under the line has the rest.
+func (e *sidebarEdge) HitTest(Point) Widget { return nil }
+
+func (e *sidebarEdge) ownInk() (Widget, render.Insets, bool) { return e, render.Insets{}, true }
+
 // Sidebar is an application sidebar beside
 // content: a header, groups of items with icons, badges and submenus,
 // and a footer. On a wide window it docks beside the content and
@@ -140,8 +170,8 @@ type Sidebar struct {
 	minWidth, maxWidth int
 	resize             dragGesture
 	resizeFrom         int
-	// handle is the divider along the docked panel that the drag holds.
-	handle divider
+	// edge is the divider along the docked panel that the drag holds.
+	edge *sidebarEdge
 
 	// OnWidthChanged fires with the expanded width after a drag
 	// resized it, for the app to keep.
@@ -164,13 +194,15 @@ func NewSidebar(face render.Font, content Widget) *Sidebar {
 	s.panel.Append(s.header, false).Append(s.scroll, true).Append(s.footer, false)
 	s.dock = newSizedCell(s.panel, th.Px(sidebarWidth))
 	row := NewBox(Row, 0, 0)
-	row.Append(s.dock, false).Append(content, true)
+	s.edge = &sidebarEdge{}
+	row.Append(NewOverlay().Append(s.dock).AppendAligned(s.edge, AlignEnd, AlignFill), false).Append(content, true)
 	s.sheetIn = NewBox(Column, 0, 0)
 	s.sheet = NewSheet(row, s.sheetIn, SheetLeft)
 	s.sheet.SetWidth(th.Px(sidebarMobile))
 	s.bps.add(Breakpoint{Max: th.Px(sidebarNarrow) - 1, Apply: func() { s.setNarrow(true) }, Unapply: func() { s.setNarrow(false) }})
 	s.initComposite(s, s.sheet)
 	s.boxed = true
+	s.showEdge()
 	return s
 }
 
@@ -178,14 +210,12 @@ func (s *Sidebar) elementName() (Widget, string) { return s, "sidebar" }
 
 // SetHeader puts w at the panel's top.
 func (s *Sidebar) SetHeader(w Widget) {
-	s.header.Clear()
-	s.header.Append(w, false)
+	s.header.SetChildren(w)
 }
 
 // SetFooter puts w at the panel's bottom.
 func (s *Sidebar) SetFooter(w Widget) {
-	s.footer.Clear()
-	s.footer.Append(w, false)
+	s.footer.SetChildren(w)
 }
 
 // AddGroup appends a group of items under label ("" for none).
@@ -309,7 +339,8 @@ func (s *Sidebar) activate(r *sidebarRow, run func()) {
 // SetActive makes the item called id (its ID, else its Label) the
 // active one, as a click would without running it, and shows it: its
 // submenu and its collapsed group open, and the next layout scrolls it
-// into view. It reports whether an item has that id.
+// into view. The one that is active and shown already stays where it is
+// scrolled. It reports whether an item has that id.
 func (s *Sidebar) SetActive(id string) bool {
 	var found *sidebarRow
 	for _, r := range s.rows {
@@ -319,6 +350,10 @@ func (s *Sidebar) SetActive(id string) bool {
 	}
 	if found == nil {
 		return false
+	}
+	folded := found.parent != nil && !ownVisible(found.parent) || found.group != nil && !ownVisible(found.group)
+	if found.button.HasState(StateChecked) && !folded {
+		return true
 	}
 	for _, r := range s.rows {
 		r.button.SetState(StateChecked, r == found)
@@ -337,7 +372,7 @@ func (s *Sidebar) SetActive(id string) bool {
 // default.
 func (s *Sidebar) SetWidth(px int) {
 	s.openWidth = max(atScale(sidebarRail), px)
-	if s.expanded && s.slide == nil {
+	if s.expanded && s.slide == nil && s.dock.fixedWidth != s.openWidth {
 		s.width = float64(s.openWidth)
 		s.dock.fixedWidth = s.openWidth
 		s.dock.InvalidateLayout()
@@ -352,12 +387,15 @@ func (s *Sidebar) Width() int { return s.openWidth }
 // zero max turns it off.
 func (s *Sidebar) SetResizable(min, max int) {
 	s.minWidth, s.maxWidth = min, max
+	s.showEdge()
 }
+
+func (s *Sidebar) showEdge() { s.edge.SetVisible(s.resizes()) }
 
 // resizes reports whether the docked, expanded panel's edge is a
 // divider the user drags.
 func (s *Sidebar) resizes() bool {
-	return s.maxWidth != 0 && !s.narrow && s.expanded && IsVisible(s.dock)
+	return s.maxWidth != 0 && !s.narrow && s.expanded && ownVisible(s.dock)
 }
 
 // edgeLine is the divider's line: the docked panel's last columns.
@@ -380,28 +418,19 @@ func (s *Sidebar) HitTest(p Point) Widget {
 	return s.composite.HitTest(p)
 }
 
-// Paint draws the sidebar, then the divider along the docked panel
-// while it resizes, as a Paned draws its own.
-func (s *Sidebar) Paint(cv *render.Canvas) {
-	s.composite.Paint(cv)
-	if s.resizes() {
-		s.handle.paint(cv, &unstyled, s.edgeLine(), IsEnabled(s))
-	}
-}
-
 // SetHovered tracks the pointer on the divider: the handle is all of
 // the sidebar a hit lands on, the panel and the content taking the
 // rest.
 func (s *Sidebar) SetHovered(on bool) {
-	if s.handle.hover(on) {
-		s.InvalidateRect(s.edgeLine())
+	if s.edge.held.hover(on) {
+		s.edge.Invalidate()
 	}
 }
 
 // SetPressed tracks the press that drags the divider.
 func (s *Sidebar) SetPressed(on bool) {
-	if s.handle.press(on) {
-		s.InvalidateRect(s.edgeLine())
+	if s.edge.held.press(on) {
+		s.edge.Invalidate()
 	}
 }
 
@@ -467,6 +496,7 @@ func (s *Sidebar) SetExpanded(on bool) {
 		s.width = from + float64((target-from)*easeOut(t))
 		s.dock.fixedWidth = int(s.width + 0.5)
 		s.dock.SetVisible(s.width > 0 && !s.narrow)
+		s.showEdge()
 		s.dock.InvalidateLayout()
 		if t >= 1 {
 			s.slide = nil
@@ -537,6 +567,7 @@ func (s *Sidebar) setNarrow(narrow bool) {
 		s.dock.setRoot(s.panel)
 	}
 	s.dock.SetVisible(!narrow && s.width > 0)
+	s.showEdge()
 	s.applyCollapse()
 }
 
@@ -545,6 +576,9 @@ func (s *Sidebar) setNarrow(narrow bool) {
 // own width, so one inside a narrower region of a wide window wants a
 // lower one.
 func (s *Sidebar) SetNarrowWidth(w int) {
+	if s.bps.points[0].Max == w-1 {
+		return
+	}
 	s.bps.points[0].Max = w - 1
 	s.bps.seen = false
 	s.InvalidateLayout()
