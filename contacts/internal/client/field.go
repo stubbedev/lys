@@ -57,10 +57,18 @@ type field struct {
 	card *card
 	kind *kind
 	said said
-	// reading is what it shows while it is not typed in.
-	reading func() widget.Widget
+	// reading is what it shows while it is not typed in, and shown what it was
+	// made of, nil while it is.
+	reading func() reading
+	shown   any
 	in      *inputs
 	saving  bool
+}
+
+// reading is how a field reads: all that build shows, which compares, and build.
+type reading struct {
+	shows any
+	build func() widget.Widget
 }
 
 // fieldKey tells the fields of a card apart from one version of it to the next.
@@ -103,28 +111,50 @@ func (c *card) field(k *kind, s said) *field {
 	return f
 }
 
+// rest has the field read as the detail is, and leaves it be where it does.
 func (f *field) rest() {
 	f.in, f.saving = nil, false
+	now := f.reading()
+	if f.shown == now.shows {
+		return
+	}
 	f.Clear()
-	f.Append(f.reading(), false)
+	f.Append(now.build(), false)
+	f.shown = now.shows
 }
+
+// content is what the field shows itself in: the line it reads as, or the inputs.
+func (f *field) content() widget.Widget { return f.Children()[0] }
 
 // writable reports a detail that some card that can be changed has, or that is
 // to be added.
 func (f *field) writable() bool { return f.said.empty() || len(f.said.ids()) > 0 }
 
-func (f *field) line() widget.Widget {
+// lineShows is what the line of a detail says.
+type lineShows struct {
+	label, text, from string
+	doable, writable  bool
+}
+
+func (f *field) line() reading {
+	shows := lineShows{
+		label: f.kind.purposeName(f.said.purpose), text: f.kind.reads(f.card.cfg, f.said.detail), from: f.card.from(f.said.cards),
+		doable: f.kind.doable(f.said.detail), writable: f.writable(),
+	}
+	return reading{shows, func() widget.Widget { return f.lineOf(shows) }}
+}
+
+func (f *field) lineOf(shows lineShows) widget.Widget {
 	c, cfg := f.card, f.card.cfg
-	text := f.kind.reads(cfg, f.said.detail)
 	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
 	line.AppendAligned(f.label(), false, widget.AlignBaseline)
-	line.AppendAligned(f.value(text), true, widget.AlignBaseline)
-	if f.kind.doable(f.said.detail) {
+	line.AppendAligned(f.value(shows), true, widget.AlignBaseline)
+	if shows.doable {
 		name := locale.T().Get(f.kind.does.name)
 		do := widget.NewButton(cfg.Icon(f.kind.does.icon), 0, 0)
 		do.AddClass(css.Ghost, css.Icon, css.Small)
 		do.SetTooltip(name)
-		do.SetAccessibleName(name + ", " + strings.ReplaceAll(text, "\n", ", "))
+		do.SetAccessibleName(name + ", " + strings.ReplaceAll(shows.text, "\n", ", "))
 		do.OnClick = func() { c.c.does(f.kind, f.said.detail) }
 		line.AppendAligned(do, false, widget.AlignStart)
 	}
@@ -132,20 +162,20 @@ func (f *field) line() widget.Widget {
 }
 
 // value is text to read, and to click on to type in.
-func (f *field) value(text string) widget.Widget {
+func (f *field) value(shows lineShows) widget.Widget {
 	cfg := f.card.cfg
-	label := widget.NewLabel(cfg.Face(styling.Body), text, 0)
+	label := widget.NewLabel(cfg.Face(styling.Body), shows.text, 0)
 	label.SetWrap(true)
 	column := widget.NewBox(widget.Column, 0, 0)
 	column.Append(label, false)
-	if from := f.card.from(f.said.cards); from != "" {
-		where := widget.NewLabel(cfg.Face(styling.Caption), from, 0)
+	if shows.from != "" {
+		where := widget.NewLabel(cfg.Face(styling.Caption), shows.from, 0)
 		where.AddClass(css.Caption, css.DimLabel)
 		where.SetEllipsize(widget.EllipsizeEnd)
 		column.Append(where, false)
 	}
-	name := locale.T().Get(f.kind.name) + ": " + strings.ReplaceAll(text, "\n", ", ")
-	if !f.writable() {
+	name := locale.T().Get(f.kind.name) + ": " + strings.ReplaceAll(shows.text, "\n", ", ")
+	if !shows.writable {
 		column.SetAccessibleName(name)
 		column.AddClass("contacts-value")
 		return column
@@ -234,7 +264,7 @@ func (f *field) editFrom(parts []string) {
 	f.in = c.c.inputs(f.kind, parts, f.commit, f.leave)
 	f.show("")
 	c.c.focus(f.in.first)
-	c.at = f.key()
+	c.sits(f)
 	if e, ok := f.in.first.(*widget.Entry); ok {
 		e.SelectAll()
 	}
@@ -245,6 +275,7 @@ func (f *field) editFrom(parts []string) {
 func (f *field) show(problem string, choices ...*widget.Button) {
 	c, cfg, t := f.card, f.card.cfg, locale.T()
 	f.Clear()
+	f.shown = nil
 	line := widget.NewBox(widget.Row, cfg.Space(tokens.SpaceSM), 0)
 	line.AddClass("contacts-editing")
 	line.AppendAligned(f.label(), false, widget.AlignBaseline)
@@ -273,7 +304,7 @@ func (f *field) show(problem string, choices ...*widget.Button) {
 func (f *field) FocusMoved(from, to widget.Widget) {
 	inside := to != nil && widget.DescendsFrom(to, f)
 	if inside {
-		f.card.at = f.key()
+		f.card.sits(f)
 	}
 	if f.in != nil && from != nil && widget.DescendsFrom(from, f.in) && to != nil && !inside {
 		f.commit()
@@ -290,7 +321,7 @@ func (f *field) leave() {
 
 // settled is done with typing. A new detail that came to nothing is gone.
 func (f *field) settled(now detail) {
-	f.in, f.saving, f.card.stale = nil, false, true
+	f.in, f.saving = nil, false
 	if !now.empty() {
 		f.said.detail = now
 		f.card.at = f.key()
