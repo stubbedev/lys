@@ -518,6 +518,18 @@ func (b *ActionRowBuilder) Font(tf widget.TextFace) *ActionRowBuilder {
 	return b
 }
 
+// PackEnd calls (*widget.ActionRow).PackEnd.
+func (b *ActionRowBuilder) PackEnd(child Node) *ActionRowBuilder {
+	b.do(func(s *Scope, w *widget.ActionRow) { w.PackEnd(build(s, child)) })
+	return b
+}
+
+// PackStart calls (*widget.ActionRow).PackStart.
+func (b *ActionRowBuilder) PackStart(child Node) *ActionRowBuilder {
+	b.do(func(s *Scope, w *widget.ActionRow) { w.PackStart(build(s, child)) })
+	return b
+}
+
 // Activatable calls (*widget.ActionRow).SetActivatable.
 func (b *ActionRowBuilder) Activatable(on bool) *ActionRowBuilder {
 	b.do(func(s *Scope, w *widget.ActionRow) { w.SetActivatable(on) })
@@ -605,18 +617,6 @@ func (b *ActionRowBuilder) Title(t string) *ActionRowBuilder {
 // WatchTitle re-applies SetTitle with get's value after every update.
 func (b *ActionRowBuilder) WatchTitle(get func() string) *ActionRowBuilder {
 	b.watch(func(w *widget.ActionRow) { w.SetTitle(get()) })
-	return b
-}
-
-// PackEnd calls (*widget.ActionRow).PackEnd.
-func (b *ActionRowBuilder) PackEnd(child Node) *ActionRowBuilder {
-	b.do(func(s *Scope, w *widget.ActionRow) { w.PackEnd(build(s, child)) })
-	return b
-}
-
-// PackStart calls (*widget.ActionRow).PackStart.
-func (b *ActionRowBuilder) PackStart(child Node) *ActionRowBuilder {
-	b.do(func(s *Scope, w *widget.ActionRow) { w.PackStart(build(s, child)) })
 	return b
 }
 
@@ -1852,6 +1852,18 @@ func (b *ButtonRowBuilder) Font(tf widget.TextFace) *ButtonRowBuilder {
 	return b
 }
 
+// PackEnd calls (*widget.ButtonRow).PackEnd.
+func (b *ButtonRowBuilder) PackEnd(child Node) *ButtonRowBuilder {
+	b.do(func(s *Scope, w *widget.ButtonRow) { w.PackEnd(build(s, child)) })
+	return b
+}
+
+// PackStart calls (*widget.ButtonRow).PackStart.
+func (b *ButtonRowBuilder) PackStart(child Node) *ButtonRowBuilder {
+	b.do(func(s *Scope, w *widget.ButtonRow) { w.PackStart(build(s, child)) })
+	return b
+}
+
 // Activatable calls (*widget.ButtonRow).SetActivatable.
 func (b *ButtonRowBuilder) Activatable(on bool) *ButtonRowBuilder {
 	b.do(func(s *Scope, w *widget.ButtonRow) { w.SetActivatable(on) })
@@ -1939,18 +1951,6 @@ func (b *ButtonRowBuilder) Title(t string) *ButtonRowBuilder {
 // WatchTitle re-applies SetTitle with get's value after every update.
 func (b *ButtonRowBuilder) WatchTitle(get func() string) *ButtonRowBuilder {
 	b.watch(func(w *widget.ButtonRow) { w.SetTitle(get()) })
-	return b
-}
-
-// PackEnd calls (*widget.ButtonRow).PackEnd.
-func (b *ButtonRowBuilder) PackEnd(child Node) *ButtonRowBuilder {
-	b.do(func(s *Scope, w *widget.ButtonRow) { w.PackEnd(build(s, child)) })
-	return b
-}
-
-// PackStart calls (*widget.ButtonRow).PackStart.
-func (b *ButtonRowBuilder) PackStart(child Node) *ButtonRowBuilder {
-	b.do(func(s *Scope, w *widget.ButtonRow) { w.PackStart(build(s, child)) })
 	return b
 }
 
@@ -3223,6 +3223,18 @@ func (b *ComboRowBuilder) WatchSelected(get func() int) *ComboRowBuilder {
 	return b
 }
 
+// PackEnd calls (*widget.ComboRow).PackEnd.
+func (b *ComboRowBuilder) PackEnd(child Node) *ComboRowBuilder {
+	b.do(func(s *Scope, w *widget.ComboRow) { w.PackEnd(build(s, child)) })
+	return b
+}
+
+// PackStart calls (*widget.ComboRow).PackStart.
+func (b *ComboRowBuilder) PackStart(child Node) *ComboRowBuilder {
+	b.do(func(s *Scope, w *widget.ComboRow) { w.PackStart(build(s, child)) })
+	return b
+}
+
 // Activatable calls (*widget.ComboRow).SetActivatable.
 func (b *ComboRowBuilder) Activatable(on bool) *ComboRowBuilder {
 	b.do(func(s *Scope, w *widget.ComboRow) { w.SetActivatable(on) })
@@ -3298,18 +3310,6 @@ func (b *ComboRowBuilder) Title(t string) *ComboRowBuilder {
 // WatchTitle re-applies SetTitle with get's value after every update.
 func (b *ComboRowBuilder) WatchTitle(get func() string) *ComboRowBuilder {
 	b.watch(func(w *widget.ComboRow) { w.SetTitle(get()) })
-	return b
-}
-
-// PackEnd calls (*widget.ComboRow).PackEnd.
-func (b *ComboRowBuilder) PackEnd(child Node) *ComboRowBuilder {
-	b.do(func(s *Scope, w *widget.ComboRow) { w.PackEnd(build(s, child)) })
-	return b
-}
-
-// PackStart calls (*widget.ComboRow).PackStart.
-func (b *ComboRowBuilder) PackStart(child Node) *ComboRowBuilder {
-	b.do(func(s *Scope, w *widget.ComboRow) { w.PackStart(build(s, child)) })
 	return b
 }
 
@@ -4649,6 +4649,18 @@ func (b *EntryRowBuilder) WatchText(get func() string) *EntryRowBuilder {
 	return b
 }
 
+// PackEnd calls (*widget.EntryRow).PackEnd.
+func (b *EntryRowBuilder) PackEnd(child Node) *EntryRowBuilder {
+	b.do(func(s *Scope, w *widget.EntryRow) { w.PackEnd(build(s, child)) })
+	return b
+}
+
+// PackStart calls (*widget.EntryRow).PackStart.
+func (b *EntryRowBuilder) PackStart(child Node) *EntryRowBuilder {
+	b.do(func(s *Scope, w *widget.EntryRow) { w.PackStart(build(s, child)) })
+	return b
+}
+
 // Activatable calls (*widget.EntryRow).SetActivatable.
 func (b *EntryRowBuilder) Activatable(on bool) *EntryRowBuilder {
 	b.do(func(s *Scope, w *widget.EntryRow) { w.SetActivatable(on) })
@@ -4739,18 +4751,6 @@ func (b *EntryRowBuilder) WatchTitle(get func() string) *EntryRowBuilder {
 	return b
 }
 
-// PackEnd calls (*widget.EntryRow).PackEnd.
-func (b *EntryRowBuilder) PackEnd(child Node) *EntryRowBuilder {
-	b.do(func(s *Scope, w *widget.EntryRow) { w.PackEnd(build(s, child)) })
-	return b
-}
-
-// PackStart calls (*widget.EntryRow).PackStart.
-func (b *EntryRowBuilder) PackStart(child Node) *EntryRowBuilder {
-	b.do(func(s *Scope, w *widget.EntryRow) { w.PackStart(build(s, child)) })
-	return b
-}
-
 // OnActivate sets the widget's OnActivate field.
 func (b *EntryRowBuilder) OnActivate(fn func()) *EntryRowBuilder {
 	b.do(func(_ *Scope, w *widget.EntryRow) { w.OnActivate = fn })
@@ -4832,6 +4832,18 @@ func (b *ExpanderRowBuilder) Font(tf widget.TextFace) *ExpanderRowBuilder {
 // Add calls (*widget.ExpanderRow).Add.
 func (b *ExpanderRowBuilder) Add(child Node) *ExpanderRowBuilder {
 	b.do(func(s *Scope, w *widget.ExpanderRow) { w.Add(build(s, child)) })
+	return b
+}
+
+// PackEnd calls (*widget.ExpanderRow).PackEnd.
+func (b *ExpanderRowBuilder) PackEnd(child Node) *ExpanderRowBuilder {
+	b.do(func(s *Scope, w *widget.ExpanderRow) { w.PackEnd(build(s, child)) })
+	return b
+}
+
+// PackStart calls (*widget.ExpanderRow).PackStart.
+func (b *ExpanderRowBuilder) PackStart(child Node) *ExpanderRowBuilder {
+	b.do(func(s *Scope, w *widget.ExpanderRow) { w.PackStart(build(s, child)) })
 	return b
 }
 
@@ -4922,18 +4934,6 @@ func (b *ExpanderRowBuilder) Title(t string) *ExpanderRowBuilder {
 // WatchTitle re-applies SetTitle with get's value after every update.
 func (b *ExpanderRowBuilder) WatchTitle(get func() string) *ExpanderRowBuilder {
 	b.watch(func(w *widget.ExpanderRow) { w.SetTitle(get()) })
-	return b
-}
-
-// PackEnd calls (*widget.ExpanderRow).PackEnd.
-func (b *ExpanderRowBuilder) PackEnd(child Node) *ExpanderRowBuilder {
-	b.do(func(s *Scope, w *widget.ExpanderRow) { w.PackEnd(build(s, child)) })
-	return b
-}
-
-// PackStart calls (*widget.ExpanderRow).PackStart.
-func (b *ExpanderRowBuilder) PackStart(child Node) *ExpanderRowBuilder {
-	b.do(func(s *Scope, w *widget.ExpanderRow) { w.PackStart(build(s, child)) })
 	return b
 }
 
@@ -9551,6 +9551,18 @@ func (b *SpinRowBuilder) WatchValue(get func() float64) *SpinRowBuilder {
 	return b
 }
 
+// PackEnd calls (*widget.SpinRow).PackEnd.
+func (b *SpinRowBuilder) PackEnd(child Node) *SpinRowBuilder {
+	b.do(func(s *Scope, w *widget.SpinRow) { w.PackEnd(build(s, child)) })
+	return b
+}
+
+// PackStart calls (*widget.SpinRow).PackStart.
+func (b *SpinRowBuilder) PackStart(child Node) *SpinRowBuilder {
+	b.do(func(s *Scope, w *widget.SpinRow) { w.PackStart(build(s, child)) })
+	return b
+}
+
 // Activatable calls (*widget.SpinRow).SetActivatable.
 func (b *SpinRowBuilder) Activatable(on bool) *SpinRowBuilder {
 	b.do(func(s *Scope, w *widget.SpinRow) { w.SetActivatable(on) })
@@ -9638,18 +9650,6 @@ func (b *SpinRowBuilder) Title(t string) *SpinRowBuilder {
 // WatchTitle re-applies SetTitle with get's value after every update.
 func (b *SpinRowBuilder) WatchTitle(get func() string) *SpinRowBuilder {
 	b.watch(func(w *widget.SpinRow) { w.SetTitle(get()) })
-	return b
-}
-
-// PackEnd calls (*widget.SpinRow).PackEnd.
-func (b *SpinRowBuilder) PackEnd(child Node) *SpinRowBuilder {
-	b.do(func(s *Scope, w *widget.SpinRow) { w.PackEnd(build(s, child)) })
-	return b
-}
-
-// PackStart calls (*widget.SpinRow).PackStart.
-func (b *SpinRowBuilder) PackStart(child Node) *SpinRowBuilder {
-	b.do(func(s *Scope, w *widget.SpinRow) { w.PackStart(build(s, child)) })
 	return b
 }
 
@@ -10001,6 +10001,18 @@ func (b *SwitchRowBuilder) Font(tf widget.TextFace) *SwitchRowBuilder {
 	return b
 }
 
+// PackEnd calls (*widget.SwitchRow).PackEnd.
+func (b *SwitchRowBuilder) PackEnd(child Node) *SwitchRowBuilder {
+	b.do(func(s *Scope, w *widget.SwitchRow) { w.PackEnd(build(s, child)) })
+	return b
+}
+
+// PackStart calls (*widget.SwitchRow).PackStart.
+func (b *SwitchRowBuilder) PackStart(child Node) *SwitchRowBuilder {
+	b.do(func(s *Scope, w *widget.SwitchRow) { w.PackStart(build(s, child)) })
+	return b
+}
+
 // Activatable calls (*widget.SwitchRow).SetActivatable.
 func (b *SwitchRowBuilder) Activatable(on bool) *SwitchRowBuilder {
 	b.do(func(s *Scope, w *widget.SwitchRow) { w.SetActivatable(on) })
@@ -10088,18 +10100,6 @@ func (b *SwitchRowBuilder) Title(t string) *SwitchRowBuilder {
 // WatchTitle re-applies SetTitle with get's value after every update.
 func (b *SwitchRowBuilder) WatchTitle(get func() string) *SwitchRowBuilder {
 	b.watch(func(w *widget.SwitchRow) { w.SetTitle(get()) })
-	return b
-}
-
-// PackEnd calls (*widget.SwitchRow).PackEnd.
-func (b *SwitchRowBuilder) PackEnd(child Node) *SwitchRowBuilder {
-	b.do(func(s *Scope, w *widget.SwitchRow) { w.PackEnd(build(s, child)) })
-	return b
-}
-
-// PackStart calls (*widget.SwitchRow).PackStart.
-func (b *SwitchRowBuilder) PackStart(child Node) *SwitchRowBuilder {
-	b.do(func(s *Scope, w *widget.SwitchRow) { w.PackStart(build(s, child)) })
 	return b
 }
 
