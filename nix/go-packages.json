@@ -675,6 +675,7 @@
       "agents/internal/signin",
       "agents/internal/steer",
       "agents/library",
+      "agents/model/access",
       "agents/models",
       "agents/prompt",
       "agents/session",
@@ -1006,10 +1007,37 @@
   },
   "agents/internal/providers": {
     "imports": [
-      "agents/agentsapi"
+      "agents/agentsapi",
+      "agents/model",
+      "agents/model/access",
+      "agents/model/copilot",
+      "agents/models",
+      "desktop/config"
     ],
     "external": [
-      "context"
+      "context",
+      "errors",
+      "fmt",
+      "maps",
+      "reflect",
+      "slices",
+      "strings",
+      "sync",
+      "time"
+    ],
+    "testImports": [
+      "accounts/credential/credentialtest",
+      "agents/model/catalogue",
+      "lib/urischeme"
+    ],
+    "testExternal": [
+      "io",
+      "net/http",
+      "net/http/httptest",
+      "os",
+      "path/filepath",
+      "sync/atomic",
+      "testing"
     ]
   },
   "agents/internal/secret": {
@@ -1239,6 +1267,7 @@
     "imports": [
       "agents/agentsapi",
       "agents/model/catalogue",
+      "agents/model/copilot",
       "agents/model/internal/eventstream",
       "agents/model/internal/sigv4",
       "desktop/config",
@@ -1284,11 +1313,64 @@
       "testing/synctest"
     ]
   },
-  "agents/model/catalogue": {
+  "agents/model/access": {
     "imports": [
-      "agents/agentsapi"
+      "accounts/credential",
+      "agents/agentsapi",
+      "agents/model",
+      "agents/model/copilot",
+      "desktop/config",
+      "lib/authchallenge",
+      "lib/authcode",
+      "lib/endpoint",
+      "lib/mediatype",
+      "lib/xdg",
+      "secrets/client"
     ],
     "external": [
+      "bytes",
+      "cmp",
+      "context",
+      "crypto",
+      "crypto/rand",
+      "crypto/rsa",
+      "crypto/sha256",
+      "crypto/x509",
+      "encoding/base64",
+      "encoding/json",
+      "encoding/pem",
+      "errors",
+      "fmt",
+      "io",
+      "io/fs",
+      "maps",
+      "net/http",
+      "net/url",
+      "os",
+      "path/filepath",
+      "slices",
+      "strings",
+      "time"
+    ],
+    "testImports": [
+      "accounts/credential/credentialtest",
+      "lib/urischeme"
+    ],
+    "testExternal": [
+      "net/http/httptest",
+      "reflect",
+      "sync",
+      "testing",
+      "testing/synctest"
+    ]
+  },
+  "agents/model/catalogue": {
+    "imports": [
+      "agents/agentsapi",
+      "desktop/config"
+    ],
+    "external": [
+      "cmp",
       "embed",
       "fmt",
       "iter",
@@ -1318,11 +1400,31 @@
       "fmt",
       "io",
       "maps",
+      "net/url",
       "os",
       "slices",
       "strings"
     ],
     "testExternal": [
+      "testing"
+    ]
+  },
+  "agents/model/copilot": {
+    "imports": [
+      "lib/authchallenge",
+      "lib/mediatype"
+    ],
+    "external": [
+      "context",
+      "encoding/json",
+      "errors",
+      "fmt",
+      "io",
+      "net/http",
+      "time"
+    ],
+    "testExternal": [
+      "strings",
       "testing"
     ]
   },
@@ -1399,23 +1501,27 @@
     "imports": [
       "agents/agentsapi",
       "agents/model",
+      "agents/model/access",
+      "agents/model/catalogue",
       "desktop/config",
-      "secrets/client"
+      "lib/endpoint"
     ],
     "external": [
       "context",
-      "errors",
       "fmt",
+      "reflect",
       "slices",
+      "strings",
+      "sync",
       "time"
     ],
     "testImports": [
       "lib/testhome"
     ],
     "testExternal": [
+      "errors",
       "net/http",
       "net/http/httptest",
-      "reflect",
       "testing"
     ]
   },
@@ -1498,7 +1604,6 @@
       "fmt",
       "io/fs",
       "maps",
-      "net/http",
       "os",
       "path/filepath",
       "runtime/debug",
@@ -5899,6 +6004,7 @@
       "lib/logind",
       "lib/nixstore",
       "lib/typeschema",
+      "lib/urischeme",
       "lib/vaultserver",
       "lib/wallclock",
       "lib/wmipc",
@@ -5950,7 +6056,6 @@
       "lib/render",
       "lib/testbuild",
       "lib/testhome",
-      "lib/urischeme",
       "lib/waittest",
       "login/program"
     ],
@@ -22439,7 +22544,9 @@
       "agents/agentsock",
       "agents/library",
       "agents/model",
+      "agents/model/access",
       "agents/model/catalogue",
+      "agents/models",
       "agents/programs",
       "agents/toolname",
       "calendar/calendarapi",
@@ -22606,6 +22713,7 @@
       "log",
       "maps",
       "math",
+      "net/http",
       "net/url",
       "os",
       "os/exec",
@@ -22625,6 +22733,7 @@
       "settings/internal/settings/avatars"
     ],
     "testImports": [
+      "agents/model/copilot",
       "ctl/cli/linetest",
       "desktop/fakeclock",
       "desktop/feed",
@@ -22661,6 +22770,7 @@
       "lib/testbuild",
       "lib/testhome",
       "lib/upower/upowertest",
+      "lib/urischeme",
       "lib/userdb",
       "lib/userdb/userdbtest",
       "lib/vinput",
@@ -22687,7 +22797,6 @@
       "golang.org/x/sys/unix",
       "image/color",
       "net",
-      "net/http",
       "net/http/httptest",
       "path",
       "runtime",
@@ -24838,6 +24947,7 @@
       "agents/agentsapi",
       "agents/desk",
       "agents/model",
+      "agents/model/catalogue",
       "calendar/calendarapi",
       "calendar/quickadd",
       "contacts/contactsapi",
@@ -24892,7 +25002,6 @@
       "mcp",
       "notes/notesapi",
       "power/charge",
-      "secrets/client",
       "secrets/vault",
       "shell/internal/clock",
       "shell/service/agenda",
@@ -24976,6 +25085,7 @@
       "unicode/utf8"
     ],
     "testImports": [
+      "agents/model/access",
       "agents/model/modeltest",
       "ctl/dial",
       "ctl/ops",
@@ -26388,6 +26498,8 @@
       "agents/agentsapp",
       "agents/agentsock",
       "agents/desk",
+      "agents/model",
+      "agents/model/access",
       "calendar/calendarapi",
       "calendar/quickadd",
       "calendar/todofield",
