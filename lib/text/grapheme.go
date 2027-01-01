@@ -18,11 +18,10 @@
 package text
 
 import (
-	"iter"
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/rivo/uniseg"
+	"github.com/stubbedev/lys/lib/text/grapheme"
 )
 
 // ClusterStarts returns the rune indexes where the grapheme clusters of
@@ -34,55 +33,11 @@ import (
 func ClusterStarts(rs []rune) []int {
 	starts := make([]int, 1, len(rs)+1)
 	i := 0
-	for cluster := range Clusters(string(rs)) {
+	for cluster := range grapheme.Clusters(string(rs)) {
 		i += utf8.RuneCountInString(cluster)
 		starts = append(starts, i)
 	}
 	return starts
-}
-
-// unchained is the state every cluster is segmented from, that of a
-// segmenter that has read nothing. A cluster depends on nothing before
-// its start, so no state has to pass from one cluster to the next, and
-// the one uniseg hands back must not: it holds the next rune's property
-// over the bit that says a conjunct linker was read, which joins an
-// Indic consonant to the printable ASCII rune, emoji or regional
-// indicator before it.
-const unchained = -1
-
-// Clusters are the grapheme clusters of s, in one pass and none copied.
-func Clusters(s string) iter.Seq[string] {
-	return func(yield func(string) bool) {
-		for cluster := range Cells(s) {
-			if !yield(cluster) {
-				return
-			}
-		}
-	}
-}
-
-// Cells are the Clusters of s, each with how many cells of a terminal it
-// takes.
-func Cells(s string) iter.Seq2[string, int] {
-	return func(yield func(string, int) bool) {
-		for rest := s; len(rest) > 0; {
-			var cluster string
-			var cells int
-			cluster, rest, cells, _ = uniseg.FirstGraphemeClusterInString(rest, unchained)
-			if !yield(cluster, cells) {
-				return
-			}
-		}
-	}
-}
-
-// ClusterCount is how many grapheme clusters s has.
-func ClusterCount(s string) int {
-	n := 0
-	for range Clusters(s) {
-		n++
-	}
-	return n
 }
 
 // ClusterRun returns the [start, end) rune span of the grapheme cluster
@@ -118,7 +73,7 @@ func clusterRun(rs []rune, at int) (start, end, scanned int) {
 			buf = utf8.AppendRune(buf, rs[next])
 			next++
 		}
-		cluster, rest, _, _ := uniseg.FirstGraphemeCluster(buf, unchained)
+		cluster, rest := grapheme.First(buf)
 		if len(rest) == 0 && next < len(rs) {
 			buf = utf8.AppendRune(buf, rs[next])
 			next++
@@ -298,5 +253,5 @@ func NextCluster(rs []rune, at int) int {
 // a second regional indicator after a complete flag pair reads as
 // continuing, which only coarsens undo grouping, never text.
 func ContinuesCluster(prev, next rune) bool {
-	return ClusterCount(string([]rune{prev, next})) == 1
+	return grapheme.Count(string([]rune{prev, next})) == 1
 }

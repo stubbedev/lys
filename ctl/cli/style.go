@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/stubbedev/lys/ctl/op"
-	"github.com/stubbedev/lys/lib/text"
+	"github.com/stubbedev/lys/lib/text/grapheme"
 )
 
 // style is the parameters of an SGR sequence. The palette is the
@@ -35,7 +35,7 @@ func (s Screen) paint(as style, text string) string {
 // cells is how many cells s takes.
 func cells(s string) int {
 	n := 0
-	for _, size := range text.Cells(s) {
+	for _, size := range grapheme.Cells(s) {
 		n += size
 	}
 	return n
@@ -46,7 +46,7 @@ const ellipsis = "…"
 // fit is s cut to width cells, ending in an ellipsis when it was longer.
 func fit(s string, width int) string {
 	used, kept := 0, 0
-	for cluster, size := range text.Cells(s) {
+	for cluster, size := range grapheme.Cells(s) {
 		used += size
 		if used < width {
 			kept += len(cluster)

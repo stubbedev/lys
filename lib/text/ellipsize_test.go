@@ -43,7 +43,7 @@ func TestALongTextIsCutToItsCharactersAndEndsInAnEllipsis(t *testing.T) {
 		if got != tt.want {
 			t.Errorf("Ellipsize(%q, %d) = %q, want %q", tt.in, tt.maxChars, got, tt.want)
 		}
-		if n := len(stepClusters(got)); n > tt.maxChars {
+		if n := unisegCount(got); n > tt.maxChars {
 			t.Errorf("Ellipsize(%q, %d) = %q is %d characters, past the limit", tt.in, tt.maxChars, got, n)
 		}
 	}

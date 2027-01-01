@@ -13,7 +13,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/launcherview"
 	"github.com/stubbedev/lys/lib/evdev"
-	"github.com/stubbedev/lys/lib/text"
+	"github.com/stubbedev/lys/lib/text/grapheme"
 	"github.com/stubbedev/lys/lib/xkb"
 	engine "github.com/stubbedev/lys/shell/service/launcher"
 	"github.com/stubbedev/lys/shell/service/launcher/bindings"
@@ -1041,7 +1041,7 @@ func appendHighlightMarkup(dst []byte, title string, positions []int, open strin
 	marked := false
 	next := 0
 	i := 0
-	for cluster := range text.Clusters(title) {
+	for cluster := range grapheme.Clusters(title) {
 		hit := next < len(positions) && positions[next] == i
 		if hit {
 			next++

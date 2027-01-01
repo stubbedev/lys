@@ -11,7 +11,7 @@ import (
 
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/strftime"
-	"github.com/stubbedev/lys/lib/text"
+	"github.com/stubbedev/lys/lib/text/grapheme"
 )
 
 // snippetTemplate is a snippet's text read for its placeholders: the
@@ -52,7 +52,7 @@ func (s *filledSnippet) typed() Type {
 	if s.cursor < 0 {
 		return Type{Text: filled}
 	}
-	return Type{Text: filled, CaretBack: text.ClusterCount(filled[s.cursor:])}
+	return Type{Text: filled, CaretBack: grapheme.Count(filled[s.cursor:])}
 }
 
 // errNoClipboardText is a snippet's {clipboard} filled while the

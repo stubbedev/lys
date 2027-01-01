@@ -1,5 +1,7 @@
 package text
 
+import "github.com/stubbedev/lys/lib/text/grapheme"
+
 // ellipsis is what Ellipsize ends a shortened text with: one character.
 const ellipsis = "…"
 
@@ -14,7 +16,7 @@ func Ellipsize(s string, maxChars int) string {
 		return ""
 	}
 	keep, end, n := 0, 0, 0
-	for cluster := range Clusters(s) {
+	for cluster := range grapheme.Clusters(s) {
 		if n == maxChars {
 			return s[:keep] + ellipsis
 		}

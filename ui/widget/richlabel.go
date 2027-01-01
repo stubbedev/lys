@@ -9,6 +9,7 @@ import (
 
 	"github.com/stubbedev/lys/lib/render"
 	"github.com/stubbedev/lys/lib/text"
+	"github.com/stubbedev/lys/lib/text/grapheme"
 	"github.com/stubbedev/lys/ui/internal/style"
 	"github.com/stubbedev/lys/ui/widget/richtext"
 )
@@ -839,7 +840,7 @@ func (l *RichLabel) widestCluster() float64 {
 	widest := 0.0
 	for _, span := range l.runs {
 		face, px, extra := l.faceFor(span.Style), l.runPx(span.Style), chipExtra(span.Style)
-		for cluster := range text.Clusters(span.Text) {
+		for cluster := range grapheme.Clusters(span.Text) {
 			if cluster = strings.TrimRight(cluster, rowEndRunes); cluster != "" {
 				widest = math.Max(widest, face.Shape(cluster, px).Advance()+extra)
 			}

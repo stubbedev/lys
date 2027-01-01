@@ -4667,7 +4667,7 @@
       "desktop/formercommand",
       "desktop/i18n",
       "lib/jsontype",
-      "lib/text"
+      "lib/text/grapheme"
     ],
     "external": [
       "bufio",
@@ -8110,7 +8110,7 @@
       "desktop/config",
       "desktop/glob",
       "lib/lazy",
-      "lib/text"
+      "lib/text/grapheme"
     ],
     "external": [
       "regexp",
@@ -16045,15 +16045,14 @@
   },
   "lib/text": {
     "imports": [
+      "lib/text/grapheme",
       "lib/third_party/typesetting/bidi",
       "lib/third_party/typesetting/segmenter"
     ],
     "external": [
       "cmp",
       "container/list",
-      "github.com/rivo/uniseg",
       "golang.org/x/text/unicode/bidi",
-      "iter",
       "slices",
       "sync",
       "unicode",
@@ -16063,9 +16062,23 @@
       "lib/testbuild"
     ],
     "testExternal": [
+      "github.com/rivo/uniseg",
       "reflect",
       "strconv",
       "strings",
+      "testing"
+    ]
+  },
+  "lib/text/grapheme": {
+    "external": [
+      "github.com/rivo/uniseg",
+      "iter"
+    ],
+    "testImports": [
+      "lib/testbuild"
+    ],
+    "testExternal": [
+      "slices",
       "testing"
     ]
   },
@@ -25907,7 +25920,7 @@
       "lib/recentfiles",
       "lib/render",
       "lib/sqlitedb",
-      "lib/text",
+      "lib/text/grapheme",
       "lib/textsearch",
       "lib/third_party/gomath",
       "lib/urischeme",
@@ -28028,7 +28041,7 @@
       "lib/mediatype",
       "lib/portaldialogs",
       "lib/render",
-      "lib/text",
+      "lib/text/grapheme",
       "shell/internal/statefile",
       "shell/service/filechooseripc",
       "shell/shell/dialogqueue",
@@ -28118,7 +28131,7 @@
       "lib/i18n",
       "lib/mediatype",
       "lib/render",
-      "lib/text",
+      "lib/text/grapheme",
       "lib/xdg",
       "lib/xkb",
       "shell/service/fileindex",
@@ -31138,6 +31151,7 @@
       "lib/mediatype",
       "lib/render",
       "lib/text",
+      "lib/text/grapheme",
       "lib/third_party/gomath",
       "lib/urischeme",
       "lib/vt",

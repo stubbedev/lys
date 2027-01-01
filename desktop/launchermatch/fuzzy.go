@@ -6,7 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/stubbedev/lys/lib/text"
+	"github.com/stubbedev/lys/lib/text/grapheme"
 )
 
 // FuzzyQuery is typed text compiled for searching: each word a fuzzy
@@ -480,7 +480,7 @@ func AppendHaystack(dst []rune, s string) []rune {
 		}
 		return dst
 	}
-	for cluster := range text.Clusters(s) {
+	for cluster := range grapheme.Clusters(s) {
 		r, _ := utf8.DecodeRuneInString(cluster)
 		dst = append(dst, r)
 	}

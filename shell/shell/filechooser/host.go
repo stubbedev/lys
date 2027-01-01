@@ -24,7 +24,7 @@ import (
 	"github.com/stubbedev/lys/lib/fileuri"
 	"github.com/stubbedev/lys/lib/portaldialogs"
 	"github.com/stubbedev/lys/lib/render"
-	"github.com/stubbedev/lys/lib/text"
+	"github.com/stubbedev/lys/lib/text/grapheme"
 	"github.com/stubbedev/lys/shell/service/filechooseripc"
 	"github.com/stubbedev/lys/shell/shell/dialogqueue"
 	"github.com/stubbedev/lys/shell/shell/dialogsurface"
@@ -595,7 +595,7 @@ func selectStem(e *widget.Entry) {
 		return
 	}
 	e.MoveHome()
-	e.MoveCursorExtending(text.ClusterCount(stem))
+	e.MoveCursorExtending(grapheme.Count(stem))
 }
 
 // extOf is name's last extension with its dot, "" for none; a dot
