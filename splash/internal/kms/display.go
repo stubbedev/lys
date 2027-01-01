@@ -11,11 +11,13 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/stubbedev/lys/desktop/drmconn"
 	"github.com/stubbedev/lys/lib/drm"
+	"github.com/stubbedev/lys/lib/kernfs"
 	"github.com/stubbedev/lys/lib/udevmonitor"
 )
 
@@ -73,6 +75,8 @@ type Display struct {
 	// whose native driver's card is on its way: no card has been lit, or
 	// failed to light, since.
 	awaiting bool
+	opened   time.Time
+	look     drm.MonitorLook
 }
 
 // Open opens every card under paths and lights its outputs, then follows
@@ -101,6 +105,7 @@ func open(paths Paths, sys system, log *slog.Logger) (*Display, error) {
 		workers: map[string]*cardWorker{},
 		events:  make(chan Event, 16),
 		done:    make(chan struct{}),
+		opened:  sys.clock.now(),
 	}
 	if sys.followUevents {
 		s, err := udevmonitor.Listen(subsystems)
@@ -313,7 +318,22 @@ func (d *Display) scanned(r *scanResult) (bool, error) {
 	return len(r.added)+len(r.dropped) > 0, r.err
 }
 
+// LookForMonitor probes the cards for a monitor while no output is lit. Call it
+// on input: a suspended card reports no hotplug, and the probe resumes it.
+func (d *Display) LookForMonitor() {
+	if d.paused || len(d.Outputs()) > 0 || !d.look.Due(d.clock.now().Sub(d.opened)) {
+		return
+	}
+	for name := range d.cards {
+		d.worker(name).ask(func(j *cardJobs) { j.rescan = true })
+	}
+}
+
 func (d *Display) uevent(ev udevmonitor.Event) bool {
+	if ev.Subsystem == kernfs.Input && ev.Action == udevmonitor.Add {
+		d.LookForMonitor()
+		return false
+	}
 	name, ok := card(ev)
 	if !ok {
 		return false

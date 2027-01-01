@@ -118,6 +118,7 @@ type fakeDisplay struct {
 	vblank      bool
 	vblanks     atomic.Int32
 	awaiting    bool
+	looks       atomic.Int32
 }
 
 func (d *fakeDisplay) Events() <-chan kms.Event { return d.events }
@@ -142,6 +143,8 @@ func (d *fakeDisplay) Screens() []Screen {
 	defer d.mu.Unlock()
 	return d.screens
 }
+
+func (d *fakeDisplay) LookForMonitor() { d.looks.Add(1) }
 
 func (d *fakeDisplay) AwaitingNative() bool {
 	d.mu.Lock()
@@ -1100,4 +1103,21 @@ func TestAStoppedTerminalDoesNotHoldTheQuit(t *testing.T) {
 	timeout := make(chan time.Time)
 	close(timeout)
 	q.drain(timeout)
+}
+
+func TestTypingLooksForAMonitorOnlyWhileTheSplashIsActive(t *testing.T) {
+	display := &fakeDisplay{}
+	d := &daemon{display: display}
+	for _, step := range []struct {
+		inactive bool
+		want     int32
+	}{{false, 1}, {true, 1}} {
+		d.inactive = step.inactive
+		if err := d.typed(nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := display.looks.Load(); got != step.want {
+			t.Errorf("inactive %t: %d looks, want %d", step.inactive, got, step.want)
+		}
+	}
 }

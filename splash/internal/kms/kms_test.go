@@ -158,7 +158,7 @@ func TestCardOfAnEvent(t *testing.T) {
 	}
 }
 
-func TestUeventReaderPostsOnlyDRMEvents(t *testing.T) {
+func TestUeventReaderPostsNoEventOfAnUnrelatedSubsystem(t *testing.T) {
 	t.Parallel()
 	udev := udevmonitortest.New(t)
 	disp, _ := fakeDisplay(t, map[string]*fakeDevice{}, nil)
@@ -1624,5 +1624,76 @@ func TestLostUeventsListTheCardsAgain(t *testing.T) {
 	})
 	if err := disp.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestInputFindsAMonitorNoHotplugAnnounced(t *testing.T) {
+	t.Parallel()
+	for name, input := range map[string]func(*testing.T, *Display){
+		"a key typed": func(_ *testing.T, disp *Display) { disp.LookForMonitor() },
+		"an input device that appears": func(t *testing.T, disp *Display) {
+			if _, err := disp.Handle(udevEvent(t, "ACTION=add", "SUBSYSTEM=input", "DEVNAME=/dev/input/event9")); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dev := newFakeDevice("/dev/dri/card0", 1)
+			disp, _ := fakeDisplay(t, map[string]*fakeDevice{"card0": dev}, nil)
+			dev.mu.Lock()
+			dev.connect(40, [2]uint32{531, 299}, mode(64, 32, true))
+			dev.mu.Unlock()
+			input(t, disp)
+			pump(t, disp, outputsAre(disp, 1))
+			if err := disp.Close(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestInputProbesOnlyAnActiveDarkDisplayAndNotAgainAtOnce(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		lit, deactivated bool
+		looks            int
+		want             int32
+	}{
+		"dark":              {looks: 1, want: 1},
+		"dark, typing on":   {looks: 5, want: 1},
+		"lit":               {lit: true, looks: 1},
+		"dark, deactivated": {deactivated: true, looks: 1},
+	} {
+		dev := newFakeDevice("/dev/dri/card0", 1)
+		c := dev.connect(40, [2]uint32{531, 299}, mode(64, 32, true))
+		if !tc.lit {
+			c.conn.Connection = drm.Disconnected
+		}
+		disp, _ := fakeDisplayAt(t, map[string]*fakeDevice{"card0": dev}, nil, newWaitedClock().clock())
+		if tc.deactivated {
+			if err := disp.Deactivate(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var probes atomic.Int32
+		dev.mu.Lock()
+		dev.onConnector = func() { probes.Add(1) }
+		dev.mu.Unlock()
+		for range tc.looks {
+			disp.LookForMonitor()
+			if tc.want > 0 {
+				pump(t, disp, func() bool { return probes.Load() >= tc.want })
+			}
+		}
+		if untouched := disp.look == (drm.MonitorLook{}); untouched != (tc.want == 0) {
+			t.Errorf("%s: no look was due: %t, want %t", name, untouched, tc.want == 0)
+		}
+		if err := disp.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if got := probes.Load(); got != tc.want {
+			t.Errorf("%s: %d probes, want %d", name, got, tc.want)
+		}
 	}
 }

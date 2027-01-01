@@ -8,8 +8,9 @@ import (
 	"github.com/stubbedev/lys/lib/udevmonitor"
 )
 
-// subsystems are the devices whose events the display follows.
-var subsystems = []string{kernfs.DRM}
+// subsystems are the devices whose events the display follows: the cards, and
+// the input devices a KVM brings together with a monitor.
+var subsystems = []string{kernfs.DRM, kernfs.Input}
 
 // card is the card node's name under /dev/dri, such as "card0", when ev is
 // about a DRM card.

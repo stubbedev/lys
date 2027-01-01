@@ -60,6 +60,8 @@ type Display interface {
 	// changed.
 	Handle(e kms.Event) (bool, error)
 	Screens() []Screen
+	// LookForMonitor probes for a monitor no hotplug announced, if none is lit.
+	LookForMonitor()
 	// AwaitingNative says a native driver's card is about to replace the
 	// firmware framebuffer's that showed the last screen. The VT stays in
 	// graphics mode meanwhile: the kernel's console sets its mode on the new
@@ -610,6 +612,7 @@ func (d *daemon) typed(keys []key.Key) error {
 	if d.inactive {
 		return nil
 	}
+	d.display.LookForMonitor()
 	var errs []error
 	for _, k := range keys {
 		var err error

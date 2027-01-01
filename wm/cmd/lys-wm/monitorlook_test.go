@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	kdrm "github.com/stubbedev/lys/lib/drm"
 )
 
 func TestInputLooksForAMonitorOnlyWhileNoOutputIsLit(t *testing.T) {
@@ -22,8 +24,8 @@ func TestInputLooksForAMonitorOnlyWhileNoOutputIsLit(t *testing.T) {
 	}{
 		{"input on a lit output", 0, true, 0},
 		{"the first input in the dark", time.Second, false, 1},
-		{"input right after a probe", time.Second + monitorLookInterval - 1, false, 1},
-		{"input an interval after the probe", time.Second + monitorLookInterval, false, 2},
+		{"input right after a probe", time.Second + kdrm.MonitorLookInterval - 1, false, 1},
+		{"input an interval after the probe", time.Second + kdrm.MonitorLookInterval, false, 2},
 		{"input once an output is lit", time.Hour, true, 2},
 		{"input after the output went", time.Hour, false, 3},
 	} {

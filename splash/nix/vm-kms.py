@@ -50,3 +50,16 @@ with logs_on_failure(machine):
 
     raw = content(turned, black)
     assert (raw[2] - raw[0], raw[3] - raw[1]) == (box[3] - box[1], box[2] - box[0]), f"Virtual-2's scanout shows the splash in {raw}, not turned"
+
+    machine.succeed("lys-splash quit")
+    machine.wait_until_fails("lys-splash --ping", timeout=seconds(10))
+    connectors = [f"/sys/class/drm/card0-{name}/status" for name in want]
+    machine.succeed(*(f"echo off > {c}" for c in connectors))
+    machine.succeed("systemd-run --no-ask-password --unit=dark-splash -p Type=notify lys-splash --mode=boot")
+    # The kernel announces no monitor here, as a suspended amdgpu card announces
+    # none: the key press has the splash look.
+    machine.succeed(*(f"echo detect > {c}" for c in connectors))
+    machine.fail("journalctl -b -u dark-splash -o cat | grep 'lit an output'")
+    machine.send_key("shift-a")
+    for name in want:
+        machine.wait_until_succeeds(f"journalctl -b -u dark-splash -o cat | grep 'lit an output.*connector={name} '", timeout=seconds(20))
