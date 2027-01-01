@@ -173,7 +173,7 @@ in {
     goModules = downloadModules {
       name = "lys-go-modules";
       src = modulesSource;
-      vendorHash = "sha256-HXDE2YZ8PpyS63GLGUvuF3i3IaxZOJUfhpzi0Db4Gg0=";
+      vendorHash = "sha256-lAalbmYEXMqPI1Jzk18gUULozDHf4glPXHxJJoKF0gY=";
     };
     moduleCache = extractModules {
       name = "lys-go-module-cache";

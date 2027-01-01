@@ -103,7 +103,7 @@ License: MIT
  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  SOFTWARE.
 
-Files: github.com/alecthomas/chroma/v2/*
+Files: github.com/alecthomas/chroma/v3/*
 Copyright: Copyright (C) 2017 Alec Thomas
  Digitized data copyright (c) 2010 Google Corporation
  Copyright (c) 2012 Red Hat, Inc.
@@ -1354,31 +1354,6 @@ License: BSD-3-Clause
  The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
  .
  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-Files: github.com/klauspost/cpuid/v2/*
-Copyright: Copyright (c) 2015 Klaus Post
-License: MIT
- The MIT License (MIT)
- .
- Copyright (c) 2015 Klaus Post
- .
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
- .
- The above copyright notice and this permission notice shall be included in all
- copies or substantial portions of the Software.
- .
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
- SOFTWARE.
 
 Files: github.com/lucasb-eyer/go-colorful/*
 Copyright: Copyright (c) 2013 Lucas Beyer
@@ -7118,6 +7093,7 @@ Copyright: Copyright (c) 2026 Recursive AI, LLC
  Copyright (C) 2013 Brian Eugene Wilson, Robert Martin Campbell.
  as redistributed in ICU, which carries the notice below with the list. Copyright (c) 2015 International
  Copyright (c) 2013, LeRoy Benjamin Sharon
+ `testdata/color/` holds two subsets of Noto Color Emoji 2.057 (Copyright 2022 Google Inc., licensed under the
 License: (MIT or Apache-2.0) and Unicode-3.0 and BSD-2-Clause
  MIT License
  .
@@ -7386,7 +7362,7 @@ License: (MIT or Apache-2.0) and Unicode-3.0 and BSD-2-Clause
  # Third-party notices
  .
  onefont-go is licensed `MIT OR Apache-2.0` (see `LICENSE-MIT`, `LICENSE-APACHE`). Two kinds of third-party
- data are built into it.
+ data are built into it, and test fonts are included.
  .
  ## Unicode Character Database
  .
@@ -7488,3 +7464,10 @@ License: (MIT or Apache-2.0) and Unicode-3.0 and BSD-2-Clause
      ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
      (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
      SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ .
+ ## Test fonts
+ .
+ `testdata/color/` holds two subsets of Noto Color Emoji 2.057 (Copyright 2022 Google Inc., licensed under the
+ SIL Open Font License 1.1, `testdata/color/OFL.txt`), used by the colour glyph tests; `testdata/color/README.md`
+ lists the source files, their SHA-256 and the subsetting command. `testdata/fonts` and `testdata/webfont` hold
+ other OFL-licensed test fonts with their own notices. None of them is part of the library.

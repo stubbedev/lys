@@ -2,14 +2,15 @@ package common
 
 import (
 	"io"
+	"iter"
 	"strings"
 	"sync"
 
 	"charm.land/glamour/v2/ansi"
 	"charm.land/lipgloss/v2"
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/formatters"
-	chromastyles "github.com/alecthomas/chroma/v2/styles"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/formatters"
+	chromastyles "github.com/alecthomas/chroma/v3/styles"
 	xansi "github.com/charmbracelet/x/ansi"
 
 	"github.com/stubbedev/lys/agents/internal/tui/styles"
@@ -108,7 +109,7 @@ func codeBlockStyleConfig(theme string, cfg ansi.StyleConfig) ansi.StyleConfig {
 
 // formatCodeBlock is the registered formatter. The style glamour passes
 // is a placeholder that only names the rules to highlight with.
-func formatCodeBlock(w io.Writer, style *chroma.Style, it chroma.Iterator) error {
+func formatCodeBlock(w io.Writer, style *chroma.Style, it iter.Seq[chroma.Token]) error {
 	codeBlockRulesMu.RLock()
 	rules, ok := codeBlockRulesByTheme[style.Name]
 	codeBlockRulesMu.RUnlock()

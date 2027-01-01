@@ -13,7 +13,7 @@ require (
 	charm.land/glamour/v2 v2.2.0
 	charm.land/lipgloss/v2 v2.1.2
 	filippo.io/edwards25519 v1.2.0
-	github.com/alecthomas/chroma/v2 v2.27.0
+	github.com/alecthomas/chroma/v3 v3.0.0
 	github.com/andybalholm/brotli v1.3.0
 	github.com/aymanbagabas/go-udiff v0.4.2
 	github.com/charmbracelet/colorprofile v0.4.3
@@ -66,7 +66,6 @@ require (
 )
 
 require (
-	github.com/alecthomas/chroma/v3 v3.0.0 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
 	github.com/aymerick/douceur v0.2.0 // indirect
 	github.com/bits-and-blooms/bitset v1.30.1 // indirect

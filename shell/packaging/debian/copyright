@@ -7772,6 +7772,7 @@ Copyright: Copyright (c) 2026 Recursive AI, LLC
  Copyright (C) 2013 Brian Eugene Wilson, Robert Martin Campbell.
  as redistributed in ICU, which carries the notice below with the list. Copyright (c) 2015 International
  Copyright (c) 2013, LeRoy Benjamin Sharon
+ `testdata/color/` holds two subsets of Noto Color Emoji 2.057 (Copyright 2022 Google Inc., licensed under the
 License: (MIT or Apache-2.0) and Unicode-3.0 and BSD-2-Clause
  MIT License
  .
@@ -8040,7 +8041,7 @@ License: (MIT or Apache-2.0) and Unicode-3.0 and BSD-2-Clause
  # Third-party notices
  .
  onefont-go is licensed `MIT OR Apache-2.0` (see `LICENSE-MIT`, `LICENSE-APACHE`). Two kinds of third-party
- data are built into it.
+ data are built into it, and test fonts are included.
  .
  ## Unicode Character Database
  .
@@ -8142,3 +8143,10 @@ License: (MIT or Apache-2.0) and Unicode-3.0 and BSD-2-Clause
      ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
      (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
      SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ .
+ ## Test fonts
+ .
+ `testdata/color/` holds two subsets of Noto Color Emoji 2.057 (Copyright 2022 Google Inc., licensed under the
+ SIL Open Font License 1.1, `testdata/color/OFL.txt`), used by the colour glyph tests; `testdata/color/README.md`
+ lists the source files, their SHA-256 and the subsetting command. `testdata/fonts` and `testdata/webfont` hold
+ other OFL-licensed test fonts with their own notices. None of them is part of the library.
