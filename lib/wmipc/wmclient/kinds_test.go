@@ -43,7 +43,7 @@ func (s *server) refuse(answer string) {
 func (s *server) take(p *peer) {
 	var req wmipc.Request[wmipc.SetWatchKindsParams]
 	if err := json.Unmarshal([]byte(p.read()), &req); err != nil {
-		p.t.Errorf("read the request: %v", err)
+		p.errorf("read the request: %v", err)
 		return
 	}
 	s.mu.Lock()
@@ -56,7 +56,7 @@ func (s *server) take(p *peer) {
 	s.mu.Unlock()
 	if req.Request == wmipc.KindSetWatchKinds {
 		if req.Params.Stream != streamID {
-			p.t.Errorf("changes the stream %q", req.Params.Stream)
+			p.errorf("changes the stream %q", req.Params.Stream)
 		}
 		if answer == "" {
 			answer = acknowledged

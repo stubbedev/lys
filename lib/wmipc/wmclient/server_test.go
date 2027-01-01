@@ -31,7 +31,16 @@ func (p *peer) read() string {
 
 func (p *peer) send(lines ...string) {
 	if _, err := p.conn.Write([]byte(strings.Join(lines, "\n") + "\n")); err != nil {
-		p.t.Errorf("send %q: %v", lines, err)
+		p.errorf("send %q: %v", lines, err)
+	}
+}
+
+// errorf fails the test, unless it ended: its clients hang up then, whatever
+// the server was doing for them.
+func (p *peer) errorf(format string, args ...any) {
+	p.t.Helper()
+	if p.t.Context().Err() == nil {
+		p.t.Errorf(format, args...)
 	}
 }
 
