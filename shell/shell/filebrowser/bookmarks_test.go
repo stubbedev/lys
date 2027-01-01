@@ -9,6 +9,7 @@ import (
 	"github.com/stubbedev/lys/desktop/i18n/shelllocale"
 	"github.com/stubbedev/lys/desktop/shell/treetest"
 	"github.com/stubbedev/lys/lib/fileuri"
+	"github.com/stubbedev/lys/lib/waittest"
 	"github.com/stubbedev/lys/lib/xdg"
 	"github.com/stubbedev/lys/shell/shell/filebrowser/browsertest"
 	"github.com/stubbedev/lys/ui/app"
@@ -107,18 +108,7 @@ func TestBookmarksAreEditable(t *testing.T) {
 	if got := read(); got != want+fileuri.FromPath(pics)+"\n" {
 		t.Errorf("a folder dropped on the sidebar left %q", got)
 	}
-	removals := func() []widget.MenuItem {
-		var out []widget.MenuItem
-		hs.run(func() {
-			for _, m := range treetest.All[*widget.ContextMenu](hs.c.ui.favorites) {
-				if i := slices.IndexFunc(m.Items(), func(it widget.MenuItem) bool { return it.Label == shelllocale.T("file-chooser-remove-bookmark") }); i >= 0 {
-					out = append(out, m.Items()[i])
-				}
-			}
-		})
-		return out
-	}
-	menus := removals()
+	menus := hs.bookmarkRemovals()
 	if len(menus) != 2 {
 		t.Fatalf("%d bookmark rows offer their removal, want 2", len(menus))
 	}
@@ -129,8 +119,63 @@ func TestBookmarksAreEditable(t *testing.T) {
 		t.Errorf("after removing both the file reads %q, want %q", got, original)
 	}
 	hs.flush()
-	if n := len(removals()); n != 0 {
+	if n := len(hs.bookmarkRemovals()); n != 0 {
 		t.Errorf("%d bookmark rows left after removing them", n)
+	}
+	hs.hide()
+}
+
+// bookmarkRemovals are the menu items removing a bookmark that the
+// sidebar's rows offer.
+func (hs *harness) bookmarkRemovals() []widget.MenuItem {
+	var out []widget.MenuItem
+	hs.run(func() {
+		for _, m := range treetest.All[*widget.ContextMenu](hs.c.ui.favorites) {
+			if i := slices.IndexFunc(m.Items(), func(it widget.MenuItem) bool { return it.Label == shelllocale.T("file-chooser-remove-bookmark") }); i >= 0 {
+				out = append(out, m.Items()[i])
+			}
+		}
+	})
+	return out
+}
+
+// The places read as the browser opened, landing after a bookmark made
+// meanwhile was listed, leave the bookmark in the sidebar.
+func TestASlowFirstReadKeepsANewBookmark(t *testing.T) {
+	t.Setenv(xdg.ConfigHomeEnv, t.TempDir())
+	file := BookmarksFile(xdg.OS)
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	hs := newHarness(t, "")
+	hs.c.d.BookmarksFile = file
+	started, release := make(chan struct{}), make(chan struct{})
+	first := make(chan struct{}, 1)
+	first <- struct{}{}
+	hs.c.d.Places = func() []Place {
+		places, _ := UserPlaces(xdg.OS, hs.root)
+		select {
+		case <-first:
+			close(started)
+			<-release
+		default:
+		}
+		return places
+	}
+	hs.open(t, in(openFile, filepath.Join(hs.root, "docs")))
+	<-started
+	hs.key('d', app.ModCtrl, nil)
+	if n := len(hs.bookmarkRemovals()); n != 1 {
+		t.Errorf("%d bookmark rows while the first read hangs, want 1", n)
+	}
+	close(release)
+	waittest.Until(t, func() bool {
+		var filled bool
+		hs.run(func() { filled = len(hs.c.ui.locations.held) > 0 })
+		return filled
+	}, "the first read to land")
+	if n := len(hs.bookmarkRemovals()); n != 1 {
+		t.Errorf("%d bookmark rows after the first read landed, want 1", n)
 	}
 	hs.hide()
 }

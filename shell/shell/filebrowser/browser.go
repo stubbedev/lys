@@ -1041,6 +1041,8 @@ type ui struct {
 	sidebar   widget.Widget
 	places    map[*widget.Button]string
 	favorites *sidebarList
+	// placesRead numbers the latest reading of the places favorites lists.
+	placesRead int
 	// locations is the sidebar's Locations list, unlock the passphrase
 	// prompt of a locked volume under it.
 	locations *sidebarList
@@ -1102,13 +1104,14 @@ func (c *Browser) sidebar(u *ui) widget.Widget {
 	u.locations = section(shelllocale.T("file-chooser-section-locations"), nil)
 	u.unlock = c.newUnlockRow()
 	box.Append(u.unlock.box, false)
+	read := u.beginPlacesRead()
 	c.offLoop.Go(func() {
 		places, locations := c.d.Places(), c.readLocations()
 		c.d.Invoke(func() {
 			if c.ui != u {
 				return
 			}
-			u.favorites.become(c.favorites(places))
+			c.fillFavorites(read, places)
 			c.fillLocations(locations)
 		})
 	})
@@ -1120,6 +1123,20 @@ func (c *Browser) sidebar(u *ui) widget.Widget {
 	scroll.AddClass("file-chooser-sidebar-scroll")
 	scroll.SetSizeRequest(minSidebarW, 0)
 	return scroll
+}
+
+// beginPlacesRead numbers a reading of the user's places about to start.
+func (u *ui) beginPlacesRead() int {
+	u.placesRead++
+	return u.placesRead
+}
+
+// fillFavorites lists the places a reading found, unless a later one
+// started since: what it found is then out of date.
+func (c *Browser) fillFavorites(read int, places []Place) {
+	if read == c.ui.placesRead {
+		c.ui.favorites.become(c.favorites(places))
+	}
 }
 
 // favorites are the rows of the Favorites list around the user's places.
