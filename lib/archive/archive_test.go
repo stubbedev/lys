@@ -645,6 +645,21 @@ func TestACorruptArchiveFailsNamingTheEntry(t *testing.T) {
 	}
 }
 
+// An xz block asking for a dictionary past Window is refused: the header
+// of a small stream is made to declare 512 MiB, its checksum with it.
+func TestAnXzDictionaryPastTheWindowIsRefused(t *testing.T) {
+	const blockHeader, dictAt, dict512MiB = 12, 16, 34
+	data := compressed(t, Xz, []byte("small"))
+	data[dictAt] = dict512MiB
+	sumAt := blockHeader + int(data[blockHeader])*4
+	binary.LittleEndian.PutUint32(data[sumAt:], crc32.ChecksumIEEE(data[blockHeader:sumAt]))
+	_, err := extract(t, put(t, "notes.txt.xz", data), 1<<40, DefaultLimits)
+	var tooLarge *lzma.ErrDictSize
+	if !errors.Is(err, ErrCorrupt) || !errors.As(err, &tooLarge) {
+		t.Errorf("a 512 MiB dictionary: %v, want ErrCorrupt for its size", err)
+	}
+}
+
 func TestExtractStopsOnceCancelled(t *testing.T) {
 	path := put(t, "big.tar", tarOf(t, file("a", strings.Repeat("a", 3<<20))))
 	a, err := Open(path)

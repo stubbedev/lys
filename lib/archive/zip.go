@@ -17,7 +17,6 @@ import (
 
 	"github.com/klauspost/compress/flate"
 	"github.com/klauspost/compress/zstd"
-	"github.com/ulikunitz/xz"
 	"github.com/ulikunitz/xz/lzma"
 	"golang.org/x/text/encoding/charmap"
 )
@@ -218,11 +217,7 @@ func zipDecoder(f *zip.File, method uint16, raw io.Reader) (io.ReadCloser, error
 		}
 		return zr.IOReadCloser(), nil
 	case zipXz:
-		xr, err := xz.ReaderConfig{DictCap: lzma.MinDictCap}.NewReader(raw)
-		if err != nil {
-			return nil, corrupt(err)
-		}
-		return io.NopCloser(xr), nil
+		return decoder(Xz, raw)
 	}
 	return nil, fmt.Errorf("%w: zip compression method %d", ErrUnsupported, method)
 }
