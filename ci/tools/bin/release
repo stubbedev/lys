@@ -24,8 +24,9 @@ if here=$(git describe --tags --exact-match --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD
     die "${sha:0:7} is already released as $here"
 fi
 
-state=$(gh run list --workflow ci.yml --commit "$sha" --limit 1 --json status,conclusion -q '.[0] | "\(.status) \(.conclusion)"')
-[ "$state" = "completed success" ] || die "ci.yml on ${sha:0:7} is '${state:-not started}', not a success"
+full_run='map(select(.event == "schedule" or .event == "workflow_dispatch"))[0] // empty | "\(.status) \(.conclusion)"'
+state=$(gh run list --workflow ci.yml --branch "$default" --commit "$sha" --json event,status,conclusion -q "$full_run")
+[ "$state" = "completed success" ] || die "the full run of ci.yml on ${sha:0:7} is '${state:-not started}', not a success; a push runs no VM checks, so start one with: gh workflow run ci.yml --ref $default"
 
 current=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
 current=${current:-v0.0.0}

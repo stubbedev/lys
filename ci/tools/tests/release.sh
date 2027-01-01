@@ -15,13 +15,16 @@ cat > "$work/bin/gh" << 'GH'
 set -euo pipefail
 printf '%s\n' "$*" >> "$GH_LOG"
 if [ "$1" = run ]; then
-    printf '%s\n' "$GH_STATE"
+    jq -r "${!#}" <<< "$GH_RUNS"
 fi
 GH
 chmod +x "$work/bin/gh"
-export PATH="$work/bin:$PATH" GH_LOG="$work/gh.log" GH_STATE="completed success"
+export PATH="$work/bin:$PATH" GH_LOG="$work/gh.log" GH_RUNS
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 : > "$GH_LOG"
+
+ran() { printf '{"event":"%s","status":"%s","conclusion":"%s"}' "$1" "$2" "$3"; }
+GH_RUNS="[$(ran push completed failure),$(ran schedule completed success)]"
 
 git init --quiet --bare --initial-branch=main "$work/origin.git"
 git clone --quiet "$work/origin.git" "$work/repo" 2> /dev/null
@@ -49,9 +52,10 @@ grep -qF 'release create v0.0.1 --verify-tag' "$GH_LOG" || fail "no release with
 refused patch "a released commit" "already released as v0.0.1"
 
 commit two
-GH_STATE="completed failure" refused patch "red CI" "completed failure"
-GH_STATE="in_progress " refused patch "CI in flight" "in_progress"
-GH_STATE="" refused patch "no CI run" "not started"
+GH_RUNS="[$(ran workflow_dispatch completed failure),$(ran schedule completed success)]" refused patch "red CI" "completed failure"
+GH_RUNS="[$(ran workflow_dispatch in_progress "")]" refused patch "CI in flight" "in_progress"
+GH_RUNS="[$(ran push completed success)]" refused patch "a commit only a push's run passed on" "gh workflow run ci.yml --ref main"
+GH_RUNS="[]" refused patch "no CI run" "not started"
 
 touch dirty
 refused patch "a dirty tree" dirty

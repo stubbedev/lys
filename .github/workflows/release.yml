@@ -1,7 +1,7 @@
 name: release
 
-# A vX.Y.Z tag, which `just release-patch` pushes once ci.yml passed on the
-# commit, releases every component under that one version: each packaged
+# A vX.Y.Z tag, which `just release-patch` pushes once a full run of
+# ci.yml passed on the commit, releases every component under that one version: each packaged
 # component's archive, .deb and .rpm, and the checksums, on one GitHub release.
 
 on:

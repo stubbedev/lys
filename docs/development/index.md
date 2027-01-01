@@ -151,6 +151,19 @@ without running it:
 just affected origin/main
 ```
 
+| Run | VM checks, `.deb`, `.rpm` and archives |
+| --- | --- |
+| Push to `main` | No |
+| Pull request | Those its change affects |
+| Daily, 03:17 UTC | All |
+| By hand | All |
+
+Start a full run of `main` by hand:
+
+```sh
+gh workflow run ci.yml --ref main
+```
+
 Every job has a limit of ten minutes. Require the `ci` status: it passes when
 every planned job passed. A pull request from a fork builds without the binary
 cache's token, so it takes longer.
@@ -171,7 +184,8 @@ rm -rf "$dir"
 
 ## Release
 
-Every component is released under one version. On a `main` that CI passed:
+Every component is released under one version. On a `main` whose current commit
+passed a full run, daily or by hand:
 
 ```sh
 just release-patch           # or release-minor, release-major

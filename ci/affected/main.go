@@ -39,7 +39,7 @@ func run(args []string, stdout io.Writer, getenv func(string) string, api func(p
 	repository := flags.String("repository", "", "with -github, the repository the run belongs to, as owner/name")
 	headRepository := flags.String("head-repository", "", "with -github, the repository the run's commit comes from, as owner/name: a pull request's head repository, the run's own otherwise")
 	cacheToken := flags.Bool("cache-token", false, "with -github, whether the run has XILO_TOKEN, the binary cache's push token")
-	sincePassed := flags.Bool("since-passed", false, "with -github, for a push to the default branch: plan what changed since the last commit a whole run passed on, without what passed in a run since and has not changed")
+	sincePassed := flags.Bool("since-passed", false, "with -github, for a push to the default branch: plan what changed since the last commit a run passed on, without the VM checks and package jobs, which the daily run does, and without what passed in a run since and has not changed")
 	workflow := flags.String("workflow", "", "with -github, the file name of the workflow whose past runs say how long each job takes, for the longest to start first")
 	runID := flags.Int64("run-id", 0, "with -workflow, the id of this run, which does not count")
 	gates := flags.String("gates", "", "print the processes `just gates` starts on this runner for the targets that follow")
@@ -88,12 +88,14 @@ func run(args []string, stdout io.Writer, getenv func(string) string, api func(p
 	from := *base
 	var h history
 	var last standing
+	planned := cfg
 	if *workflow != "" {
 		h = pastRuns(root, *repository, *workflow, *defaultRef, *runID, api, stdout)
 	}
 	if *sincePassed {
 		last = h.standing()
 		from = last.green
+		planned = cfg.withoutDailyWork()
 	}
 	choose := newChooser(root, module, tree, cfg)
 	var names, changed []string
@@ -102,15 +104,15 @@ func run(args []string, stdout io.Writer, getenv func(string) string, api func(p
 	} else if names, changed, err = choose.since(from); err != nil {
 		return err
 	}
-	p := plan(cfg, names, changed, nil)
+	p := plan(planned, names, changed, nil)
 	spared := []unit{}
 	if len(p.units()) > 0 && len(last.later) > 0 {
 		done := h.passed(last.later, func(commit string) (Plan, error) {
 			names, changed, err := choose.since(commit)
-			return plan(cfg, names, changed, nil), err
+			return plan(planned, names, changed, nil), err
 		})
 		whole := p.units()
-		p = plan(cfg, names, changed, done)
+		p = plan(planned, names, changed, done)
 		spared = without(whole, p.units())
 		for _, u := range spared {
 			fmt.Fprintf(stdout, "not run again, passed in a run since %s: %s\n", cmp.Or(last.green, "the first"), u)

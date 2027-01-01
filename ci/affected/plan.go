@@ -984,6 +984,22 @@ func (cfg Config) packageJobs(names []string) [][]string {
 // archive in, package.yml's first one.
 func packageShell(job []string) string { return job[0] }
 
+// withoutDailyWork is cfg without what the daily run does for every push since
+// the one before: the VM checks, the jobs after their builds, and the archives
+// and distribution packages. A component that loses its lane so builds its Nix
+// package and checks in the shared build, for the binary cache.
+func (cfg Config) withoutDailyWork() Config {
+	components := maps.Clone(cfg.Components)
+	for name, c := range components {
+		c.VMs = nil
+		c.Package = false
+		c.Jobs = slices.DeleteFunc(slices.Clone(c.Jobs), func(j Job) bool { return j.AfterBuild })
+		components[name] = c
+	}
+	cfg.Components = components
+	return cfg
+}
+
 // plan is the work of a change to the files changed that affects the components
 // names, without what done holds. What only feeds other work stays with it: a
 // lane's build with its jobs, a component's shared build with its further jobs

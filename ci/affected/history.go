@@ -69,7 +69,7 @@ const maxRunsRead = 10
 
 // standing is what the runs before this one show of HEAD.
 type standing struct {
-	// green is the newest commit in HEAD a whole run passed on, empty for none.
+	// green is the newest commit in HEAD a run passed on, empty for none.
 	green string
 	// later are the runs of pushes after that one, the newest first.
 	later []pastRun

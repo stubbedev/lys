@@ -34,8 +34,10 @@ Verify locally before pushing, push, and check CI once when pushes stop. A red
 
 ## CI and gates finish in ten minutes
 
-A full CI run, and any local gate run, finishes in under ten minutes of wall
-clock. A gate that takes longer is a bug to fix, never a wait to sit through.
+Any local gate run finishes in under ten minutes of wall clock, and so does
+every CI job. A push that changes everything finishes in under fifteen: its VM
+checks and its `.deb`, `.rpm` and archive jobs wait for the daily full run. A
+gate that takes longer is a bug to fix, never a wait to sit through.
 
 - **Build once, share everywhere.** Every package, test binary and VM closure
   is built once per architecture and reused through the binary cache by every

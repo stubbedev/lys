@@ -295,6 +295,34 @@ func TestEachComponentWithVMChecksRunsThemAndItsJobsAfterTheBuildInALaneOfItsOwn
 	}
 }
 
+func TestAPushLeavesTheVMChecksAndPackagesToTheDailyRunAndStillBuildsTheirComponents(t *testing.T) {
+	cfg, err := load(repository())
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := slices.Sorted(maps.Keys(cfg.Components))
+	full := plan(cfg, names, everything, nil)
+	if len(full.Lanes) == 0 || len(full.Packages) == 0 {
+		t.Fatalf("a full run plans %d lanes and %d packages, want both", len(full.Lanes), len(full.Packages))
+	}
+	push := plan(cfg.withoutDailyWork(), names, everything, nil)
+	if len(push.Lanes) != 0 || len(push.Packages) != 0 {
+		t.Errorf("a push plans the lanes %+v and the packages %v, want neither", push.Lanes, push.Packages)
+	}
+	if !slices.Equal(push.Jobs, full.Jobs) || !slices.Equal(push.Shells, full.Shells) || !slices.Equal(push.Caches, full.Caches) {
+		t.Errorf("a push plans\n%+v\n%+v\n%+v\nwant the jobs, dev shells and caches of a full run\n%+v\n%+v\n%+v", push.Jobs, push.Shells, push.Caches, full.Jobs, full.Shells, full.Caches)
+	}
+	built := push.units()
+	for _, l := range full.Lanes {
+		if len(cfg.suites(cfg.Components[l.Name], vmRunner)) > 0 && !slices.Contains(built, unit(shown(onRunner(l.Name, vmRunner), buildStage))) {
+			t.Errorf("a push does not build %s, whose lane it leaves out", l.Name)
+		}
+	}
+	if again := plan(cfg, names, everything, nil); !reflect.DeepEqual(again, full) {
+		t.Error("planning a push changed the plan of a full run")
+	}
+}
+
 func TestTheDevShellsBuildPerRunnerForItsGoSuitesAndPackages(t *testing.T) {
 	p := plan(testConfig, []string{"lib", "login", "ui", "wm"}, everything, nil)
 	want := []Matrix{
