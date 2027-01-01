@@ -67,6 +67,7 @@ type native struct {
 	power       func()
 	wake        *loop.Timer
 	holdoff     time.Duration
+	look        monitorLook
 }
 
 const lidHoldoff = 30 * time.Second
@@ -129,6 +130,7 @@ func (n *native) gpuCards() ([]gpuCard, error) {
 
 func openNative(l *loop.Loop, getenv func(string) string, opts nativeOptions, report func(error)) (_ *native, err error) {
 	n := &native{l: l, paths: gpu.PathsFromEnv(getenv), report: report, renderer: opts.renderer}
+	n.look = monitorLook{now: l.Now, lit: n.lit, probe: n.hotplug}
 	if opts.holder != nil {
 		n.logind, err = opts.holder, opts.holder.Open(n)
 	} else {
@@ -360,6 +362,9 @@ func (n *native) Presented(o backend.Output, p backend.Presentation) error {
 }
 
 func (n *native) Input(d backend.Device, e backend.Event) error {
+	if err := n.look.onInput(); err != nil {
+		return err
+	}
 	switch ev := e.(type) {
 	case *backend.PointerMotionAbsolute:
 		if ev.Output == nil {
@@ -446,7 +451,7 @@ func (n *native) udev(ev session.UdevEvent) error {
 		return nil
 	case ev.Subsystem == session.Input && ev.Action == session.Add:
 		n.addInput(ev.Devnode)
-		return nil
+		return n.look.onInput()
 	case ev.Subsystem == session.Input && ev.Action == session.Remove:
 		n.input.Remove(ev.Devnode)
 		return nil
@@ -488,10 +493,19 @@ func (n *native) syncCards() error {
 			errs = append(errs, n.cards[len(n.cards)-1].backend.Attach(n))
 		}
 	}
+	return errors.Join(append(errs, n.hotplug())...)
+}
+
+func (n *native) hotplug() error {
+	var errs []error
 	for _, c := range n.cards {
 		errs = append(errs, c.backend.Hotplug())
 	}
 	return errors.Join(errs...)
+}
+
+func (n *native) lit() bool {
+	return slices.ContainsFunc(n.cards, func(c *card) bool { return c.backend.Lit() })
 }
 
 func (n *native) remove(c *card) error {

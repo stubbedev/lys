@@ -52,7 +52,7 @@
         args = {inherit pkgs lib self vm;};
         greeter = import ./tests/greeter.nix args;
       in {
-        vms-greeter = greeter "greeter" ["login" "handover" "accessibility"];
+        vms-greeter = greeter "greeter" ["login" "handover" "accessibility" "late_monitor"];
         # The keyboard and keyring scenarios are their own check: they share
         # nothing with the login screen's, and a single boot for all eight made
         # this VM the longest job in CI (#105).

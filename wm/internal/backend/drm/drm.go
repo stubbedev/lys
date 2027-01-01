@@ -1001,6 +1001,10 @@ func (b *Backend) remove(o *Output) error {
 	return errors.Join(b.handler.OutputRemoved(o), o.disableGone(), o.release())
 }
 
+func (b *Backend) Lit() bool {
+	return len(b.outputs) > 0
+}
+
 func (b *Backend) Outputs() []*Output {
 	return slices.Clone(b.outputs)
 }

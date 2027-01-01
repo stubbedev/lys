@@ -15,6 +15,7 @@
     ./scenarios/keyboard.nix
     ./scenarios/keyring.nix
     ./scenarios/upgrade.nix
+    ./scenarios/late-monitor.nix
   ]);
   byName = lib.listToAttrs (map (s: lib.nameValuePair s.name s) scenarios);
 
