@@ -31,7 +31,7 @@ func decoder(c Codec, r io.Reader) (io.ReadCloser, error) {
 	case Bzip2:
 		return io.NopCloser(bzip2.NewReader(r)), nil
 	case Xz:
-		xr, err := xz.ReaderConfig{DictCap: lzma.MinDictCap}.NewReader(r)
+		xr, err := xz.ReaderConfig{DictCap: Window}.NewReader(r)
 		if err != nil {
 			return nil, corrupt(fmt.Errorf("the xz header: %w", err))
 		}
