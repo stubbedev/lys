@@ -12,7 +12,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/glamour/v2/ansi"
 	"charm.land/lipgloss/v2"
-	"github.com/alecthomas/chroma/v2"
+	"github.com/alecthomas/chroma/v3"
 
 	"github.com/stubbedev/lys/agents/internal/tui/diffview"
 )

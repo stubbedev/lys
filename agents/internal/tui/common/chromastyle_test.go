@@ -3,7 +3,7 @@ package common
 import (
 	"testing"
 
-	"github.com/alecthomas/chroma/v2"
+	"github.com/alecthomas/chroma/v3"
 	"github.com/stretchr/testify/require"
 
 	"github.com/stubbedev/lys/agents/internal/tui/styles"

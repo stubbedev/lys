@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"image/color"
 
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/formatters"
-	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/formatters"
+	"github.com/alecthomas/chroma/v3/lexers"
 
 	"github.com/stubbedev/lys/agents/internal/tui/styles"
 	"github.com/stubbedev/lys/agents/internal/tui/xchroma"
@@ -54,7 +54,7 @@ func syntaxHighlight(st *styles.Styles, source string, l chroma.Lexer, bg color.
 	s := ChromaStyle(st, bg)
 
 	// Tokenize and format
-	it, err := l.Tokenise(nil, source)
+	it, err := l.Tokenise(source)
 	if err != nil {
 		return "", err
 	}
