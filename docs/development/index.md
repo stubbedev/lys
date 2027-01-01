@@ -133,6 +133,7 @@ table of options.
 | `package` | Whether it ships an archive, a `.deb` and a `.rpm` |
 | `shards` | How its tests split into parallel parts |
 | `depends` | Components it needs besides the ones it imports |
+| `no-outputs` | `true` when the flake has no package or check of it but VM ones, so CI builds nothing for it |
 | `vms` | Its VM checks, one list for each CI job |
 | `jobs` | Further CI jobs, each with a `run` command |
 

@@ -113,8 +113,7 @@ build-stage +names:
         lib = flake.inputs.nixpkgs.lib;
         system = \"{{ arch() }}-linux\";
         selected = [ $(list "${selected[@]}") ];
-        owners = name: lib.filter (c: name == c || lib.hasPrefix \"\${c}-\" name) [ $(list "${components[@]}") ];
-        owner = name: lib.foldl' (longest: c: if lib.stringLength c > lib.stringLength longest then c else longest) \"\" (owners name);
+        owner = import \"\${flake}/ci/output-owner.nix\" { inherit lib; components = [ $(list "${components[@]}") ]; };
         owned = name: lib.elem (owner name) selected;
       in {
         packages = lib.filterAttrs (name: _: lib.hasPrefix \"lys-\" name && owned (lib.removePrefix \"lys-\" name)) flake.outputs.packages.\${system};
@@ -500,6 +499,8 @@ repository-check:
     parts[$!]=modules
     just vm-coverage > "${dir}/vm-coverage" 2>&1 &
     parts[$!]=vm-coverage
+    just output-coverage > "${dir}/output-coverage" 2>&1 &
+    parts[$!]=output-coverage
     nix develop .#lib -c just source-check > "${dir}/sources" 2>&1 &
     parts[$!]=sources
     nix develop .#lib -c just tools-check > "${dir}/tools" 2>&1 &
@@ -551,6 +552,37 @@ vm-coverage:
         + ($ci - $flake | map("vm-coverage: ci/components.json runs \(.), which is no VM check of the flake on x86_64-linux"))
         + ($ci | group_by(.) | map(select(length > 1) | "vm-coverage: ci/components.json runs \(.[0]) in \(length) jobs"))
         | .[]
+    ')
+    if [[ -n "$problems" ]]; then
+        printf '%s\n' "$problems" >&2
+        exit 1
+    fi
+
+# Fail unless the components with Go suites that ci/components.json marks
+# "no-outputs" are the ones without a package or a check but VM ones in the
+# flake, on both systems: CI plans no build for those, and the build of any
+# other one alone would pick nothing.
+[private]
+[script("bash")]
+output-coverage:
+    set -euo pipefail
+    # shellcheck disable=SC2016
+    problems=$(nix eval --impure --raw --expr '
+      let
+        flake = builtins.getFlake "git+file://${toString ./.}";
+        inherit (flake.inputs.nixpkgs) lib;
+        inherit (lib.importJSON "${flake}/ci/components.json") components;
+        owner = import "${flake}/ci/output-owner.nix" { inherit lib; components = lib.attrNames components; };
+        outputs = system:
+          map (lib.removePrefix "lys-") (lib.filter (lib.hasPrefix "lys-") (lib.attrNames flake.packages.${system}))
+          ++ lib.attrNames (lib.filterAttrs (_: check: !(check ? driver)) flake.checks.${system});
+        problems = system:
+          let owners = map owner (outputs system);
+          in lib.concatLists (lib.mapAttrsToList (name: c:
+            let marked = c.no-outputs or false; has = lib.elem name owners;
+            in lib.optional ((c ? gates || c ? race) && marked == has)
+              "output-coverage: ${name} ${if has then "has" else "lacks"} outputs on ${system}, against its no-outputs in ci/components.json\n") components);
+      in lib.concatStrings (lib.concatMap problems [ "x86_64-linux" "aarch64-linux" ])
     ')
     if [[ -n "$problems" ]]; then
         printf '%s\n' "$problems" >&2

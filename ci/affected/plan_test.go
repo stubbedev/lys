@@ -492,6 +492,34 @@ func TestAComponentWithNothingToBuildHasNoBuild(t *testing.T) {
 	}
 }
 
+func TestAComponentWithoutOutputsRunsItsGoJobsAndHasNoBuild(t *testing.T) {
+	cfg := testConfig
+	cfg.Components = maps.Clone(testComponents)
+	lib := cfg.Components["lib"]
+	lib.NoOutputs = true
+	cfg.Components["lib"] = lib
+	if err := validate(cfg); err != nil {
+		t.Fatalf("validate refused a component without outputs: %v", err)
+	}
+	alone := plan(cfg, []string{"lib"}, everything, nil)
+	if len(alone.Builds) != 0 {
+		t.Errorf("lib has nothing to build, yet the plan builds %+v", alone.Builds)
+	}
+	if want := plan(testConfig, []string{"lib"}, everything, nil); len(want.Jobs) == 0 || !slices.Equal(alone.Jobs, want.Jobs) {
+		t.Errorf("jobs %+v, want %+v", alone.Jobs, want.Jobs)
+	}
+	for _, b := range plan(cfg, []string{"lib", "ui"}, everything, nil).Builds {
+		if b.Run != "just build-stage ui" {
+			t.Errorf("lib and ui build with %q, want ui's outputs alone", b.Run)
+		}
+	}
+	lib.Checks = []Runner{X86_64}
+	cfg.Components["lib"] = lib
+	if err := validate(cfg); err == nil || !strings.Contains(err.Error(), "lib has no-outputs, yet a package or checks") {
+		t.Errorf("validate of a component with checks and no-outputs: %v", err)
+	}
+}
+
 func TestAComponentWithChecksAloneBuildsThemInTheSharedBuildOfItsRunners(t *testing.T) {
 	cfg := testConfig
 	cfg.Components = maps.Clone(testComponents)

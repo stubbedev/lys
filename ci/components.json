@@ -39,6 +39,7 @@
       ]
     },
     "lib": {
+      "no-outputs": true,
       "paths": ["docs/lib/xkb.md"],
       "gates": ["fmt-check", "vet", "lint", "no-fused", "test", "build"],
       "race": true,
@@ -90,6 +91,7 @@
       ]
     },
     "desktop": {
+      "no-outputs": true,
       "gates": ["vet", "lint", "no-fused", "test", "build"],
       "race": true,
       "shards": [["./htmlview", "./ocr"]]
@@ -1123,6 +1125,7 @@
       ]
     },
     "session": {
+      "no-outputs": true,
       "depends": ["accounts", "agents", "calendar", "contacts", "ctl", "desktop", "mail", "notes", "packaging", "ui", "wm"],
       "gates": ["vet", "lint"],
       "jobs": [

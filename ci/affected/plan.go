@@ -111,14 +111,17 @@ type Component struct {
 	AffectsAll bool     `json:"affects-all"`
 	// Own are the paths of a component that affects all which only its own jobs,
 	// and those covering it, read or run: a change to them affects it alone.
-	Own     []string       `json:"own"`
-	Package bool           `json:"package"`
-	Gates   []string       `json:"gates"`
-	Race    bool           `json:"race"`
-	Jobs    []Job          `json:"jobs"`
-	Checks  []Runner       `json:"checks"`
-	VMs     [][]string     `json:"vms"`
-	Shards  [][]ShardEntry `json:"shards"`
+	Own     []string `json:"own"`
+	Package bool     `json:"package"`
+	Gates   []string `json:"gates"`
+	Race    bool     `json:"race"`
+	Jobs    []Job    `json:"jobs"`
+	Checks  []Runner `json:"checks"`
+	// NoOutputs says that the flake has no package of the component and no
+	// check but VM ones, so a shared build has nothing of it to build.
+	NoOutputs bool           `json:"no-outputs"`
+	VMs       [][]string     `json:"vms"`
+	Shards    [][]ShardEntry `json:"shards"`
 }
 
 type ShardEntry struct {
@@ -461,6 +464,9 @@ func validate(cfg Config) error {
 
 func (cfg Config) validateChecks(name string, c Component) []error {
 	var errs []error
+	if c.NoOutputs && (c.Package || len(c.Checks) > 0) {
+		errs = append(errs, fmt.Errorf("%s has no-outputs, yet a package or checks", name))
+	}
 	for _, r := range c.Checks {
 		switch {
 		case !r.known():
@@ -1153,14 +1159,14 @@ func goJobID(job []Target, r Runner) string {
 const maxShared = 8
 
 // sharedComponents are the components a change affecting names builds on r
-// outside the lanes: each affected one with Go suites or checks there, and one
+// outside the lanes: each affected one with outputs and Go suites or with checks there, and one
 // whose job runs for a component it covers, whose checks the job only
 // substitutes.
 func (cfg Config) sharedComponents(names []string, r Runner) []string {
 	var shared []string
 	for _, name := range cfg.jobComponents(names) {
 		c := cfg.Components[name]
-		suites := len(cfg.suites(c, r)) > 0 && slices.Contains(names, name)
+		suites := !c.NoOutputs && len(cfg.suites(c, r)) > 0 && slices.Contains(names, name)
 		if len(c.vmChecks(r)) == 0 && (suites || slices.Contains(c.Checks, r)) {
 			shared = append(shared, name)
 		}
